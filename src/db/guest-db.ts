@@ -36,10 +36,19 @@ const KIND_BY_SQLSTATE: Record<string, GuestDbErrorKind> = {
 /** Erreur de l'accès invité. Message fixe, sans cause chaînée : ni URL, ni hôte, ni erreur du pilote. */
 export class GuestDbError extends Error {
   readonly kind: GuestDbErrorKind;
-  constructor(kind: GuestDbErrorKind) {
+  /** SQLSTATE (5 caractères, sans secret) pour le journal ; jamais dans message, cause ni JSON. */
+  readonly sqlState?: string;
+  constructor(kind: GuestDbErrorKind, sqlState?: string) {
     super(`Accès invité : ${kind}`);
     this.name = "GuestDbError";
     this.kind = kind;
+    if (sqlState) {
+      // Non énumérable : absent de JSON.stringify.
+      Object.defineProperty(this, "sqlState", {
+        value: sqlState,
+        enumerable: false,
+      });
+    }
   }
 }
 
@@ -75,11 +84,16 @@ async function call<T>(text: string, params: unknown[]): Promise<T> {
   try {
     // Une seule instruction, READ COMMITTED par défaut (exigé par GL007).
     const result = await getPool().query(text, params);
-    return result.rows[0].result as T;
+    const row = result.rows[0] as { result: T } | undefined;
+    if (!row) throw new GuestDbError("unavailable");
+    return row.result;
   } catch (error) {
     if (error instanceof GuestDbError) throw error;
     const code = sqlStateOf(error);
-    throw new GuestDbError((code && KIND_BY_SQLSTATE[code]) || "unavailable");
+    throw new GuestDbError(
+      (code && KIND_BY_SQLSTATE[code]) || "unavailable",
+      code,
+    );
   }
 }
 

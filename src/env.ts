@@ -63,11 +63,37 @@ const guestEnvSchema = z.object({
   DATABASE_GUEST_URL: z.url().optional().catch(undefined),
 });
 
-/** URL du rôle app_guest, lue à chaque appel (jamais à l'import) ; undefined si absente, vide ou invalide. */
+/**
+ * URL du rôle app_guest, lue à chaque appel (jamais à l'import) ; undefined si absente, vide, invalide ou refusée
+ * par les garde-fous d'hôte de l'app (production en local, autre branche que DATABASE_AUTHENTICATED_URL).
+ * Le refus reste « indisponible » : l'app tourne sans la variable, aucune valeur ni hôte n'est cité.
+ */
 export function getGuestDatabaseUrl(): string | undefined {
   const raw = process.env.DATABASE_GUEST_URL;
-  return guestEnvSchema.parse({ DATABASE_GUEST_URL: raw || undefined })
-    .DATABASE_GUEST_URL;
+  const url = guestEnvSchema.parse({
+    DATABASE_GUEST_URL: raw || undefined,
+  }).DATABASE_GUEST_URL;
+  if (!url) return undefined;
+  try {
+    // Mêmes règles que DATABASE_AUTHENTICATED_URL (parseAppEnv) ; les messages d'erreur sont écartés.
+    assertAppNotOnProduction({
+      NODE_ENV: process.env.NODE_ENV,
+      VERCEL: process.env.VERCEL,
+      NEON_PRODUCTION_HOST: process.env.NEON_PRODUCTION_HOST,
+      DATABASE_AUTHENTICATED_URL: url,
+    });
+    assertSameHost(
+      {
+        DATABASE_GUEST_URL: url,
+        DATABASE_AUTHENTICATED_URL: process.env.DATABASE_AUTHENTICATED_URL,
+      },
+      "DATABASE_GUEST_URL",
+      "DATABASE_AUTHENTICATED_URL",
+    );
+  } catch {
+    return undefined;
+  }
+  return url;
 }
 
 // Variables du SDK Neon Auth (connexion, session, proxy). Sans connexion à la base :

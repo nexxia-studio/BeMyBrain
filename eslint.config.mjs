@@ -18,7 +18,8 @@ const privilegedDbImports = {
 };
 
 // Pool de l'invité (BRAIN-9, tâche 23) : seuls src/db/guest-db.ts et les fichiers de la page invitée
-// (src/app/l/**, config guestPageBoundaries) l'importent.
+// (src/app/l/**, config guestPageBoundaries) l'importent. scripts/ et tests/ ne sont pas couverts par cette
+// frontière : `import "server-only"` de guest-db.ts fait déjà échouer tout chargement par tsx.
 const guestDbImports = {
   regex: "(?:^|/)db/guest-db(?:\\.[cm]?[jt]sx?)?$",
   message:
