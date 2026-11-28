@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   report: vi.fn(),
   getShoppingChannel: vi.fn(),
   withUserDb: vi.fn(),
+  isRejectedToken: vi.fn(),
 }));
 vi.mock("./realtime", () => ({
   publishRev: mocks.publishRev,
@@ -19,6 +20,9 @@ vi.mock("./realtime", () => ({
 }));
 vi.mock("./queries", () => ({ getShoppingChannel: mocks.getShoppingChannel }));
 vi.mock("@/db/client", () => ({ withUserDb: mocks.withUserDb }));
+vi.mock("@/modules/core/membership", () => ({
+  isRejectedToken: mocks.isRejectedToken,
+}));
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -138,6 +142,19 @@ describe("signalAfterWrite", () => {
     expect(mocks.report).toHaveBeenCalledExactlyOnceWith("read");
     expect(JSON.stringify(mocks.report.mock.calls)).not.toContain("secret");
   });
+
+  it("un jeton expiré pendant after() : retour silencieux, rien signalé", async () => {
+    const expired = new Error("jeton expiré");
+    mocks.withUserDb.mockRejectedValue(expired);
+    mocks.isRejectedToken.mockImplementation((e) => e === expired);
+
+    await expect(
+      signalAfterWrite("shopping.addItem", { rev: 1 }, null, "jeton", WS),
+    ).resolves.toBeUndefined();
+
+    expect(mocks.report).not.toHaveBeenCalled();
+    expect(mocks.publishRev).not.toHaveBeenCalled();
+  });
 });
 
 describe("channelBeforeWrite", () => {
@@ -164,5 +181,16 @@ describe("channelBeforeWrite", () => {
       await channelBeforeWrite("shopping.revokeShareLink", "jeton", WS),
     ).toBeNull();
     expect(mocks.report).toHaveBeenCalledWith("read");
+  });
+
+  it("jeton expiré entre la garde et la lecture : null, rien signalé", async () => {
+    const expired = new Error("jeton expiré");
+    mocks.withUserDb.mockRejectedValue(expired);
+    mocks.isRejectedToken.mockImplementation((e) => e === expired);
+
+    expect(
+      await channelBeforeWrite("shopping.revokeShareLink", "jeton", WS),
+    ).toBeNull();
+    expect(mocks.report).not.toHaveBeenCalled();
   });
 });

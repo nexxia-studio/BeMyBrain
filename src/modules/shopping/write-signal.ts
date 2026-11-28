@@ -1,6 +1,7 @@
 import "server-only";
 
 import { withUserDb } from "@/db/client";
+import { isRejectedToken } from "@/modules/core/membership";
 
 import { getShoppingChannel } from "./queries";
 import { publishRev, reportRealtimeFailure } from "./realtime";
@@ -48,7 +49,9 @@ export async function channelBeforeWrite(
       getShoppingChannel(workspaceId, tx),
     );
     return current?.channelId ?? null;
-  } catch {
+  } catch (error) {
+    // Jeton expiré entre la garde et la lecture : la session n'est plus valable, pas une panne du signal.
+    if (isRejectedToken(error)) return null;
     // L'erreur n'est pas lue (le pilote y porte hôte et mot de passe).
     reportRealtimeFailure("read");
     return null;
@@ -90,7 +93,9 @@ export async function signalAfterWrite(
     const channelId = rotating ? previousChannelId : current.channelId;
     if (!channelId) return;
     await publishRev(channelId, current.rev);
-  } catch {
+  } catch (error) {
+    // Jeton expiré pendant after() : silence, ce n'est pas une panne de lecture.
+    if (isRejectedToken(error)) return;
     reportRealtimeFailure("read");
   }
 }

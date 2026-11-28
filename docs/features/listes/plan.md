@@ -336,3 +336,9 @@
 ## Terminé
 
 <!-- scribe déplace ici les tâches cochées avec la date. -->
+- Chaîne d'approvisionnement : poser `minimumReleaseAge: 20160` (14 jours) dans `pnpm-workspace.yaml`, puis retirer l'override `ws: 8.23.0` quand la 8.23.1 (publiée le 2026-11-27) aura 14 jours.
+- `rotateChannel` à faire renvoyer l'ancien `channel_id` (lecture FOR UPDATE sous `lockList`) plutôt que de le lire avant l'action hors verrou (`channelBeforeWrite` : deux régénérations concurrentes).
+- Plafond de publications par canal ou regroupement des `rev` si la facture Ably bouge.
+- Restreindre les capabilities des clés Ably à `prod:shopping:*` / `preview:shopping:*` et `dev:shopping:*` (à vérifier par Antoine dans la console, sans afficher de clé).
+- Préciser ADR-011 (ligne 51) : l'invité révoqué ne reçoit que le signal de révocation, le canal tourne.
+- Frein global des jetons invités (avec la règle de pare-feu de la tâche 35).
