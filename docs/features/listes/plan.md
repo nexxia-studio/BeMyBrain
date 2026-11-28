@@ -304,6 +304,10 @@
 - Pool `app_guest` sans limites : `max` 2-3, `connectionTimeoutMillis`, `statement_timeout` (option de `createPool`).
 - Règle eslint : `new Pool` interdit hors `src/db/pool.ts`.
 - Frontière eslint sur `src/db/**` pour `guest-db` (aujourd'hui seuls `src/**` hors db et la page invitée sont couverts).
+- Clé de test évidente refusée par `SHARE_TOKEN_KEY` (octets identiques, ex. 32 × `A`).
+- Chiffré décodé en base64url strict (rejeter les caractères hors alphabet au lieu de les ignorer).
+- Identifiant de clé dans le format (`v2.<kid>.`) pour la rotation de `SHARE_TOKEN_KEY`.
+- Test de frontière du chiffrement (`share-token-crypto`) remplacé par une règle eslint.
 
 ## Terminé
 

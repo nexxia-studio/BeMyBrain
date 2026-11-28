@@ -10,6 +10,11 @@ import {
 } from "../../../tests/factories/core";
 import { errorTag } from "../../../tests/factories/error-tag";
 import {
+  deleteShareLinkFixture,
+  insertShareLinkFixture,
+  newShareLinkFixture,
+} from "../../../tests/factories/share-links";
+import {
   deleteShoppingFixture,
   insertShoppingFixture,
   newShoppingFixture,
@@ -29,9 +34,12 @@ import { AISLE_KEYS } from "./aisles";
 import {
   getAisleOrder,
   getAisleOverrides,
+  getShareStatus,
   getShoppingList,
   getShoppingSummary,
+  revealShareLink,
 } from "./queries";
+import { revokeShareLink } from "./share";
 
 // Isolation du module shopping (constitution 5) contre la branche Neon test : withUserDb réel en rôle
 // app_backend, un utilisateur avec le workspace d'un autre. Rien n'est lu ni écrit.
@@ -53,6 +61,7 @@ const db = createTestUserDb(backendUrl);
 const f = newCoreFixture();
 
 const s = newShoppingFixture();
+const links = newShareLinkFixture();
 
 const codeOf = (p: Promise<unknown>) =>
   p.then(
@@ -63,10 +72,12 @@ const codeOf = (p: Promise<unknown>) =>
 beforeAll(async () => {
   await insertCoreFixture(owner, f);
   await insertShoppingFixture(owner, f, s);
+  await insertShareLinkFixture(owner, f, s.listA, s.listB, links);
 });
 
 afterAll(async () => {
   try {
+    await deleteShareLinkFixture(owner, f);
     await deleteShoppingFixture(owner, f);
     await deleteCoreFixture(owner, f);
   } finally {
@@ -332,5 +343,36 @@ describe("écritures croisées sur les rayons (tâche 8)", () => {
         (r) => r.workspace_id === f.workspaceA && r.user_id === f.userA,
       ),
     );
+  });
+});
+
+describe("liens de partage (tâche 25)", () => {
+  it("userB ne lit ni ne révèle le lien actif de A, même en visant le workspace A", async () => {
+    const seen = await db.asUser(f.userB, async (tx) => ({
+      status: await getShareStatus(f.workspaceA, tx),
+      reveal: await revealShareLink(f.workspaceA, tx),
+    }));
+
+    expect(seen.status).toEqual({
+      active: false,
+      createdAt: null,
+      revealable: false,
+    });
+    expect(seen.reveal).toEqual({ revealable: false, keyRejected: false });
+  });
+
+  it("userB ne révoque pas le lien de A : lien actif et canal inchangés", async () => {
+    const read = () =>
+      owner.query<{ revoked_at: string | null; channel_id: string }>(
+        `select l.revoked_at::text, c.channel_id from shopping_share_links l
+         join shopping_lists c on c.id = l.list_id where l.id = $1`,
+        [links.linkA],
+      );
+    const before = (await read()).rows[0];
+
+    await db.asUser(f.userB, (tx) => revokeShareLink(f.workspaceA, tx));
+
+    expect((await read()).rows[0]).toEqual(before);
+    expect(before!.revoked_at).toBeNull();
   });
 });

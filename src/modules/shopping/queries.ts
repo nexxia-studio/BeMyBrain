@@ -1,4 +1,4 @@
-import { and, asc, count, eq, isNull } from "drizzle-orm";
+import { and, asc, count, desc, eq, isNull } from "drizzle-orm";
 
 import type { UserTx } from "@/db/client";
 import {
@@ -6,11 +6,15 @@ import {
   shoppingAisleOverrides,
   shoppingItems,
   shoppingLists,
+  shoppingShareLinks,
 } from "@/db/schema/shopping";
+import { getShareTokenKey } from "@/env";
 import { uuidSchema } from "@/modules/core/schemas";
 
 import type { AisleKey } from "./aisles";
 import { ShoppingError } from "./errors";
+import { reportShareKeyRejected } from "./share-key-report";
+import { decryptToken } from "./share-token-crypto";
 import {
   groupByAisle,
   resolveAisleOrder,
@@ -144,4 +148,70 @@ export async function getShoppingSummary(
     .orderBy(asc(shoppingItems.createdAt), asc(shoppingItems.id))
     .limit(SUMMARY_ITEM_LIMIT);
   return { count: total?.value ?? 0, first: rows.map((r) => r.label) };
+}
+
+// Partage (tâche 25). SEULE lecture de token_ciphertext du module : readActiveShareLink, appelée par
+// revealShareLink (qui déchiffre) et par getShareStatus (qui n'en tire qu'un booléen, jamais renvoyé).
+// token_hash n'est jamais lisible (aucun droit) : toujours des colonnes explicites.
+
+export type ShareStatus = {
+  active: boolean;
+  /** Date de création du lien actif, null sans lien actif. */
+  createdAt: Date | null;
+  /** Le jeton est stocké chiffré : la feuille peut le réafficher. */
+  revealable: boolean;
+};
+
+async function readActiveShareLink(workspace: string, tx: UserTx) {
+  const [row] = await tx
+    .select({
+      id: shoppingShareLinks.id,
+      createdAt: shoppingShareLinks.createdAt,
+      tokenCiphertext: shoppingShareLinks.tokenCiphertext,
+    })
+    .from(shoppingShareLinks)
+    .where(
+      and(
+        eq(shoppingShareLinks.workspaceId, workspace),
+        isNull(shoppingShareLinks.revokedAt),
+      ),
+    )
+    .orderBy(desc(shoppingShareLinks.createdAt))
+    .limit(1);
+  return row;
+}
+
+/** État du lien : ni jeton, ni hachage, ni chiffré. */
+export async function getShareStatus(
+  workspaceId: string,
+  tx: UserTx,
+): Promise<ShareStatus> {
+  const workspace = parseWorkspace(workspaceId);
+  const row = await readActiveShareLink(workspace, tx);
+  if (!row) return { active: false, createdAt: null, revealable: false };
+  return {
+    active: true,
+    createdAt: row.createdAt,
+    revealable: row.tokenCiphertext !== null,
+  };
+}
+
+export type RevealResult =
+  | { revealable: true; token: string }
+  /** keyRejected : SHARE_TOKEN_KEY posée mais le déchiffrement échoue (clé changée ou illisible). */
+  | { revealable: false; keyRejected: boolean };
+
+/** Réaffiche le jeton du lien ACTIF seulement (un lien révoqué ne se révèle jamais). */
+export async function revealShareLink(
+  workspaceId: string,
+  tx: UserTx,
+): Promise<RevealResult> {
+  const workspace = parseWorkspace(workspaceId);
+  const row = await readActiveShareLink(workspace, tx);
+  if (!row?.tokenCiphertext) return { revealable: false, keyRejected: false };
+  const opened = decryptToken(row.tokenCiphertext, row.id);
+  if (opened.ok) return { revealable: true, token: opened.token };
+  const keyRejected = getShareTokenKey() !== undefined;
+  if (keyRejected) reportShareKeyRejected();
+  return { revealable: false, keyRejected };
 }

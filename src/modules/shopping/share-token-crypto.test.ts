@@ -153,6 +153,35 @@ describe("encryptToken / decryptToken", () => {
   });
 });
 
+describe("identifiant de lien et en-tête", () => {
+  it("refuse à la création un linkId qui n'est pas un uuid", () => {
+    for (const bad of ["", "pas-un-uuid", `${LINK}x`, "../../etc"]) {
+      expect(encryptToken(TOKEN, bad)).toEqual({
+        ok: false,
+        reason: "unavailable",
+      });
+    }
+  });
+
+  it("refuse au déchiffrement un linkId qui n'est pas un uuid", () => {
+    const ct = encrypted();
+
+    expect(decryptToken(ct, "pas-un-uuid")).toEqual({
+      ok: false,
+      reason: "unavailable",
+    });
+  });
+
+  it('le fichier commence par import "server-only"', () => {
+    const source = readFileSync(
+      join(__dirname, "share-token-crypto.ts"),
+      "utf8",
+    );
+
+    expect(source.startsWith('import "server-only";')).toBe(true);
+  });
+});
+
 describe("frontière du module", () => {
   const SRC = join(__dirname, "..", "..");
   const files = (dir: string): string[] =>

@@ -1,3 +1,5 @@
+import "server-only";
+
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { getShareTokenKey } from "@/env";
 
@@ -7,6 +9,7 @@ import { getShareTokenKey } from "@/env";
 const PREFIX = "v1.";
 const IV_BYTES = 12;
 const TAG_BYTES = 16;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type EncryptResult =
   { ok: true; ciphertext: string } | { ok: false; reason: "unavailable" };
@@ -29,6 +32,7 @@ function readKey(): Buffer | undefined {
 
 export function encryptToken(token: string, linkId: string): EncryptResult {
   try {
+    if (!UUID.test(linkId)) return UNAVAILABLE;
     const key = readKey();
     if (!key) return UNAVAILABLE;
     const iv = randomBytes(IV_BYTES);
@@ -53,7 +57,9 @@ export function decryptToken(
   linkId: string,
 ): DecryptResult {
   try {
-    if (!ciphertext.startsWith(PREFIX)) return UNAVAILABLE;
+    if (!ciphertext.startsWith(PREFIX) || !UUID.test(linkId)) {
+      return UNAVAILABLE;
+    }
     const key = readKey();
     if (!key) return UNAVAILABLE;
     const raw = Buffer.from(ciphertext.slice(PREFIX.length), "base64url");
