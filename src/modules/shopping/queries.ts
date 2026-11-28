@@ -110,6 +110,22 @@ export async function getShoppingList(
   return { ...list, order, aisles: groupByAisle(items, order) };
 }
 
+/**
+ * Canal temps réel et `rev` courants de la liste du workspace, null sans liste. Lu APRÈS le commit d'une
+ * écriture pour publier `{ rev }` (la donnée du signal vient de la base, jamais du client).
+ */
+export async function getShoppingChannel(
+  workspaceId: string,
+  tx: UserTx,
+): Promise<{ channelId: string; rev: number } | null> {
+  const workspace = parseWorkspace(workspaceId);
+  const [row] = await tx
+    .select({ channelId: shoppingLists.channelId, rev: shoppingLists.rev })
+    .from(shoppingLists)
+    .where(eq(shoppingLists.workspaceId, workspace));
+  return row ?? null;
+}
+
 /** Nombre d'articles montrés par la tuile du tableau de bord. */
 export const SUMMARY_ITEM_LIMIT = 3;
 

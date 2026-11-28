@@ -41,6 +41,17 @@ export function allowCheck(key: string, now: number = Date.now()): boolean {
   return current.count <= CHECK_LIMIT;
 }
 
+/**
+ * Frein de l'émission de jetons d'abonnement (tâche 30), même mécanisme et même fenêtre que le cochage, sous un
+ * préfixe de clé à part : un client légitime en demande un tous les ~9 minutes, la limite n'arrête que l'abus.
+ */
+export function allowRealtimeToken(
+  key: string,
+  now: number = Date.now(),
+): boolean {
+  return allowCheck(`rt:${key}`, now);
+}
+
 /** Pour les tests. */
 export function resetCheckLimit(): void {
   windows.clear();

@@ -19,10 +19,15 @@ const PUBLIC_ACTIONS = [
 // preuve. Exactement deux, verrouillées par src/app/l/[token]/actions.architecture.test.ts.
 const GUEST_ACTIONS_FILE = "src/app/l/[token]/actions.ts";
 const GUEST_ACTIONS = ["addGuestItem", "setGuestChecked"];
+// Jeton d'abonnement temps réel de l'invité (tâche 30) : la seule autre action publique de la page, dans son
+// propre fichier ; le jeton du lien est la preuve, le canal vient de la base.
+const GUEST_TOKEN_FILE = "src/app/l/[token]/realtime-token.ts";
+const GUEST_TOKEN_ACTIONS = ["getGuestRealtimeToken"];
 
 function publicActionsOf(file: string): string[] {
   if (file === AUTH_ACTIONS_FILE) return PUBLIC_ACTIONS;
   if (file === GUEST_ACTIONS_FILE) return GUEST_ACTIONS;
+  if (file === GUEST_TOKEN_FILE) return GUEST_TOKEN_ACTIONS;
   return [];
 }
 
@@ -367,6 +372,16 @@ describe("garde des Server Actions : code de src/", () => {
     );
 
     expect(actions.sort()).toEqual([...GUEST_ACTIONS].sort());
+  });
+
+  it("la seule autre action publique de la page invitée est le jeton d'abonnement, dans realtime-token.ts", () => {
+    const source = readFileSync(GUEST_TOKEN_FILE, "utf8");
+
+    const actions = findUnguardedActions(source, GUEST_TOKEN_FILE).map(
+      (found) => found.name,
+    );
+
+    expect(actions.sort()).toEqual([...GUEST_TOKEN_ACTIONS].sort());
   });
 
   it("toute Server Action de src/, hors actions publiques listées, appelle d'abord requireSession", () => {

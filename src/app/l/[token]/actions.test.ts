@@ -8,6 +8,7 @@ const guestReadOverrides = vi.hoisted(() => vi.fn());
 const captureException = vi.hoisted(() => vi.fn());
 const cleanLabelSpy = vi.hoisted(() => vi.fn());
 const unstableRethrow = vi.hoisted(() => vi.fn());
+const signalGuestWrite = vi.hoisted(() => vi.fn());
 
 vi.mock("@/db/guest-db", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/db/guest-db")>()),
@@ -16,6 +17,7 @@ vi.mock("@/db/guest-db", async (importOriginal) => ({
   guestReadOverrides,
 }));
 vi.mock("@sentry/nextjs", () => ({ captureException }));
+vi.mock("./publish", () => ({ signalGuestWrite }));
 vi.mock("next/navigation", () => ({ unstable_rethrow: unstableRethrow }));
 vi.mock("@/modules/shopping/mutations", async (importOriginal) => {
   const actual =
@@ -43,6 +45,7 @@ const ITEM_ID = "11111111-1111-4111-8111-111111111111";
 beforeEach(() => {
   calls.length = 0;
   unstableRethrow.mockReset();
+  signalGuestWrite.mockReset();
   resetCheckLimit();
   guestReadOverrides.mockImplementation(async () => {
     calls.push("guestReadOverrides");
@@ -237,4 +240,29 @@ describe("setGuestChecked", () => {
       });
     },
   );
+});
+
+describe("signal temps réel de l'invité", () => {
+  it("signale après un ajout réussi, avec le hachage du jeton seulement", async () => {
+    await addGuestItem(TOKEN, "lait");
+
+    expect(signalGuestWrite).toHaveBeenCalledExactlyOnceWith(HASH);
+  });
+
+  it("signale après un cochage réussi", async () => {
+    await setGuestChecked(TOKEN, ITEM_ID, true);
+
+    expect(signalGuestWrite).toHaveBeenCalledExactlyOnceWith(HASH);
+  });
+
+  it("ne signale rien quand l'écriture échoue", async () => {
+    guestAddItem.mockRejectedValue(new GuestDbError("list-full"));
+    guestSetChecked.mockRejectedValue(new GuestDbError("invalid-link"));
+
+    await addGuestItem(TOKEN, "lait");
+    await setGuestChecked(TOKEN, ITEM_ID, true);
+    await addGuestItem("trop-court", "lait");
+
+    expect(signalGuestWrite).not.toHaveBeenCalled();
+  });
 });

@@ -9,6 +9,11 @@ vi.mock("@/modules/actions/run", () => ({ runActionWithToken }));
 vi.mock("@/lib/locale-cookie", () => ({ syncLocaleCookie: vi.fn() }));
 vi.mock("next/cache", () => ({ refresh: vi.fn() }));
 vi.mock("@sentry/nextjs", () => ({ captureException }));
+// Signal temps réel : testé à part (web-action-signal.test.ts), neutralisé ici.
+vi.mock("@/modules/shopping/write-signal", () => ({
+  channelBeforeWrite: vi.fn(async () => null),
+  signalAfterWrite: vi.fn(async () => {}),
+}));
 
 import { ActionError } from "@/modules/actions/errors";
 

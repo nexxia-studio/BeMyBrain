@@ -5,12 +5,17 @@ import { captureException } from "@sentry/nextjs";
 import { refresh } from "next/cache";
 import { unstable_rethrow } from "next/navigation";
 
+import { deferAfterResponse } from "@/lib/defer-after-response";
 import { DomainError } from "@/lib/errors";
 import { syncLocaleCookie } from "@/lib/locale-cookie";
 import { redirectIfRejectedToken } from "@/lib/session";
 import { type ActionOutcome, runActionWithToken } from "@/modules/actions/run";
 import type { WebActionOrigin } from "@/modules/actions/types";
 import { localeSchema } from "@/modules/core/schemas";
+import {
+  channelBeforeWrite,
+  signalAfterWrite,
+} from "@/modules/shopping/write-signal";
 
 /**
  * Issue d'une action du canal web. `code` : code stable d'un refus attendu (DomainError), traduit par
@@ -96,6 +101,8 @@ export async function runWebAction(
   name: unknown,
   params: unknown,
 ): Promise<WebActionResult> {
+  // Canal d'avant une rotation (révoquer, régénérer) : lu avant l'action, seul moment où l'ancien existe encore.
+  const previousChannel = await channelBeforeWrite(name, token, workspaceId);
   let outcome: ActionOutcome;
   try {
     outcome = await runActionWithToken(
@@ -130,5 +137,16 @@ export async function runWebAction(
     );
     captureActionFailure(error, outcome.name);
   }
+  // Après le commit (l'action est rendue) : jamais avant, un abonné relirait l'ancien état ; rien après un échec.
+  if (outcome.access === "write")
+    await deferAfterResponse(() =>
+      signalAfterWrite(
+        outcome.name,
+        outcome.result,
+        previousChannel,
+        token,
+        workspaceId,
+      ),
+    );
   return { ok: true, result: outcome.result };
 }

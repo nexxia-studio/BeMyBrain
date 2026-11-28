@@ -26,6 +26,7 @@ import {
   guestCodeOf,
   reportGuestFailure,
 } from "./errors";
+import { signalGuestWrite } from "./publish";
 import { allowCheck } from "./rate-limit";
 import { hashGuestToken, isGuestTokenForm } from "./token";
 
@@ -80,6 +81,7 @@ export async function addGuestItem(
       if (isAisleKey(aisle_key)) overrides.set(keyword, aisle_key);
     const { aisle } = classifyAisle(clean, { overrides });
     const added = await guestAddItem(tokenHash, clean, aisle);
+    await signalGuestWrite(tokenHash);
     return { ok: true, rev: added.rev };
   } catch (error) {
     unstable_rethrow(error);
@@ -105,6 +107,7 @@ export async function setGuestChecked(
       parsed.data.itemId.toLowerCase(),
       parsed.data.checked,
     );
+    await signalGuestWrite(tokenHash);
     return { ok: true, rev: done.rev };
   } catch (error) {
     unstable_rethrow(error);
