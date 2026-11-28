@@ -536,5 +536,28 @@
       "confirm": "Delete",
       "cancel": "Cancel"
     }
+  },
+  "guest": {
+    "invalid": {
+      "title": "This link is no longer valid",
+      "body": "Ask the person who shared the list for a new link."
+    },
+    "unavailable": {
+      "title": "List temporarily unavailable",
+      "body": "Try again in a moment."
+    },
+    "empty": "This list is empty for now.",
+    "checked": "checked",
+    "errors": {
+      "invalid-link": "This link is no longer valid.",
+      "label-too-long": "This item is too long (80 characters maximum).",
+      "list-full": "The list is full (300 items maximum).",
+      "rate-limited": "Too many actions at once. Try again in a minute.",
+      "invalid-input": "This item is not valid.",
+      "item-not-found": "This item was removed from the list.",
+      "busy": "The list is busy, try again.",
+      "isolation": "Not possible right now. Try again.",
+      "unavailable": "List temporarily unavailable. Try again in a moment."
+    }
   }
 }

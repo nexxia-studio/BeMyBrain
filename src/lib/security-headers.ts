@@ -9,6 +9,8 @@ type CspOptions = {
   isDevelopment: boolean;
   /** Origine https du point d'ingestion Sentry (dérivée de SENTRY_DSN par src/proxy.ts), ou rien. */
   sentryOrigin?: string;
+  /** Page invitée `/l/*` : aucune image, même pas `data:` ni `blob:`, jamais `https:` (spec listes, Q7). */
+  guestPage?: boolean;
 };
 
 /**
@@ -26,6 +28,7 @@ export function contentSecurityPolicy({
   nonce,
   isDevelopment,
   sentryOrigin,
+  guestPage = false,
 }: CspOptions): string {
   const directives: string[][] = [
     ["default-src", "'self'"],
@@ -46,7 +49,7 @@ export function contentSecurityPolicy({
     // Attributs style="" rendus côté serveur (Motion, Next) : un nonce ne les couvre pas.
     // raccourci: attributs style autorisés — retirer si aucun composant n'en rend plus.
     ["style-src-attr", "'unsafe-inline'"],
-    ["img-src", "'self'", "blob:", "data:"],
+    ["img-src", ...(guestPage ? ["'self'"] : ["'self'", "blob:", "data:"])],
     ["font-src", "'self'"],
     ["connect-src", "'self'", ...(sentryOrigin ? [sentryOrigin] : [])],
     ["object-src", "'none'"],
@@ -64,6 +67,17 @@ export function createNonce(): string {
     "base64",
   );
 }
+
+/**
+ * En-têtes de la page invitée `/l/*` (liste partagée par lien, sans compte) : hors index, aucun référent
+ * (l'URL porte le jeton), jamais en cache. Posés par src/proxy.ts (toutes les réponses de la route, 404 et
+ * Server Actions comprises) et par next.config.ts (après les en-têtes communs : la dernière règle l'emporte).
+ */
+export const GUEST_PAGE_HEADERS: { key: string; value: string }[] = [
+  { key: "X-Robots-Tag", value: "noindex, nofollow" },
+  { key: "Referrer-Policy", value: "no-referrer" },
+  { key: "Cache-Control", value: "no-store" },
+];
 
 /** En-têtes sans nonce, posés sur toutes les routes par next.config.ts. */
 export function securityHeaders({

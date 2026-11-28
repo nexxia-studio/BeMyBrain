@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 
-import { LOGIN_PATH, PUBLIC_ROUTES } from "@/lib/auth/routes";
+import { GUEST_LIST_PATH, LOGIN_PATH, PUBLIC_ROUTES } from "@/lib/auth/routes";
 import { getAuth } from "@/lib/auth/server";
 import {
   contentSecurityPolicy,
   createNonce,
   CSP_NONCE_MARKER_HEADER,
+  GUEST_PAGE_HEADERS,
 } from "@/lib/security-headers";
 import { sentryDsnOrigin } from "@/lib/sentry-options";
 
@@ -22,6 +23,15 @@ import { sentryDsnOrigin } from "@/lib/sentry-options";
 // racine.
 const FILE_LIKE_PATH = /\.[^/]+$/;
 
+// Page invitée `/l/<jeton>` : aucun compte, aucune session. Le middleware de Neon Auth n'est pas appelé (il ne
+// lit ni ne pose aucun cookie ici, et ne redirige jamais les POST de Server Actions vers /login) ; la route reçoit
+// la CSP à nonce, en plus stricte, et ses en-têtes propres (hors index, sans référent, sans cache).
+function isGuestPath(pathname: string) {
+  return (
+    pathname === GUEST_LIST_PATH || pathname.startsWith(`${GUEST_LIST_PATH}/`)
+  );
+}
+
 let middleware: ((request: NextRequest) => Promise<Response>) | undefined;
 
 export default async function proxy(request: NextRequest) {
@@ -29,25 +39,32 @@ export default async function proxy(request: NextRequest) {
     loginUrl: LOGIN_PATH,
     publicRoutes: PUBLIC_ROUTES,
   });
+  const guestPage = isGuestPath(request.nextUrl.pathname);
   const nonce = createNonce();
   const policy = contentSecurityPolicy({
     nonce,
     isDevelopment: process.env.NODE_ENV === "development",
     // Origine du DSN seulement (https, URL valide), rien si SENTRY_DSN est absente.
     sentryOrigin: sentryDsnOrigin(process.env.SENTRY_DSN),
+    guestPage,
   });
   const headers = new Headers(request.headers);
   headers.set("content-security-policy", policy);
   // Marqueur interne, toujours écrasé : readCspNonce ne lit le nonce que s'il vient d'ici.
   headers.set(CSP_NONCE_MARKER_HEADER, nonce);
   // Le SDK transmet au rendu les en-têtes de la requête qu'il reçoit (NextResponse.next({ request })).
-  let response = FILE_LIKE_PATH.test(request.nextUrl.pathname)
-    ? NextResponse.next({ request: { headers } })
-    : await middleware(new NextRequest(request, { headers }));
+  let response =
+    guestPage || FILE_LIKE_PATH.test(request.nextUrl.pathname)
+      ? NextResponse.next({ request: { headers } })
+      : await middleware(new NextRequest(request, { headers }));
   if (isServerActionCall(request) && isLoginRedirect(response)) {
     response = passThrough(response, headers);
   }
   response.headers.set("content-security-policy", policy);
+  if (guestPage) {
+    for (const { key, value } of GUEST_PAGE_HEADERS)
+      response.headers.set(key, value);
+  }
   return response;
 }
 

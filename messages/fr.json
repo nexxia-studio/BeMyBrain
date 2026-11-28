@@ -536,5 +536,28 @@
       "confirm": "Supprimer",
       "cancel": "Annuler"
     }
+  },
+  "guest": {
+    "invalid": {
+      "title": "Ce lien n'est plus valide",
+      "body": "Demande un nouveau lien à la personne qui t'a partagé la liste."
+    },
+    "unavailable": {
+      "title": "Liste momentanément indisponible",
+      "body": "Réessaie dans un instant."
+    },
+    "empty": "Cette liste est vide pour l'instant.",
+    "checked": "coché",
+    "errors": {
+      "invalid-link": "Ce lien n'est plus valide.",
+      "label-too-long": "Cet article est trop long (80 caractères maximum).",
+      "list-full": "La liste est pleine (300 articles maximum).",
+      "rate-limited": "Trop d'actions d'un coup. Réessaie dans une minute.",
+      "invalid-input": "Cet article n'est pas valide.",
+      "item-not-found": "Cet article a été retiré de la liste.",
+      "busy": "La liste est occupée, réessaie.",
+      "isolation": "Action impossible pour le moment. Réessaie.",
+      "unavailable": "Liste momentanément indisponible. Réessaie dans un instant."
+    }
   }
 }

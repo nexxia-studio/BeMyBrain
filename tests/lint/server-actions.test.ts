@@ -15,6 +15,17 @@ const PUBLIC_ACTIONS = [
   "resetPassword",
 ];
 
+// Page invitée (liste partagée par lien) : actions publiques par construction, le jeton du lien est la seule
+// preuve. Exactement deux, verrouillées par src/app/l/[token]/actions.architecture.test.ts.
+const GUEST_ACTIONS_FILE = "src/app/l/[token]/actions.ts";
+const GUEST_ACTIONS = ["addGuestItem", "setGuestChecked"];
+
+function publicActionsOf(file: string): string[] {
+  if (file === AUTH_ACTIONS_FILE) return PUBLIC_ACTIONS;
+  if (file === GUEST_ACTIONS_FILE) return GUEST_ACTIONS;
+  return [];
+}
+
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const path = join(dir, entry.name);
@@ -348,6 +359,16 @@ describe("garde des Server Actions : code de src/", () => {
     expect(actions.sort()).toEqual([...PUBLIC_ACTIONS].sort());
   });
 
+  it("la liste des actions publiques de la page invitée correspond exactement à src/app/l/[token]/actions.ts", () => {
+    const source = readFileSync(GUEST_ACTIONS_FILE, "utf8");
+
+    const actions = findUnguardedActions(source, GUEST_ACTIONS_FILE).map(
+      (found) => found.name,
+    );
+
+    expect(actions.sort()).toEqual([...GUEST_ACTIONS].sort());
+  });
+
   it("toute Server Action de src/, hors actions publiques listées, appelle d'abord requireSession", () => {
     const files = sourceFiles("src");
 
@@ -355,7 +376,7 @@ describe("garde des Server Actions : code de src/", () => {
       findUnguardedActions(
         readFileSync(file, "utf8"),
         file,
-        file === AUTH_ACTIONS_FILE ? PUBLIC_ACTIONS : [],
+        publicActionsOf(file),
       ),
     );
 
