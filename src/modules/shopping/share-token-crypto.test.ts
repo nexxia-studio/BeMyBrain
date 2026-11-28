@@ -99,10 +99,10 @@ describe("encryptToken / decryptToken", () => {
       randomBytes(16).toString("base64"),
       randomBytes(33).toString("base64"),
       "pas du base64 !!",
+      KEY + "!",
+      KEY + "\n",
     ]) {
-      if (bad === undefined)
-        vi.stubEnv("SHARE_TOKEN_KEY", undefined as unknown as string);
-      else vi.stubEnv("SHARE_TOKEN_KEY", bad);
+      vi.stubEnv("SHARE_TOKEN_KEY", bad);
       expect(encryptToken(TOKEN, LINK)).toEqual({
         ok: false,
         reason: "unavailable",
@@ -125,6 +125,11 @@ describe("encryptToken / decryptToken", () => {
 
   it("lit la clé à l'appel, pas à l'import", () => {
     const ct = encrypted();
+    vi.stubEnv("SHARE_TOKEN_KEY", newKey());
+    expect(decryptToken(ct, LINK)).toEqual({
+      ok: false,
+      reason: "unavailable",
+    });
     vi.stubEnv("SHARE_TOKEN_KEY", KEY);
     expect(decryptToken(ct, LINK).ok).toBe(true);
   });

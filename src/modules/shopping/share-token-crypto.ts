@@ -13,7 +13,10 @@ export type EncryptResult =
 export type DecryptResult =
   { ok: true; token: string } | { ok: false; reason: "unavailable" };
 
-const UNAVAILABLE = { ok: false, reason: "unavailable" } as const;
+const UNAVAILABLE = Object.freeze({
+  ok: false,
+  reason: "unavailable",
+} as const);
 
 function readKey(): Buffer | undefined {
   const raw = getShareTokenKey();

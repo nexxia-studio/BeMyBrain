@@ -35,7 +35,7 @@
   2. **Créer `SHARE_TOKEN_KEY`** (jamais affichée) :
      - Terminal : `openssl rand -base64 32 | tr -d '\n' | pbcopy` → la clé (32 octets en base64, 44 caractères, sans retour à la ligne) est dans le presse-papiers, rien n'est imprimé.
      - 1Password : nouvel élément « BeMyBrain — SHARE_TOKEN_KEY (production) », coller dans le champ mot de passe.
-     - Vercel → projet `bemybrain` → Settings → Environment Variables → Add : nom `SHARE_TOKEN_KEY`, valeur collée, environnement **Production seulement** (décocher Preview et Development), **Sensitive** activé → Save.
+     - Vercel → projet `bemybrain` → Settings → Environment Variables → Add : nom `SHARE_TOKEN_KEY`, valeur collée sans retour à la ligne final (le contrôle est strict : un retour à la ligne rend la clé inutilisable et la feuille affiche « régénérer pour l'afficher ici »), environnement **Production seulement** (décocher Preview et Development), **Sensitive** activé → Save.
      - Vider le presse-papiers : `pbcopy < /dev/null`.
      - Vérifier par `vercel env ls production` (nom seulement) ; ne jamais lancer `vercel env pull`. Aucune clé dans les previews ni dans la CI : voulu (spec).
      - Local (base `dev`) : clé jetable, sans l'afficher : `printf 'SHARE_TOKEN_KEY=%s\n' "$(openssl rand -base64 32 | tr -d '\n')" >> .env`.
