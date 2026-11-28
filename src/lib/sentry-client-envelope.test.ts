@@ -17,7 +17,8 @@ type ClientSdk = {
       body: string | Uint8Array;
     }) => Promise<{ statusCode: number }>,
   ) => unknown;
-  captureException: (error: unknown) => string;
+  captureException: (error: unknown, hint?: object) => string;
+  addBreadcrumb: (breadcrumb: object) => void;
   captureSession: () => void;
 };
 type SentryClient = {
@@ -43,7 +44,11 @@ afterEach(async () => {
   client = undefined;
 });
 
-async function sentEnvelopes(beforeCapture?: () => void): Promise<string[]> {
+async function sentEnvelopes(
+  beforeCapture?: () => void,
+  error: Error = new Error("panne"),
+  hint?: object,
+): Promise<string[]> {
   const bodies: string[] = [];
   client = sdk.init({
     ...sentryOptions({ SENTRY_DSN: DSN, VERCEL_ENV: "preview" }),
@@ -58,7 +63,7 @@ async function sentEnvelopes(beforeCapture?: () => void): Promise<string[]> {
       }),
   });
   beforeCapture?.();
-  sdk.captureException(new Error("panne"));
+  sdk.captureException(error, hint);
   // La session ouverte par browserSessionIntegration part d'elle-même au premier temps mort du navigateur ;
   // envoyée ici sans attendre.
   sdk.captureSession();
@@ -110,5 +115,32 @@ describe("enveloppes du client Sentry navigateur", () => {
     expect(click?.message).toBe("button");
     expect(click).not.toHaveProperty("data");
     expect(event).not.toMatch(/RDV|rdv|TaskCard|supprimer|min-h-11|grille/);
+  });
+
+  it("le jeton /l/<jeton> ne part dans aucun champ de l'enveloppe (URL, message, tag, fil d'actions)", async () => {
+    const token = "aB3-_xY9kLmN0pQrStUvWxYz12345678AbCdEfGhIjK";
+    const bodies = await sentEnvelopes(
+      () => {
+        // L'URL de la page (location.href) part dans request.url de l'événement.
+        window.history.pushState({}, "", `/l/${token}?x=1`);
+        sdk.addBreadcrumb({
+          category: "navigation",
+          data: { from: `/l/${token}`, to: `/l/${token}/` },
+        });
+      },
+      new Error(`introuvable : /l/${token}`),
+      {
+        captureContext: {
+          tags: { path: `https://app.example.test/l/${token}` },
+          extra: { url: `/l/${token}` },
+        },
+      },
+    );
+
+    const event = bodies.find((body) => body.includes('"type":"event"'));
+    expect(event).toBeDefined();
+    expect(bodies.join("\n")).not.toContain(token);
+    expect(event).toContain("/l/[token]");
+    window.history.pushState({}, "", "/");
   });
 });

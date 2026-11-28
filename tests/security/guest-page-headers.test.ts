@@ -3,6 +3,9 @@ import { unstable_getResponseFromNextConfig } from "next/experimental/testing/se
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { readdirSync } from "node:fs";
+import { join } from "node:path";
+
 import nextConfig from "../../next.config";
 import { PUBLIC_ROUTES } from "../../src/lib/auth/routes";
 import proxy from "../../src/proxy";
@@ -82,6 +85,40 @@ describe("page invitée /l/*, en-têtes du proxy", () => {
 
     expect(response.headers.get("x-middleware-next")).toBe("1");
     expect(response.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+  });
+
+  it.each([`/l/${TOKEN}/`, "/l/x"])(
+    "%s : une seule étape après /l, en-têtes de la page invitée",
+    async (path) => {
+      const response = await proxy(request(path));
+
+      expect(response.headers.get("referrer-policy")).toBe("no-referrer");
+    },
+  );
+
+  it.each(["/l", "/l/", "/l/x/y", "/lx", "/lists/shopping"])(
+    "%s n'est pas une page invitée : ni en-têtes invité ni passage sans session",
+    async (path) => {
+      let response: Response | undefined;
+      try {
+        response = await proxy(request(path));
+      } catch {
+        // Le middleware de Neon Auth tente sa requête sortante (simulée en échec) : il a bien été appelé.
+      }
+
+      expect(response?.headers.get("x-robots-tag") ?? null).toBeNull();
+      expect(response?.headers.get("referrer-policy") ?? null).not.toBe(
+        "no-referrer",
+      );
+    },
+  );
+
+  it("src/app/l/ ne contient que [token]/ : aucune autre route sous /l", () => {
+    expect(readdirSync(join(process.cwd(), "src/app/l"))).toEqual(["[token]"]);
+    const sub = readdirSync(join(process.cwd(), "src/app/l/[token]"), {
+      withFileTypes: true,
+    });
+    expect(sub.filter((entry) => entry.isDirectory())).toEqual([]);
   });
 
   it("CSP de la route sans unsafe-inline et sans https: en img-src, nonce en place", async () => {

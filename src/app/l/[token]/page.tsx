@@ -1,8 +1,10 @@
 // Curseurs nexxia-design : VARIANCE 2 · MOTION 1 · DENSITY 5. Écran invité minimal (tâche 28) ; l'écran complet
 // (ajout, cochage, pastille, synchro) vient à la tâche 34.
 // Mobile d'abord : une colonne bornée (`max-w-3xl`), rayons en creux `pill-track`, lignes claires, comme /lists/shopping.
-// Serveur seulement, sans animation, sans image ni lien : rien ne sort de la page. Le jeton ne figure dans
-// aucun attribut ni texte ; il n'est lu que de l'URL, pour la requête de lecture.
+// Serveur seulement, sans animation, sans image ni lien : rien ne sort de la page. Le jeton ne figure dans aucun
+// attribut ni texte affiché ; il est lu de l'URL pour la requête de lecture. Next l'inscrit pourtant dans les
+// données en ligne de la page (`__next_f`, paramètres de route) : sans effet, la réponse est `no-store` et le
+// référent `no-referrer`, la page n'a ni lien sortant ni ressource externe.
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 

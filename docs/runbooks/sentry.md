@@ -30,6 +30,12 @@ Dernière vérification : 2026-11-18 (tâche 19 du plan socle).
 - Déduits aussi de l'en-tête User-Agent : navigateur, système, modèle d'appareil (ex. Chrome Mobile, Android 16, Pixel 10). Fuseau et langue viennent du contexte `culture` envoyé par le SDK.
 - Fils d'Ariane : Sentry remplace par `[Filtered]` les valeurs qui ressemblent à un secret (constaté sur deux URL de requêtes `fetch`).
 
+## Jeton de partage des listes (`/l/<jeton>`)
+- Chez Sentry : `/l/<jeton>` devient `/l/[token]` dans tout événement serveur et navigateur (`maskGuestToken`, `src/lib/sentry-options.ts`) : URL de requête, `request_path`, transaction, messages, exceptions, tags, fils d'actions, spans, contexte de trace. `extra` est retiré entier, `referer` n'est pas gardé.
+- Limite assumée, hors de notre contrôle : les journaux d'exécution de Vercel enregistrent le chemin de chaque requête, donc l'URL `/l/<jeton>` en clair. Accès réservé à Antoine (spec listes, Q13) ; au pire, un jeton permet d'ajouter et de cocher sur une liste de courses.
+- Rotation : « Régénérer » dans la feuille Partager révoque l'ancien lien (il cesse de marcher aussitôt) ; un jeton lu dans un journal Vercel est alors sans effet.
+- À rouvrir si le partage s'étend à des tiers moins proches : jeton dans le fragment d'URL (`/l#<jeton>`, jamais envoyé au serveur), au prix du rendu serveur (Q13).
+
 ## Alerte
 - Une seule règle : « BeMyBrain production : nouvelle erreur ou régression → e-mail », environnement `production` seulement, au plus toutes les 5 min.
 - Aucune alerte pour les previews ni le local.

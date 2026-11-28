@@ -2,7 +2,7 @@
 import type { Breadcrumb, ErrorEvent } from "@sentry/nextjs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { scrubEvent, sentryDsnOrigin, sentryOptions } from "./sentry-options";
@@ -1289,4 +1289,150 @@ describe("Sentry pendant le build Next", () => {
       expect(options.enabled).toBe(true);
     },
   );
+});
+
+// Jeton de partage : 43 caractères base64url (32 octets), avec « - » et « _ ».
+const GUEST_TOKEN = "aB3-_xY9kLmN0pQrStUvWxYz12345678AbCdEfGhIjK";
+
+describe("jeton de partage /l/<jeton>", () => {
+  function guestEvent(): ErrorEvent {
+    return {
+      type: undefined,
+      message: `échec de GET /l/${GUEST_TOKEN}`,
+      transaction: `GET /l/${GUEST_TOKEN}`,
+      logentry: { message: `lien /l/${GUEST_TOKEN}/ refusé` },
+      request: {
+        url: `https://app.example.test/l/${GUEST_TOKEN}?x=1#f`,
+        headers: {
+          referer: `https://app.example.test/l/${GUEST_TOKEN}`,
+          "user-agent": "Safari",
+        },
+      },
+      contexts: {
+        nextjs: { request_path: `/l/${GUEST_TOKEN}?x=1` },
+        trace: {
+          trace_id: "a".repeat(32),
+          span_id: "b".repeat(16),
+          description: `GET /l/${GUEST_TOKEN}`,
+        },
+      },
+      exception: {
+        values: [{ type: "Error", value: `introuvable : /l/${GUEST_TOKEN}` }],
+      },
+      tags: { path: `/l/${GUEST_TOKEN}`, module: "guest" },
+      extra: { url: `/l/${GUEST_TOKEN}` },
+      breadcrumbs: [
+        {
+          category: "navigation",
+          data: {
+            from: `/l/${GUEST_TOKEN}`,
+            to: `https://app.example.test/l/${GUEST_TOKEN}/`,
+          },
+        },
+        {
+          category: "fetch",
+          data: {
+            url: `/l/${GUEST_TOKEN}?a=b`,
+            note: `/l/${GUEST_TOKEN}`,
+          },
+        },
+        {
+          category: "fetch",
+          data: { url: `https://app.example.test/l/${GUEST_TOKEN}` },
+        },
+      ],
+      spans: [
+        {
+          description: `GET /l/${GUEST_TOKEN}`,
+          data: { "http.url": `https://app.example.test/l/${GUEST_TOKEN}` },
+        },
+      ],
+    } as unknown as ErrorEvent;
+  }
+
+  it("un événement portant le jeton à tous ces endroits ressort nettoyé", () => {
+    const event = scrubEvent(guestEvent());
+    const json = JSON.stringify(event);
+
+    expect(json).not.toContain(GUEST_TOKEN);
+    expect(event.request?.url).toBe("https://app.example.test/l/[token]");
+    expect(event.contexts?.nextjs?.request_path).toBe("/l/[token]");
+    expect(event.transaction).toBe("GET /l/[token]");
+    expect(event.exception?.values?.[0]?.value).toBe(
+      "introuvable : /l/[token]",
+    );
+    expect(event.message).toBe("échec de GET /l/[token]");
+    expect(event.logentry?.message).toBe("lien /l/[token]/ refusé");
+    expect(event.tags).toEqual({ path: "/l/[token]", module: "guest" });
+    expect(event.breadcrumbs?.[0]?.data).toEqual({
+      from: "/l/[token]",
+      // Côté serveur, une URL absolue d'un fil est réduite à son origine (pas de `location`).
+      to: "https://app.example.test",
+    });
+    expect(event.breadcrumbs?.[1]?.data?.url).toBe("/l/[token]");
+    expect(event.breadcrumbs?.[1]?.data?.note).toBe("/l/[token]");
+    expect(event.request?.headers).toEqual({ "user-agent": "Safari" });
+  });
+
+  it("jeton encodé en %xx : nettoyé aussi dans les chemins d'un fil", () => {
+    const encoded = encodeURIComponent(GUEST_TOKEN).replace(/_/g, "%5F");
+    const event = scrubEvent({
+      type: undefined,
+      breadcrumbs: [{ category: "fetch", data: { url: `/l/${encoded}` } }],
+      transaction: `/l/${encoded}`,
+    } as ErrorEvent);
+
+    expect(JSON.stringify(event)).not.toContain(encoded);
+    expect(event.transaction).toBe("/l/[token]");
+    expect(event.breadcrumbs?.[0]?.data?.url).toBe("/l/[token]");
+  });
+
+  it("beforeSend et beforeBreadcrumb nettoient le jeton, un second passage ne change rien", () => {
+    const options = activeOptions();
+    const once = options.beforeSend(guestEvent());
+    const twice = scrubEvent(once as ErrorEvent);
+    const crumb = options.beforeBreadcrumb({
+      category: "navigation",
+      data: { to: `https://app.example.test/l/${GUEST_TOKEN}` },
+    });
+
+    expect(twice).toEqual(once);
+    expect(JSON.stringify(crumb)).not.toContain(GUEST_TOKEN);
+  });
+
+  it.each([
+    "/lists/shopping",
+    "/l",
+    "/l/",
+    "/app/l/x",
+    "https://app.example.test/lists/shopping",
+  ])("%s n'est pas modifié", (path) => {
+    const event = scrubEvent({
+      type: undefined,
+      transaction: path,
+      request: { url: path },
+      tags: { path },
+    } as ErrorEvent);
+
+    expect(event.transaction).toBe(path);
+    expect(event.request?.url).toBe(path);
+    expect(event.tags).toEqual({ path });
+  });
+
+  it("aucun message d'erreur ni journal de la page invitée ne cite le jeton", () => {
+    const dir = join(process.cwd(), "src/app/l/[token]");
+    const sources = readdirSync(dir)
+      .filter((name) => /\.tsx?$/.test(name) && !name.includes(".test."))
+      .map((name) => readFileSync(join(dir, name), "utf8"));
+    const logs = sources.flatMap((source) =>
+      [
+        ...source.matchAll(
+          /(?:console\.\w+|new Error|captureException|captureMessage)\s*\(([^;]*)/g,
+        ),
+      ].map((m) => m[1]),
+    );
+
+    expect(logs.length).toBeGreaterThan(0);
+    for (const call of logs) expect(call).not.toMatch(/token|jeton/i);
+  });
 });

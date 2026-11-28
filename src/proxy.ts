@@ -26,10 +26,10 @@ const FILE_LIKE_PATH = /\.[^/]+$/;
 // Page invitée `/l/<jeton>` : aucun compte, aucune session. Le middleware de Neon Auth n'est pas appelé (il ne
 // lit ni ne pose aucun cookie ici, et ne redirige jamais les POST de Server Actions vers /login) ; la route reçoit
 // la CSP à nonce, en plus stricte, et ses en-têtes propres (hors index, sans référent, sans cache).
+// Un seul segment après `/l` : tout autre chemin (`/l/x/y`, `/l`) est une route ordinaire, derrière la connexion.
+const GUEST_PATH_PATTERN = new RegExp(`^${GUEST_LIST_PATH}/[^/]+/?$`);
 function isGuestPath(pathname: string) {
-  return (
-    pathname === GUEST_LIST_PATH || pathname.startsWith(`${GUEST_LIST_PATH}/`)
-  );
+  return GUEST_PATH_PATTERN.test(pathname);
 }
 
 let middleware: ((request: NextRequest) => Promise<Response>) | undefined;

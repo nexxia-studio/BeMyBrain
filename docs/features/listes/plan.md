@@ -322,6 +322,9 @@
 - `workspace_id` dans l'AAD du chiffrement (format `v2`).
 - Verrou refusant `revealShareLink`, `createShareLink` et `regenerateShareLink` dans tout autre fichier `actions.ts`.
 - `readActiveShareLink` à filtrer sur `list_id` dès qu'il y a plusieurs listes.
+- Lectures invitées (GET) sans limite par IP : règle de pare-feu Vercel GET + POST sur `/l/*` (geste de la tâche 35).
+- Frein de cochage invité par instance (mémoire du processus, non partagé entre instances) : même ticket que ci-dessus.
+- Vérifier à la tâche 34 : origine des Server Actions invitées contrôlée, et rien au-delà de `id`, `label`, `aisleKey`, `checkedAt`, `addedByGuest` ne passe dans les props du composant client.
 - Vérifier à la tâche 33 que le jeton ne passe dans aucun log ni aucune URL.
 - Piège à noter au handoff (gotchas) : le `notFound()` d'un `layout.tsx` n'est pas attrapé par un `not-found.tsx` voisin dans cette app (shell d'erreur vide, mesuré sur `next start`) → garde 404 dans la page, sans `loading.tsx` sur la route (verrou : `src/app/l/[token]/no-loading.test.ts`).
 
