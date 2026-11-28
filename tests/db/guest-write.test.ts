@@ -405,6 +405,17 @@ describe("guest.add_item : limites", () => {
         "a\u202eb",
         "a\u2066b",
         "a\u2060b",
+        "a\u0600b",
+        "a\u06ddb",
+        "a\u070fb",
+        "a\u08e2b",
+        "a\u{110bd}b",
+        "a\u{110cd}b",
+        "a\u{1bca0}b",
+        "a\u{1d173}b",
+        "a\u{e0001}b",
+        "a\u{e0041}b",
+        "a\u{e007f}b",
         "\u200d",
       ].map((label) => addGuest(s.hash, label)),
     );
@@ -665,6 +676,86 @@ describe("droits d'app_guest", () => {
         searchPath: true,
       })),
     );
+  });
+});
+
+describe("durcissement des fonctions invitées", () => {
+  it("toute fonction atteignable depuis une DEFINER invité a search_path = pg_catalog, pg_temp", async () => {
+    const names = [
+      "guest.add_item",
+      "guest.set_checked",
+      "app.guest_link",
+      "app.shopping_list_lock_key",
+      "app.set_updated_at",
+      "app.guard_shopping_rev",
+      "app.rotate_shopping_channel",
+      "app.guard_share_link_revocation",
+    ];
+    const result = await owner.query(
+      `select n.nspname || '.' || p.proname as name, coalesce(p.proconfig, '{}') as config
+         from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+        where n.nspname || '.' || p.proname = any($1::text[])`,
+      [names],
+    );
+
+    const byName = new Map(
+      result.rows.map((row) => [row.name as string, row.config as string[]]),
+    );
+    expect(
+      names.map((name) => [
+        name,
+        byName.get(name)?.includes("search_path=pg_catalog, pg_temp") ?? false,
+      ]),
+    ).toEqual(names.map((name) => [name, true]));
+  });
+
+  it("add_item et set_checked portent lock_timeout = 2s dans leur définition", async () => {
+    const result = await owner.query(
+      `select p.proname, coalesce(p.proconfig, '{}') as config
+         from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+        where n.nspname = 'guest' and p.proname in ('add_item', 'set_checked')
+        order by 1`,
+    );
+
+    expect(
+      result.rows.map((row) => [
+        row.proname,
+        (row.config as string[]).includes("lock_timeout=2s"),
+      ]),
+    ).toEqual([
+      ["add_item", true],
+      ["set_checked", true],
+    ]);
+  });
+
+  it("refuse (GL007, message fixe) un niveau d'isolement autre que READ COMMITTED, sur les deux fonctions", async () => {
+    const s = await createScenario();
+    const client = await guest.connect();
+    const errors: string[] = [];
+    try {
+      for (const statement of [
+        "select guest.add_item($1, 'lait', 'other')",
+        "select guest.set_checked($1, gen_random_uuid(), true)",
+      ]) {
+        for (const level of ["repeatable read", "serializable"]) {
+          await client.query(`begin isolation level ${level}`);
+          try {
+            await client.query(statement, [s.hash]);
+            errors.push("aucune erreur");
+          } catch (error) {
+            errors.push(
+              `${errorTag(error)}:${String((error as { message?: unknown }).message)}`,
+            );
+          } finally {
+            await client.query("rollback");
+          }
+        }
+      }
+    } finally {
+      client.release();
+    }
+
+    expect(errors).toEqual(Array(4).fill("GL007:niveau d'isolement non admis"));
   });
 });
 

@@ -8,7 +8,9 @@
 -- Erreurs (SQLSTATE dédiés, messages fixes, jamais de valeur) :
 --   GL001 lien invalide (inconnu, révoqué, mal formé, NULL : une seule erreur) ; GL002 libellé trop long ;
 --   GL003 liste pleine (300 articles) ; GL004 trop d'ajouts (30 par minute) ; GL005 paramètre invalide ;
---   GL006 article introuvable (absent de la liste du lien).
+--   GL006 article introuvable (absent de la liste du lien) ; GL007 niveau d'isolement autre que READ COMMITTED.
+-- lock_timeout = 2 s posé sur chaque fonction (SET de fonction, indépendant du pooler) : un verrou tenu trop
+-- longtemps échoue en 55P03 au lieu de bloquer une connexion ; l'erreur n'embarque aucune valeur.
 -- Débit : compté par liste (articles added_by_guest de la dernière minute). Une liste n'a qu'un lien actif à la
 -- fois (index unique 0012) : « par lien » et « par liste » coïncident, et régénérer le lien ne remet pas le
 -- compteur à zéro. Aucune colonne ni index ajouté : created_at et added_by_guest existent (0011), le comptage
@@ -26,13 +28,14 @@
 -- retiré ; blancs de JavaScript (\s : U+0009-000D, espace, U+00A0, U+1680, U+2000-200A, U+2028, U+2029, U+202F,
 -- U+205F, U+3000, U+FEFF) réduits à une espace, bords retirés ; REFUS (GL005) d'un caractère de contrôle
 -- (U+0001-001F, U+007F-009F) ou de format invisible (U+200B, U+200C, U+200E, U+200F, U+202A-202E, U+2060-206F,
--- U+061C, U+180E, U+FFF9-FFFB) ; U+200D (ZWJ) passe : il est légitime entre deux pictogrammes et seul le serveur
+-- U+061C, U+180E, U+FFF9-FFFB, et le reste de la catégorie Cf : U+0600-0605, U+06DD, U+070F, U+08E2, U+110BD,
+-- U+110CD, U+1BCA0-1BCA3, U+1D173-1D17A, U+E0000-E007F tags compris) ; U+200D (ZWJ) passe : il est légitime entre deux pictogrammes et seul le serveur
 -- sait le vérifier (\p{Extended_Pictographic}) ; un libellé fait seulement de U+200D et U+FE0F est refusé. Les
 -- classes sont énumérées, jamais [[:cntrl:]] ni \s (ils dépendent de la locale de la base). Le reste de
 -- cleanLabel (au moins un caractère visible) reste côté serveur seul.
 CREATE FUNCTION guest.add_item(p_token_hash pg_catalog.text, p_label pg_catalog.text, p_aisle_key pg_catalog.text)
   RETURNS pg_catalog.jsonb
-  LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+  LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET lock_timeout = '2s'
 AS $$
 DECLARE
   v_workspace pg_catalog.uuid;
@@ -43,6 +46,12 @@ DECLARE
   v_id pg_catalog.uuid;
   v_rev pg_catalog.int8;
 BEGIN
+  -- Seul READ COMMITTED est admis : à un niveau supérieur, l'instantané pris avant le verrou rendrait les
+  -- comptages (300 articles, 30 par minute) et la lecture du lien périmés malgré la sérialisation.
+  IF pg_catalog.current_setting('transaction_isolation') <> 'read committed' THEN
+    RAISE EXCEPTION 'niveau d''isolement non admis' USING ERRCODE = 'GL007';
+  END IF;
+
   SELECT g.link_list_id INTO v_locked_list FROM app.guest_link(p_token_hash) g;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'lien invalide' USING ERRCODE = 'GL001';
@@ -56,6 +65,7 @@ BEGIN
     v_label, '[\u0009-\u000d    -     　﻿]+', ' ', 'g'));
   IF pg_catalog.char_length(v_label) = 0
      OR v_label ~ '[\u0001-\u001f\u007f-\u009f؜᠎​‌‎‏‪-‮⁠-⁯￹-￻]'
+     OR v_label ~ '[\u0600-\u0605\u06dd\u070f\u08e2\U000110bd\U000110cd\U0001bca0-\U0001bca3\U0001d173-\U0001d17a\U000e0000-\U000e007f]'
      OR v_label ~ '^[‍️]+$' THEN
     RAISE EXCEPTION 'paramètre invalide' USING ERRCODE = 'GL005';
   END IF;
@@ -116,7 +126,7 @@ $$;
 -- GL006 s'il répond et que l'article n'est pas dans sa liste.
 CREATE FUNCTION guest.set_checked(p_token_hash pg_catalog.text, p_item_id pg_catalog.uuid, p_checked pg_catalog.bool)
   RETURNS pg_catalog.jsonb
-  LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+  LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET lock_timeout = '2s'
 AS $$
 DECLARE
   v_workspace pg_catalog.uuid;
@@ -125,6 +135,12 @@ DECLARE
   v_id pg_catalog.uuid;
   v_rev pg_catalog.int8;
 BEGIN
+  -- Seul READ COMMITTED est admis : à un niveau supérieur, l'instantané pris avant le verrou rendrait les
+  -- comptages (300 articles, 30 par minute) et la lecture du lien périmés malgré la sérialisation.
+  IF pg_catalog.current_setting('transaction_isolation') <> 'read committed' THEN
+    RAISE EXCEPTION 'niveau d''isolement non admis' USING ERRCODE = 'GL007';
+  END IF;
+
   SELECT g.link_list_id INTO v_locked_list FROM app.guest_link(p_token_hash) g;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'lien invalide' USING ERRCODE = 'GL001';
@@ -167,3 +183,29 @@ REVOKE ALL ON FUNCTION guest.set_checked(pg_catalog.text, pg_catalog.uuid, pg_ca
 GRANT EXECUTE ON FUNCTION guest.add_item(pg_catalog.text, pg_catalog.text, pg_catalog.text) TO app_guest;
 --> statement-breakpoint
 GRANT EXECUTE ON FUNCTION guest.set_checked(pg_catalog.text, pg_catalog.uuid, pg_catalog.bool) TO app_guest;
+
+--> statement-breakpoint
+
+-- Fonctions de déclencheur atteignables depuis les DEFINER d'invité (UPDATE de shopping_items et de
+-- shopping_lists, tournées sous le propriétaire) : search_path = pg_catalog, pg_temp (pg_temp en DERNIER), au lieu
+-- de '' qui laissait pg_temp passer en premier pour les types. Corps, signature, SECURITY INVOKER, droits
+-- (REVOKE PUBLIC, aucun GRANT) repris à l'identique de 0005 et 0011 (rotate_shopping_channel, de 0012 non appliquée, est corrigée en place) ; CREATE OR REPLACE garde propriétaire et ACL.
+CREATE OR REPLACE FUNCTION app.set_updated_at() RETURNS trigger
+  LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+  NEW.updated_at := pg_catalog.now();
+  RETURN NEW;
+END
+$$;
+--> statement-breakpoint
+CREATE OR REPLACE FUNCTION app.guard_shopping_rev() RETURNS trigger
+  LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+  IF NEW.rev IS DISTINCT FROM OLD.rev AND NEW.rev IS DISTINCT FROM OLD.rev + 1 THEN
+    RAISE EXCEPTION 'shopping_lists.rev ne peut qu''avancer de 1' USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NEW;
+END
+$$;

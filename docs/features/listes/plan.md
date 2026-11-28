@@ -173,6 +173,7 @@
   - Fichiers : `src/modules/shopping/share.ts` (jeton 32 octets CSPRNG en base64url, sha256 hex, chiffrement si la clé existe, `channel_id` régénéré à chaque régénération et révocation, un seul lien actif), `src/modules/shopping/queries.ts` (`getShareStatus`, `revealShareLink` : seule lecture de `token_ciphertext`)
   - Test à écrire d'abord : `share.test.ts`, `isolation.test.ts` — « ni `token_hash` ni `token_ciphertext` ne contiennent le jeton clair », « régénérer révoque l'ancien et change `channel_id` », « révoquer change `channel_id` », « sans clé, le lien neuf est renvoyé une fois et `token_ciphertext` reste NULL », « un autre workspace ne peut ni lire ni révoquer le lien », « `getShareStatus` n'expose ni jeton ni hachage »
   - Fini quand : tests verts sur la base éphémère
+  - Note sécurité : la révocation prend `lockList` avant de poser `revoked_at` (les fonctions invitées prennent le même verrou, `app.shopping_list_lock_key`).
 - [ ] **26. QR code local**
   - Fichiers : `package.json`, `pnpm-lock.yaml`, `src/modules/shopping/share-qr.ts` (SVG côté serveur, rendu en URL `data:`)
   - Test à écrire d'abord : `share-qr.test.ts` — « le SVG encode exactement l'URL donnée (relecture de la matrice par la bibliothèque), correction d'erreur au moins M », « aucune requête réseau sortante (requêtes interceptées) » ; `tests/build` — « la bibliothèque n'est pas dans un morceau client »
@@ -183,6 +184,7 @@
   - Fini quand : tests verts, `toToolDefinitions` n'expose aucune action de partage
 - [ ] **28. Page invitée `/l/[token]` : route publique, en-têtes, Server Actions invité** [security]
   - Fichiers : `src/lib/auth/routes.ts` (`PUBLIC_ROUTES`), `src/proxy.ts`, `src/lib/security-headers.ts`, `src/app/l/[token]/page.tsx`, `src/app/l/[token]/actions.ts` (lire, ajouter, cocher : classement par `classifyAisle` avec les corrections du propriétaire lues par `guest.read_overrides` côté serveur seulement), `src/app/l/[token]/not-found.tsx`
+  - Note sécurité : la Server Action invitée DOIT appeler `cleanLabel` avant `guest.add_item` (la base tolère U+200D, ZWJ entre pictogrammes, que seul le serveur sait vérifier ; le reste de la catégorie Cf est refusé en GL005).
   - Test à écrire d'abord : `page.test.tsx`, `actions.test.ts`, `tests/security/guest-page-headers.test.ts` — « `noindex` en en-tête et en balise », « `Referrer-Policy: no-referrer` », « `Cache-Control: no-store` », « CSP de la route sans `unsafe-inline` et sans `https:` en `img-src` », « jeton invalide, inconnu ou révoqué : même page, même statut 404 », « aucune ressource externe », « la page ne contient aucune donnée hors de la liste du lien », « aucune action de suppression, renommage ou vidage n'existe »
   - Fini quand : tests verts ; `unstable_rethrow` en tête des `catch` ; langue par `Accept-Language`
 - [ ] **29. Jeton absent des journaux et de Sentry** [security]

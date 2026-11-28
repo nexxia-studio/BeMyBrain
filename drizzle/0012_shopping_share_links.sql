@@ -25,11 +25,13 @@ CREATE POLICY "shopping_share_links_update" ON "shopping_share_links" AS PERMISS
 
 -- Verrou consultatif d'une liste : UNE définition pour l'app (lockList) et les fonctions d'invité (0013), qui
 -- doivent sérialiser leurs ajouts avant de compter les 300 articles. Même clé que l'app d'avant (nom en
--- minuscules, graine 0) : un verrou pris par l'ancien code reste compatible. SECURITY INVOKER, search_path vide.
-CREATE FUNCTION app.shopping_list_lock_key(list_id uuid) RETURNS bigint
-  LANGUAGE sql IMMUTABLE PARALLEL SAFE SECURITY INVOKER SET search_path = ''
+-- minuscules, graine 0) : un verrou pris par l'ancien code reste compatible. SECURITY INVOKER ; appelée depuis
+-- des DEFINER, elle tourne en propriétaire : search_path = pg_catalog, pg_temp (pg_temp en DERNIER) et types
+-- qualifiés, sinon pg_temp serait consulté en premier pour les types.
+CREATE FUNCTION app.shopping_list_lock_key(list_id pg_catalog.uuid) RETURNS pg_catalog.int8
+  LANGUAGE sql IMMUTABLE PARALLEL SAFE SECURITY INVOKER SET search_path = pg_catalog, pg_temp
 AS $$
-  SELECT pg_catalog.hashtextextended('shopping.list:' OPERATOR(pg_catalog.||) list_id::text, 0)
+  SELECT pg_catalog.hashtextextended('shopping.list:' OPERATOR(pg_catalog.||) list_id::pg_catalog.text, 0)
 $$;
 --> statement-breakpoint
 REVOKE ALL ON FUNCTION app.shopping_list_lock_key(uuid) FROM PUBLIC;
@@ -44,7 +46,7 @@ GRANT EXECUTE ON FUNCTION app.shopping_list_lock_key(uuid) TO app_backend;
 -- du workspace) reste la seule barrière ; l'app ne peut ni choisir ni copier un canal (valeur toujours
 -- aléatoire et posée par la base, jamais celle d'une autre liste). Le droit d'INSERT reste refusé (défaut).
 CREATE FUNCTION app.rotate_shopping_channel() RETURNS trigger
-  LANGUAGE plpgsql SECURITY INVOKER SET search_path = ''
+  LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog, pg_temp
 AS $$
 BEGIN
   IF NEW.channel_id IS DISTINCT FROM OLD.channel_id THEN
@@ -65,7 +67,7 @@ GRANT UPDATE (channel_id) ON public.shopping_lists TO app_backend;
 -- revoked_at ne se pose qu'une fois (NULL vers une date) et prend l'heure de la base : un lien révoqué ne
 -- ressuscite pas, aucune date future ou passée n'est choisie par l'app. Même forme que guard_shopping_rev.
 CREATE FUNCTION app.guard_share_link_revocation() RETURNS trigger
-  LANGUAGE plpgsql SECURITY INVOKER SET search_path = ''
+  LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog, pg_temp
 AS $$
 BEGIN
   IF NEW.revoked_at IS DISTINCT FROM OLD.revoked_at THEN
