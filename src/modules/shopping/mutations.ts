@@ -78,7 +78,7 @@ export async function lockList(listId: string, tx: UserTx): Promise<void> {
 }
 
 /** Incrémente `rev` de la liste ; appelé en dernier d'une écriture, sous lockList. */
-async function bumpRev(
+export async function bumpRev(
   workspace: string,
   listId: string,
   tx: UserTx,
@@ -95,6 +95,21 @@ async function bumpRev(
     .returning({ rev: shoppingLists.rev });
   if (!row) throw new ShoppingError("invalid_params");
   return row.rev;
+}
+
+/**
+ * Rayon d'un article ajouté par un invité : corrections du propriétaire (lignes brutes lues par la fonction
+ * invitée, clés inconnues ignorées) puis dictionnaire. Seul décideur hors classify.ts avec ce fichier.
+ */
+export function classifyGuestItem(
+  cleanLabel: string,
+  rows: readonly { keyword: string; aisle_key: string }[],
+): AisleKey {
+  const overrides = new Map<string, AisleKey>();
+  for (const { keyword, aisle_key } of rows)
+    if ((AISLE_KEYS as readonly string[]).includes(aisle_key))
+      overrides.set(keyword, aisle_key as AisleKey);
+  return classifyAisle(cleanLabel, { overrides }).aisle;
 }
 
 /** La liste du workspace, créée au premier accès (une par workspace, contrainte unique). */

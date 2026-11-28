@@ -16,9 +16,7 @@ import {
   guestSetChecked,
 } from "@/db/guest-db";
 import { DomainError } from "@/lib/errors";
-import { AISLE_KEYS, type AisleKey } from "@/modules/shopping/aisles";
-import { classifyAisle } from "@/modules/shopping/classify";
-import { cleanLabel } from "@/modules/shopping/mutations";
+import { classifyGuestItem, cleanLabel } from "@/modules/shopping/mutations";
 
 import {
   type GuestActionCode,
@@ -47,9 +45,6 @@ const fail = (code: GuestActionCode): GuestActionResult => ({
   code,
 });
 
-const isAisleKey = (key: string): key is AisleKey =>
-  (AISLE_KEYS as readonly string[]).includes(key);
-
 /** Code d'un refus de cleanLabel (ShoppingError) ; null si l'erreur n'en est pas un. */
 function labelRefusal(error: unknown): GuestActionCode | null {
   if (!(error instanceof DomainError)) return null;
@@ -76,10 +71,7 @@ export async function addGuestItem(
   try {
     const tokenHash = hashGuestToken(token);
     // Corrections du propriétaire : lues ici, jamais renvoyées au navigateur.
-    const overrides = new Map<string, AisleKey>();
-    for (const { keyword, aisle_key } of await guestReadOverrides(tokenHash))
-      if (isAisleKey(aisle_key)) overrides.set(keyword, aisle_key);
-    const { aisle } = classifyAisle(clean, { overrides });
+    const aisle = classifyGuestItem(clean, await guestReadOverrides(tokenHash));
     const added = await guestAddItem(tokenHash, clean, aisle);
     await signalGuestWrite(tokenHash);
     return { ok: true, rev: added.rev };

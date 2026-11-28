@@ -80,6 +80,14 @@ async function channelOf(list: string): Promise<string> {
   return rows[0]!.channel_id;
 }
 
+async function revOf(list: string): Promise<number> {
+  const { rows } = await owner.query<{ rev: number }>(
+    "select rev from shopping_lists where id = $1",
+    [list],
+  );
+  return Number(rows[0]!.rev);
+}
+
 beforeAll(async () => {
   await insertCoreFixture(owner, f);
   await insertShoppingFixture(owner, f, s);
@@ -261,6 +269,33 @@ describe("regenerateShareLink et revokeShareLink", () => {
       (await db.asUser(f.userA, (tx) => getShareStatus(f.workspaceA, tx)))
         .active,
     ).toBe(true);
+  });
+});
+
+describe("rev avance avec le partage (le signal temps réel n'est pas ignoré)", () => {
+  it("créer, régénérer et révoquer un lien font avancer rev de 1", async () => {
+    const r0 = await revOf(s.listA);
+    await db.asUser(f.userA, (tx) => createShareLink(f.workspaceA, tx));
+    const r1 = await revOf(s.listA);
+    await db.asUser(f.userA, (tx) => regenerateShareLink(f.workspaceA, tx));
+    const r2 = await revOf(s.listA);
+    await db.asUser(f.userA, (tx) => revokeShareLink(f.workspaceA, tx));
+    const r3 = await revOf(s.listA);
+
+    expect([r1 - r0, r2 - r1, r3 - r2]).toEqual([1, 1, 1]);
+  });
+
+  it("un second createShareLink ou une double révocation ne font pas avancer rev", async () => {
+    await db.asUser(f.userA, (tx) => createShareLink(f.workspaceA, tx));
+    await db.asUser(f.userA, (tx) => createShareLink(f.workspaceA, tx));
+    const afterCreate = await revOf(s.listA);
+    await db.asUser(f.userA, (tx) => revokeShareLink(f.workspaceA, tx));
+    const afterRevoke = await revOf(s.listA);
+
+    await db.asUser(f.userA, (tx) => revokeShareLink(f.workspaceA, tx));
+
+    expect(afterRevoke).toBe(afterCreate + 1);
+    expect(await revOf(s.listA)).toBe(afterRevoke);
   });
 });
 

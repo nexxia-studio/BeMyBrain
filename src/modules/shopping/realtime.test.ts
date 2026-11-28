@@ -13,6 +13,7 @@ import {
 import {
   createSubscribeAuth,
   publishRev,
+  reportRealtimeFailure,
   resetRealtimeReports,
   TOKEN_TTL_MS,
 } from "./realtime";
@@ -145,6 +146,22 @@ describe("publishRev", () => {
       expect(logged).not.toContain(OTHER_ID);
     },
   );
+
+  it("une raison bénigne (read) ne consomme pas le signalement d'une vraie panne (réseau)", async () => {
+    reportRealtimeFailure("read");
+    reportRealtimeFailure("read");
+    fetchMock.mockRejectedValue(new DOMException("t", "TimeoutError"));
+
+    await publishRev(ID, 1);
+    await publishRev(ID, 2);
+
+    expect(captureException).toHaveBeenCalledTimes(2);
+    const messages = captureException.mock.calls.map(([e]) =>
+      String(e.message),
+    );
+    expect(messages[0]).toContain("Lecture");
+    expect(messages[1]).toContain("Publication");
+  });
 
   it("clé mal formée (sans secret) : ignorée sans erreur, signalée sans la valeur", async () => {
     vi.stubEnv("ABLY_API_KEY", "pas-une-cle");

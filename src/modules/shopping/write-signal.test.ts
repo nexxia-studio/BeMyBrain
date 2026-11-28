@@ -96,9 +96,13 @@ describe("signalAfterWrite", () => {
   it.each(["shopping.regenerateShareLink", "shopping.revokeShareLink"])(
     "%s : le signal part sur l'ANCIEN canal, pas sur le nouveau",
     async (name) => {
+      // rev avant l'écriture = 8 ; la transaction du partage l'a fait avancer, la base rend 9.
+      const revBefore = 8;
+
       await signalAfterWrite(name, {}, OLD, "jeton", WS);
 
       expect(mocks.publishRev).toHaveBeenCalledExactlyOnceWith(OLD, 9);
+      expect(mocks.publishRev.mock.calls[0]![1]).toBeGreaterThan(revBefore);
     },
   );
 

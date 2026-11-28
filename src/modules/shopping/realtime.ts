@@ -29,25 +29,32 @@ function readCredentials(key: string): Credentials | null {
   return { keyName: key.slice(0, colon), secret: key.slice(colon + 1) };
 }
 
-// Un seul signalement Sentry par processus (message fixe, aucune valeur) : une panne d'Ably ne doit pas noyer
-// Sentry, une écriture réussie n'est jamais annoncée comme échouée. Le journal garde une ligne par échec.
-let reported = false;
+// Un seul signalement Sentry par raison et par processus (message fixe, aucune valeur) : une panne d'Ably ne doit
+// pas noyer Sentry, et une raison bénigne ne masque pas une autre. Une écriture réussie n'est jamais annoncée
+// comme échouée. Le journal garde une ligne par échec.
+const reported = new Set<RealtimeFailure>();
 
 export type RealtimeFailure = "key" | "network" | "rejected" | "read";
 
-/** Signalement à message fixe (une fois par processus à Sentry, une ligne de journal par échec), sans valeur. */
+/** Signalement à message fixe (une fois par raison et par processus à Sentry, une ligne de journal par échec), sans valeur. */
 export function reportRealtimeFailure(reason: RealtimeFailure): void {
-  console.error("[realtime] publication en échec", { reason });
-  if (reported) return;
-  reported = true;
-  captureException(new Error("Publication temps réel en échec"), {
-    tags: { module: "shopping", reason },
-  });
+  const label = reason === "read" ? "lecture du signal" : "publication";
+  console.error(`[realtime] ${label} en échec`, { reason });
+  if (reported.has(reason)) return;
+  reported.add(reason);
+  captureException(
+    new Error(
+      reason === "read"
+        ? "Lecture du signal temps réel en échec"
+        : "Publication temps réel en échec",
+    ),
+    { tags: { module: "shopping", reason } },
+  );
 }
 
-/** Pour les tests : remet le drapeau « déjà signalé » à zéro. */
+/** Pour les tests : remet les drapeaux « déjà signalé » à zéro. */
 export function resetRealtimeReports(): void {
-  reported = false;
+  reported.clear();
 }
 
 /**
@@ -79,6 +86,8 @@ export async function publishRev(
         cache: "no-store",
       },
     );
+    // Corps non lu : on libère la connexion.
+    await response.body?.cancel();
     if (!response.ok) reportRealtimeFailure("rejected");
   } catch {
     // L'erreur n'est pas lue : elle peut citer l'URL ou la clé (règle sentry.md).

@@ -7,7 +7,7 @@ import { shoppingLists, shoppingShareLinks } from "@/db/schema/shopping";
 import { getShareTokenKey } from "@/env";
 
 import { parseWorkspace } from "./errors";
-import { ensureList, lockList } from "./mutations";
+import { bumpRev, ensureList, lockList } from "./mutations";
 import { getShareStatus, type ShareStatus } from "./queries";
 import { reportShareKeyRejected } from "./share-key-report";
 import { encryptToken } from "./share-token-crypto";
@@ -16,7 +16,8 @@ import { encryptToken } from "./share-token-crypto";
 // Ordre des verrous comme mutations.ts : lockList d'abord, lignes ensuite. Un seul lien actif par liste
 // (index unique partiel, 0012). Jamais de select() ni de returning() sans colonnes : app_backend n'a aucun
 // droit de lecture sur token_hash (0012) ; token_ciphertext n'est lu que par revealShareLink (queries.ts).
-// Publication temps réel : tâche 30, pas ici. `rev` n'avance pas : un lien n'est pas du contenu de liste.
+// Publication temps réel : write-signal.ts, pas ici. `rev` avance (création, régénération, révocation effective) :
+// le signal publie ce nouveau `rev`, et l'invité ignore tout signal dont le `rev` n'est pas supérieur au sien.
 
 export type NewShareLink = {
   linkId: string;
@@ -109,7 +110,9 @@ export async function createShareLink(
   await lockList(list.id, tx);
   const status = await getShareStatus(workspace, tx);
   if (status.active) return { created: false, status };
-  return { created: true, ...(await insertLink(workspace, list.id, tx)) };
+  const link = await insertLink(workspace, list.id, tx);
+  await bumpRev(workspace, list.id, tx);
+  return { created: true, ...link };
 }
 
 export async function regenerateShareLink(
@@ -122,6 +125,7 @@ export async function regenerateShareLink(
   await revokeActive(workspace, list.id, tx);
   const link = await insertLink(workspace, list.id, tx);
   await rotateChannel(workspace, list.id, tx);
+  await bumpRev(workspace, list.id, tx);
   return link;
 }
 
@@ -141,5 +145,6 @@ export async function revokeShareLink(
   // Le canal ne tourne que si un lien vient d'être révoqué : une double révocation ne change rien.
   if (await revokeActive(workspace, list.id, tx)) {
     await rotateChannel(workspace, list.id, tx);
+    await bumpRev(workspace, list.id, tx);
   }
 }

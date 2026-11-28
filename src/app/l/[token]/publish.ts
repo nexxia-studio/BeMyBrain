@@ -2,6 +2,7 @@ import "server-only";
 
 import { guestReadList } from "@/db/guest-db";
 import { deferAfterResponse } from "@/lib/defer-after-response";
+import { guestCodeOf } from "./errors";
 import { publishRev, reportRealtimeFailure } from "@/modules/shopping/realtime";
 
 // Signal temps réel d'une écriture de l'invité (tâche 30), appelé par actions.ts APRÈS le succès de
@@ -16,8 +17,10 @@ export async function signalGuestWrite(tokenHash: string): Promise<void> {
     try {
       const list = await guestReadList(tokenHash);
       await publishRev(list.channel_id, list.rev);
-    } catch {
-      // Lien révoqué entre-temps, base injoignable : rien à signaler d'utile ; l'erreur n'est pas lue.
+    } catch (error) {
+      // Lien révoqué entre l'écriture et la relecture : cas normal, ni journal ni Sentry.
+      if (guestCodeOf(error) === "invalid-link") return;
+      // Base injoignable : l'erreur n'est pas lue (le pilote y porte hôte et mot de passe).
       reportRealtimeFailure("read");
     }
   });

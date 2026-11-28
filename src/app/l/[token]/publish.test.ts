@@ -6,12 +6,21 @@ const publishRev = vi.hoisted(() => vi.fn());
 const report = vi.hoisted(() => vi.fn());
 const deferAfterResponse = vi.hoisted(() => vi.fn());
 
-vi.mock("@/db/guest-db", () => ({ guestReadList }));
+vi.mock("@/db/guest-db", () => ({
+  guestReadList,
+  GuestDbError: class GuestDbError extends Error {
+    constructor(readonly kind: string) {
+      super("Accès invité");
+    }
+  },
+}));
 vi.mock("@/modules/shopping/realtime", () => ({
   publishRev,
   reportRealtimeFailure: report,
 }));
 vi.mock("@/lib/defer-after-response", () => ({ deferAfterResponse }));
+
+import { GuestDbError } from "@/db/guest-db";
 
 import { signalGuestWrite } from "./publish";
 
@@ -33,7 +42,16 @@ describe("signalGuestWrite", () => {
     expect(publishRev).toHaveBeenCalledExactlyOnceWith(CHANNEL, 12);
   });
 
-  it("lien révoqué ou base en panne : ne lève pas, signalé sans valeur", async () => {
+  it("lien révoqué entre l'écriture et la relecture : rien n'est publié ni signalé", async () => {
+    guestReadList.mockRejectedValue(new GuestDbError("invalid-link"));
+
+    await expect(signalGuestWrite("hash")).resolves.toBeUndefined();
+
+    expect(publishRev).not.toHaveBeenCalled();
+    expect(report).not.toHaveBeenCalled();
+  });
+
+  it("base en panne : ne lève pas, signalé sans valeur", async () => {
     guestReadList.mockRejectedValue(new Error("hôte ep-secret"));
 
     await expect(signalGuestWrite("hash")).resolves.toBeUndefined();
