@@ -155,12 +155,16 @@ describe("app_guest : aucun droit de table", () => {
     const privileges = await owner.query(
       `select count(*)::int as n from pg_class c
          join pg_namespace n on n.oid = c.relnamespace
-        where n.nspname in ('public', 'app', 'guest') and c.relkind in ('r', 'p', 'v', 'm', 'S')
+        where n.nspname not in ('pg_catalog', 'information_schema', 'pg_toast') and c.relkind in ('r', 'p', 'v', 'm', 'S')
           and (has_table_privilege('app_guest', c.oid, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')
             or has_any_column_privilege('app_guest', c.oid, 'SELECT, INSERT, UPDATE, REFERENCES'))`,
     );
     const role = await owner.query(
-      `select rolsuper, rolbypassrls, rolcreaterole, rolcreatedb from pg_roles where rolname = 'app_guest'`,
+      `select rolsuper, rolbypassrls, rolcreaterole, rolcreatedb, rolinherit from pg_roles where rolname = 'app_guest'`,
+    );
+    const memberships = await owner.query(
+      `select count(*)::int as n from pg_auth_members m
+         join pg_roles r on r.oid = m.member where r.rolname = 'app_guest'`,
     );
 
     expect(privileges.rows[0].n).toBe(0);
@@ -170,8 +174,10 @@ describe("app_guest : aucun droit de table", () => {
         rolbypassrls: false,
         rolcreaterole: false,
         rolcreatedb: false,
+        rolinherit: false,
       },
     ]);
+    expect(memberships.rows[0].n).toBe(0);
   });
 
   it("n'a EXECUTE que sur guest.read_list et guest.read_overrides", async () => {
@@ -299,10 +305,20 @@ describe("guest.read_overrides", () => {
 
     expect(new Set(errors).size).toBe(1);
   });
+
+  it("répond par la même erreur pour un jeton NULL, comme read_list", async () => {
+    const [overrides, list] = await Promise.all([
+      failure("guest.read_overrides", null),
+      failure("guest.read_list", null),
+    ]);
+
+    expect(overrides).toContain("GL001");
+    expect(overrides).toBe(list);
+  });
 });
 
 describe("définitions des fonctions invité", () => {
-  it("aucune fonction du schéma guest ni son assistant ne lit token_ciphertext, et toutes sont SECURITY DEFINER à search_path vide", async () => {
+  it("aucune fonction du schéma guest ni son assistant ne lit token_ciphertext, et les fonctions accordées sont SECURITY DEFINER et l'assistant SECURITY INVOKER, toutes à search_path vide", async () => {
     const functions = await owner.query(
       `select n.nspname || '.' || p.proname as name, p.prosecdef,
               p.prosrc ~* 'token_ciphertext' as reads_cipher,
@@ -323,11 +339,26 @@ describe("définitions des fonctions invité", () => {
       ["app.guest_link", "guest.read_list", "guest.read_overrides"].map(
         (name) => ({
           name,
-          definer: true,
+          definer: name !== "app.guest_link",
           readsCipher: false,
           searchPathEmpty: true,
         }),
       ),
     );
+  });
+
+  it("les trois fonctions appartiennent au propriétaire des tables shopping_*", async () => {
+    const owners = await owner.query(
+      `select
+         (select array_agg(distinct pg_get_userbyid(p.proowner)) from pg_proc p
+            join pg_namespace n on n.oid = p.pronamespace
+           where n.nspname = 'guest' or (n.nspname = 'app' and p.proname = 'guest_link')) as functions,
+         (select array_agg(distinct pg_get_userbyid(c.relowner)) from pg_class c
+            join pg_namespace n on n.oid = c.relnamespace
+           where n.nspname = 'public' and c.relname like 'shopping\_%' and c.relkind = 'r') as tables`,
+    );
+
+    expect(owners.rows[0].functions).toEqual(owners.rows[0].tables);
+    expect(owners.rows[0].functions).toHaveLength(1);
   });
 });

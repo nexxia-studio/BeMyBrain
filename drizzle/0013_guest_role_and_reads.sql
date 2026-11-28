@@ -30,11 +30,13 @@ GRANT USAGE ON SCHEMA guest TO app_guest;
 -- n'a jamais existé ». La recherche (token_hash ET revoked_at IS NULL) se fait en une seule requête.
 
 -- Assistant interne : lien actif d'un hachage. Hors des fonctions accordées : ni app_guest ni app_backend n'ont
--- EXECUTE (les fonctions SECURITY DEFINER qui l'appellent s'exécutent en propriétaire). Ne lit jamais
--- token_ciphertext. Réutilisé par les fonctions d'écriture de la tâche 21.
+-- EXECUTE. SECURITY INVOKER : seules les fonctions SECURITY DEFINER ci-dessous l'appellent, donc elle tourne déjà
+-- en propriétaire (qui garde EXECUTE malgré le REVOKE PUBLIC, et lit les tables, RLS non forcée) ; appelée en
+-- direct par un autre rôle, elle échoue faute de droit, sans élévation. Ne lit jamais token_ciphertext.
+-- Réutilisée par les fonctions d'écriture de la tâche 21.
 CREATE FUNCTION app.guest_link(p_token_hash text)
   RETURNS TABLE (link_workspace_id uuid, link_list_id uuid, link_user_id uuid)
-  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = ''
+  LANGUAGE sql STABLE SECURITY INVOKER SET search_path = ''
 AS $$
   SELECT l.workspace_id, l.list_id, l.created_by_user_id
     FROM public.shopping_share_links l
@@ -48,6 +50,8 @@ REVOKE ALL ON FUNCTION app.guest_link(text) FROM PUBLIC;
 -- Rien d'autre : ni token_hash, ni token_ciphertext, ni created_by_user_id, ni workspace_id, ni list_id.
 -- aisle_order : ordre des rayons du créateur du lien (spec : « ordre des rayons du propriétaire »), NULL s'il
 -- n'en a pas posé (l'invité retombe sur l'ordre par défaut). workspace_id et list_id viennent du lien.
+-- Décision (2026-11-28) : setAisleOrder n'avance PAS rev ; l'invité voit un changement d'ordre des rayons
+-- seulement à la prochaine écriture sur la liste (décalage assumé, reprise l.130 du plan tranchée).
 CREATE FUNCTION guest.read_list(p_token_hash text) RETURNS jsonb
   LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = ''
 AS $$
@@ -61,7 +65,7 @@ BEGIN
     INTO v_workspace, v_list, v_user
     FROM app.guest_link(p_token_hash) g;
   IF NOT FOUND THEN
-    RAISE EXCEPTION 'lien de partage invalide' USING ERRCODE = 'GL001';
+    RAISE EXCEPTION 'lien invalide' USING ERRCODE = 'GL001';
   END IF;
 
   SELECT jsonb_build_object(
@@ -86,7 +90,7 @@ BEGIN
     FROM public.shopping_lists l
    WHERE l.workspace_id = v_workspace AND l.id = v_list;
   IF v_result IS NULL THEN
-    RAISE EXCEPTION 'lien de partage invalide' USING ERRCODE = 'GL001';
+    RAISE EXCEPTION 'lien invalide' USING ERRCODE = 'GL001';
   END IF;
   RETURN v_result;
 END
@@ -106,7 +110,7 @@ BEGIN
   SELECT g.link_workspace_id, g.link_user_id INTO v_workspace, v_user
     FROM app.guest_link(p_token_hash) g;
   IF NOT FOUND THEN
-    RAISE EXCEPTION 'lien de partage invalide' USING ERRCODE = 'GL001';
+    RAISE EXCEPTION 'lien invalide' USING ERRCODE = 'GL001';
   END IF;
 
   RETURN COALESCE((

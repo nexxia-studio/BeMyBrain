@@ -6,13 +6,15 @@
 <!-- [security] = relue seule, puis security-auditor après le reviewer. Toute migration et toute fonction ou action qui écrit est [security]. -->
 
 ## Livraison en trois PR (spec, Q10)
+
 - **PR A — tâches 1 à 17** : base commune + Courses sans partage. Aucune route publique. Branche `feat/listes` (la PR est ouverte sur accord d'Antoine, après la suite complète).
 - **PR B — tâches 18 à 35** : partage par lien + temps réel. Branche `feat/listes-partage`, partie de `main` après la fusion de A. À relire attentivement et à fusionner seule : dépendances, rôle Postgres, secrets Vercel, règle de pare-feu. **Bloquée tant que les gestes d'Antoine de la tâche 18 ne sont pas faits** ; si c'est le cas, passer à la PR C sans rien changer.
 - **PR C — tâches 36 à 49** : Wishlist + Bucket List. Branche `feat/listes-envies`, partie de `main`. Indépendante de B (permutation possible), sauf la tâche 48 qui complète le contrôle segmenté.
-Ordre : A → B → C, permutation B ↔ C permise.
-Numérotation des migrations : 0011 (A), 0012 et 0013 (B), 0014 (C) ; si B et C se permutent, renuméroter par `pnpm db:generate` au moment de la seconde.
+  Ordre : A → B → C, permutation B ↔ C permise.
+  Numérotation des migrations : 0011 (A), 0012 et 0013 (B), 0014 (C) ; si B et C se permutent, renuméroter par `pnpm db:generate` au moment de la seconde.
 
 ## Règles communes à toutes les tâches
+
 - TDD : le test d'abord, rouge, puis le code (skill `test-driven-development`). Tests ciblés pendant une tâche (`pnpm vitest run <fichier>`, e2e du fichier concerné) ; suite complète (`pnpm test`, `pnpm lint`, `pnpm typecheck`, `pnpm e2e`) une seule fois, avant chaque PR. `pnpm lint` est rouge à cause de `qa-screenshots/` (gotcha) : le supprimer avant, le dire dans le rapport.
 - **Migrations** : additives et rétrocompatibles (l'ancien code tourne sur le nouveau schéma, `.claude/rules/neon.md`), générées par `pnpm db:generate` (fichier SQL écrit à la main avec `--custom` pour rôle et fonctions), jamais appliquées à la main. **Aucun `pnpm db:migrate:test` ni `pnpm db:migrate` avant la fusion de la PR qui porte la migration** (gotcha et décision d'Antoine) : la migration se prouve sur la base éphémère du job « Tests » de la CI. En local, les tests de base restent rouges jusqu'à la CI, et le rapport de la tâche le dit. Les tests purs (sans base) se jouent en local.
 - RLS : `ENABLE ROW LEVEL SECURITY` dans la migration qui crée la table, une policy par verbe, GRANT par colonne, index sur chaque FK et sur `(workspace_id, …)`, ordre des migrations tables → fonctions → policies (gotchas). Test d'isolation à deux workspaces par module, helpers dans `tests/factories/`.
@@ -27,6 +29,7 @@ Numérotation des migrations : 0011 (A), 0012 et 0013 (B), 0014 (C) ; si B et C 
 - Clavier iOS, glisser, CSP, `cn` et autres pièges d'UI : relire `docs/gotchas.md` avant chaque tâche d'écran ; l'iPhone juge (la jsdom et Playwright ne voient ni le clavier ni le toucher).
 
 ## Gestes d'Antoine (hors code, à faire avant la tâche indiquée)
+
 - **Avant la tâche 18 (PR B)** :
   1. Créer le compte Ably et **deux applications** : une pour la production, une pour les previews et le local ; créer une clé d'API serveur par application ; les ranger dans 1Password ; poser la clé de l'application « production » dans Vercel en **Production seulement**, celle de l'application « previews et local » en **Preview seulement** (et dans `.env` pour le local), toutes deux sous `ABLY_API_KEY`, sensible. Jamais dans un fichier du dépôt.
   2. **Créer `SHARE_TOKEN_KEY`** (jamais affichée) :
@@ -41,6 +44,7 @@ Numérotation des migrations : 0011 (A), 0012 et 0013 (B), 0014 (C) ; si B et C 
 - **À la tâche 35** : règle de pare-feu Vercel sur les POST de `/l/*` (forme de `limite-connexion`, groupes ET/OU : gotcha), à régler au tableau de bord ; en formule gratuite la réponse est 403.
 
 ## Blocs de relecture
+
 - **PR A** : bloc A1 = tâches 1 à 4 (pur, sans base) ; tâches 5, 6, 7, 8, 9, 10 une par une `[security]` ; bloc A2 = tâches 11 à 16 (écrans) ; tâche 17 avec A2. `/impeccable critique` avant la PR.
 - **PR B** : tâches 19 à 25, 27 à 30 une par une `[security]` ; bloc B1 = tâches 26, 31 à 34 ; tâche 35 avec B1.
 - **PR C** : tâches 36 à 44 une par une `[security]` ; bloc C1 = tâches 45 à 48 ; tâche 49 avec C1. `/impeccable critique` avant la PR.
@@ -51,6 +55,7 @@ Numérotation des migrations : 0011 (A), 0012 et 0013 (B), 0014 (C) ; si B et C 
 # PR A — Base commune et Courses
 
 ## Tâches
+
 - [ ] **1. Rayons : clés, ordre par défaut, libellés**
   - Fichiers : `src/modules/shopping/aisles.ts` (11 clés stables + `other`, ordre par défaut de la spec Q1), `messages/fr.json`, `messages/en.json` (`shopping.aisles.<clé>`)
   - Test à écrire d'abord : `src/modules/shopping/aisles.test.ts` — « l'ordre par défaut contient chaque clé une fois, « other » en dernier », « chaque clé a un libellé FR et EN non vide »
@@ -125,15 +130,18 @@ Numérotation des migrations : 0011 (A), 0012 et 0013 (B), 0014 (C) ; si B et C 
 # PR B — Partage par lien et temps réel
 
 ## Reprises des audits de la PR A (à traiter dans la PR B)
+
 - **Plafond de 300 articles** : il n'est qu'applicatif (`addItem`). Toute écriture invitée (`guest.add_item`, tâche 28) doit prendre le même verrou consultatif (`shopping.list:<id en minuscules>` via `hashtextextended(…, 0)`) avant de compter ; idéalement une fonction SQL unique `app.shopping_list_lock_key(uuid)` utilisée par l'app et l'invité, ou un trigger BEFORE INSERT. Test de concurrence app + invité ensemble.
 - **`channel_id`** : Révoquer et Régénérer le changent (spec) mais `app_backend` n'a aucun UPDATE sur cette colonne (0011) : soit `GRANT UPDATE (channel_id)` avec valeur posée par la base (`gen_random_uuid()`), soit fonction `SECURITY DEFINER` qui vérifie l'appartenance. Rien pour `app_guest` de plus.
 - **Ordre des rayons et `rev`** : `setAisleOrder` ne fait pas avancer `rev` (préférence personnelle). La spec (l.61) dit que `guest.read_list` renvoie l'ordre du propriétaire : décider en PR B soit d'avancer `rev` (sous `lockList`) quand un lien est actif, soit d'assumer le décalage jusqu'à la prochaine écriture.
+  Décision (2026-11-28) : l'ordre exposé à l'invité est celui du créateur du lien et `setAisleOrder` n'avance PAS `rev` ; le décalage jusqu'à la prochaine écriture est assumé (commentaire de `drizzle/0013`).
 - **Plafond de corrections (500 par utilisateur, applicatif)** : au plafond, l'article change de rayon (épinglé) sans mémoriser de correction ; aucune policy DELETE sur `shopping_aisle_overrides` (0011), donc pas de ménage possible : à reprendre si l'usage s'en approche.
 - **Limite de débit** : cocher un article déjà coché fait avancer `rev` ; prévoir une limite de débit sur les Server Actions et fonctions invité de la PR B (relectures forcées via Ably).
 - **Injection par libellé (assistant, avant tout branchement du canal)** : `shopping.listItems` renvoie des libellés que l'invité (PR B), puis l'aperçu d'une page externe (PR C) peuvent écrire. Pour la spec de l'assistant : présenter ces textes au modèle comme données délimitées, signaler `addedByGuest`, exiger une confirmation pour toute écriture hors `shopping.*` décidée dans un tour qui a lu `listItems`. À créer en ticket.
 - **Canal assistant** : `shopping.addItem` prend `workspaceId` dans `ctx`, jamais dans `params` (tâche 9).
 
 ## Tâches
+
 - [ ] **18. Gestes d'Antoine (voir « Gestes d'Antoine »)** — compte Ably et deux applications (production ; previews et local), une `ABLY_API_KEY` par environnement Vercel, `SHARE_TOKEN_KEY` en production, autorisation de `DATABASE_GUEST_URL`
   - Fini quand : Antoine confirme les trois gestes ; aucune valeur n'a été affichée ni écrite dans le dépôt
 - [ ] **19. Migration 0012 : table des liens de partage** [security]
@@ -211,6 +219,7 @@ Numérotation des migrations : 0011 (A), 0012 et 0013 (B), 0014 (C) ; si B et C 
 # PR C — Wishlist et Bucket List
 
 ## Tâches
+
 - [ ] **36. Migration 0014 : catégories, souhaits, bucket** [security]
   - Fichiers : `src/db/schema/lists.ts`, `drizzle/0014_*.sql`, `tests/factories/lists.ts`
   - Test à écrire d'abord : `tests/db/isolation-lists.test.ts` — « le workspace B ne lit ni n'écrit rien chez A » pour `list_categories`, `wishlist_items`, `bucket_items` ; « `price_cents` négatif refusé », « priorité hors liste refusée », « `kind` hors `wishlist|bucket` refusé », « une catégorie de base est unique par (workspace, kind, clé) » ; `tests/db/migration-0014.test.ts` (CHECK comparés au catalogue)
@@ -269,9 +278,11 @@ Numérotation des migrations : 0011 (A), 0012 et 0013 (B), 0014 (C) ; si B et C 
   - Fini quand : e2e vert, suite complète verte avant la PR, `/impeccable critique` passé, `/qa listes` sur les scénarios 8 à 11
 
 ## Corrections QA
+
 <!-- Alimenté par /qa. Même format que les tâches. -->
 
 ## Tickets à créer (hors de cette feature)
+
 - Courses hors ligne : BRAIN-74 (déjà créé).
 - Rotation de `SHARE_TOKEN_KEY` avec outil de re-chiffrement (le format `v1.` le permet).
 - Jeton dans le fragment d'URL si l'usage s'étend à des tiers moins proches (spec Q13).
@@ -279,4 +290,5 @@ Numérotation des migrations : 0011 (A), 0012 et 0013 (B), 0014 (C) ; si B et C 
 - Le jour où Neon Realtime gère la RLS (ADR-011) : réévaluer le transport.
 
 ## Terminé
+
 <!-- scribe déplace ici les tâches cochées avec la date. -->
