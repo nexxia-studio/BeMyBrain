@@ -103,6 +103,14 @@ export function getGuestDatabaseUrl(): string | undefined {
   return url;
 }
 
+/**
+ * Clé de chiffrement des jetons de partage (base64, 32 octets), lue à chaque appel, jamais à l'import ; undefined si
+ * absente ou vide. N'échoue jamais au démarrage ; la validité (longueur) est jugée par le module de chiffrement des listes.
+ */
+export function getShareTokenKey(): string | undefined {
+  return process.env.SHARE_TOKEN_KEY || undefined;
+}
+
 // Variables du SDK Neon Auth (connexion, session, proxy). Sans connexion à la base :
 // l'écran de connexion et le proxy n'en ont pas besoin.
 const authEnvSchema = z.object({
