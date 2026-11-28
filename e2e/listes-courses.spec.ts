@@ -22,6 +22,18 @@ test.afterEach(async ({ page }) => {
   const labels = [...new Set(created.splice(0))];
   if (labels.length === 0) return;
   await page.goto("/lists/shopping");
+  await expect(page.getByTestId("shopping-frost")).toHaveCount(0);
+  // Un rayon tout coché est replié (lignes masquées, donc invisibles au nettoyage ci-dessous) : on vide les cochés
+  // d'abord. Le compte e2e ne porte aucune autre donnée.
+  const clear = page.getByRole("button", { name: /^Vider les cochés/ });
+  if ((await clear.count()) > 0) {
+    await clear.click();
+    await page
+      .getByRole("dialog", { name: fr.shopping.clearChecked.title })
+      .getByRole("button", { name: fr.shopping.clearChecked.confirm })
+      .click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  }
   for (const label of labels) {
     // Un même libellé peut exister deux fois (scénario 2) : on supprime toutes les lignes.
     while (
@@ -95,6 +107,8 @@ test("un champ vide n'ajoute rien", async ({ page }) => {
   await signIn(page);
   await page.goto("/lists/shopping");
   const input = field(page);
+  // Compter après le voile de chargement, sinon la liste réelle arrive après le comptage.
+  await expect(page.getByTestId("shopping-frost")).toHaveCount(0);
   const before = await page.getByRole("checkbox").count();
   await input.click();
   await page.keyboard.press("Enter");
@@ -115,29 +129,44 @@ const aisleHandle = (page: Page, key: keyof typeof fr.shopping.aisles) =>
     ),
   });
 
+// Un cran à la fois, vers le rayon voisin : à 390 px la page est plus haute que la fenêtre, le bord de liste n'est
+// pas à l'écran en même temps que la poignée, mais le voisin l'est (une ligne par rayon).
 async function dragHandle(
   page: Page,
   key: keyof typeof fr.shopping.aisles,
   toward: "top" | "bottom",
 ) {
-  const handleBox = await aisleHandle(page, key).boundingBox();
   const headings = aisleHeadings(page);
-  const edge = await (
-    toward === "top" ? headings.first() : headings.last()
-  ).boundingBox();
-  if (!handleBox || !edge) throw new Error("rayon introuvable à l'écran");
-  const startX = handleBox.x + handleBox.width / 2;
-  const startY = handleBox.y + handleBox.height / 2;
-  await page.mouse.move(startX, startY);
-  await page.mouse.down();
-  // Plus de 4 px d'abord : le capteur souris s'active, puis le rayon suit jusqu'au bord visé.
-  await page.mouse.move(startX, startY + (toward === "top" ? -8 : 8), {
-    steps: 4,
-  });
-  await page.mouse.move(startX, toward === "top" ? edge.y - 10 : edge.y + 40, {
-    steps: 12,
-  });
-  await page.mouse.up();
+  const handle = aisleHandle(page, key);
+  const target = fr.shopping.aisles[key];
+  for (let guard = 0; guard < 12; guard++) {
+    const texts = await headings.allTextContents();
+    const index = texts.indexOf(target);
+    const next = toward === "top" ? index - 1 : index + 1;
+    if (index < 0 || next < 0 || next >= texts.length) return;
+    await handle.scrollIntoViewIfNeeded();
+    const handleBox = await handle.boundingBox();
+    const neighbour = await headings.nth(next).boundingBox();
+    if (!handleBox || !neighbour)
+      throw new Error("rayon introuvable à l'écran");
+    const startX = handleBox.x + handleBox.width / 2;
+    const startY = handleBox.y + handleBox.height / 2;
+    await page.mouse.move(startX, startY);
+    await page.mouse.down();
+    // Plus de 4 px d'abord : le capteur souris s'active, puis le rayon suit jusqu'au voisin.
+    await page.mouse.move(startX, startY + (toward === "top" ? -8 : 8), {
+      steps: 4,
+    });
+    await page.mouse.move(
+      startX,
+      toward === "top" ? neighbour.y - 10 : neighbour.y + 40,
+      { steps: 12 },
+    );
+    await page.mouse.up();
+    await expect
+      .poll(async () => (await headings.allTextContents()).indexOf(target))
+      .toBe(next);
+  }
 }
 
 test("l'ordre des rayons glissé est gardé après rechargement", async ({
@@ -167,8 +196,14 @@ test("l'ordre des rayons glissé est gardé après rechargement", async ({
   await dragHandle(page, "frozen", "top");
   await expect.poll(async () => (await names())[0]).toBe(frozen);
 
-  await page.reload();
-  expect((await names())[0]).toBe(frozen);
+  // Plusieurs glissers = plusieurs enregistrements : recharger avant le dernier ferait lire l'ancien ordre
+  // (gotchas) → on relit après rechargement jusqu'à l'ordre attendu.
+  await expect
+    .poll(async () => {
+      await page.reload();
+      return (await names())[0];
+    })
+    .toBe(frozen);
 });
 
 // Scénario 2 : corriger un classement. Un article inconnu atterrit en Divers ; Antoine le passe dans « Épicerie
@@ -255,9 +290,14 @@ test("vider les cochés demande confirmation puis ne supprime que les cochés", 
     name: fr.shopping.clearChecked.title,
   });
   await expect(dialog).toBeVisible();
+  // Le dialogue modal rend le fond inerte (masqué pour l'arbre d'accessibilité) : includeHidden.
   await expect(
-    page.getByRole("checkbox", { name: done, exact: true }),
-  ).toBeVisible();
+    page.getByRole("checkbox", {
+      name: done,
+      exact: true,
+      includeHidden: true,
+    }),
+  ).toBeAttached();
 
   await dialog
     .getByRole("button", { name: fr.shopping.clearChecked.confirm })
@@ -337,9 +377,10 @@ test("courses au supermarché : ajout enchaîné, rangement, cochés en bas, vid
   await page.waitForTimeout(800);
   await expect(inAisle("hygiene", "déo")).toBeVisible();
   await expect(
-    aisleSection(page, "hygiene").getByRole("button", {
-      name: new RegExp(fr.shopping.aisles.hygiene),
-    }),
+    // Le bouton de repli est dans l'en-tête (h2) ; la poignée de déplacement porte aussi le nom du rayon.
+    aisleSection(page, "hygiene")
+      .getByRole("heading", { level: 2 })
+      .getByRole("button"),
   ).toHaveCount(0);
 
   await page.getByRole("button", { name: /^Vider les cochés/ }).click();
@@ -366,6 +407,14 @@ test("côté Pro : pas d'onglet Listes ni de tuile Courses", async ({ page }) =>
     await expect(page.getByTestId("tile-shopping")).toBeVisible();
 
     await switchSide(page, "pro");
+    // Le côté est posé par une Server Action : attendre le cookie avant de recharger (gotchas).
+    await expect
+      .poll(
+        async () =>
+          (await page.context().cookies()).find((c) => c.name === "bmb_side")
+            ?.value,
+      )
+      .toBe("pro");
     await page.reload();
     await expect(nav.getByRole("link", { name: fr.shell.lists })).toHaveCount(
       0,
@@ -381,7 +430,8 @@ test("côté Pro : pas d'onglet Listes ni de tuile Courses", async ({ page }) =>
 // d'onglets (390 px) ou du bas de page (1280 px) ; la bulle « Article supprimé » ne le recouvre jamais, avec ou
 // sans ligne d'erreur. Réserve de la barre d'onglets : 74 + 26 + 16 px (`--tabbar-reserve`, globals.css).
 const TABBAR_RESERVE = 116;
-const PAGE_MARGIN = 24;
+// `--space-page` dès 1024 px : clamp(14px, 2.4vw, 36px) (globals.css), soit 30,72 px à 1280 px.
+const pageMargin = (width: number) => Math.min(36, Math.max(14, 0.024 * width));
 
 const stickyForm = (page: Page) =>
   page.locator("form").filter({ has: field(page) });
@@ -396,7 +446,7 @@ async function expectFieldAtBottom(page: Page, gap: number) {
 
 for (const { name, width, height, gap } of [
   { name: "390 px", width: 390, height: 844, gap: TABBAR_RESERVE },
-  { name: "1280 px", width: 1280, height: 800, gap: PAGE_MARGIN },
+  { name: "1280 px", width: 1280, height: 800, gap: pageMargin(1280) },
 ]) {
   test(`champ collant en bas et bulle au-dessus, erreur comprise (${name})`, async ({
     page,
