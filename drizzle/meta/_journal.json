@@ -92,6 +92,13 @@
       "when": 1795900423936,
       "tag": "0012_shopping_share_links",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1795900853843,
+      "tag": "0013_guest_role_and_reads",
+      "breakpoints": true
     }
   ]
 }
