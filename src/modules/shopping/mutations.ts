@@ -11,7 +11,7 @@ import { uuidSchema } from "@/modules/core/schemas";
 
 import { AISLE_KEYS, type AisleKey } from "./aisles";
 import { classifyAisle } from "./classify";
-import { ShoppingError } from "./errors";
+import { parseWorkspace, ShoppingError } from "./errors";
 import { SHOPPING_LABEL_MAX } from "./limits";
 import { normalizeLabel } from "./normalize";
 import { DEFAULT_LIST_NAME, getAisleOverrides } from "./queries";
@@ -36,12 +36,6 @@ export const MAX_LABEL_LENGTH = SHOPPING_LABEL_MAX;
 export const MAX_AISLE_OVERRIDES = 500;
 
 export type ListRef = { id: string; name: string; rev: number };
-
-function parseWorkspace(workspaceId: unknown): string {
-  const result = uuidSchema.safeParse(workspaceId);
-  if (!result.success) throw new ShoppingError("invalid_params");
-  return result.data;
-}
 
 /**
  * Normalisé en NFC, espaces internes réduits, bords retirés. Refus (invalid_params) : caractère de contrôle

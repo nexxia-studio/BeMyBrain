@@ -9,10 +9,9 @@ import {
   shoppingShareLinks,
 } from "@/db/schema/shopping";
 import { getShareTokenKey } from "@/env";
-import { uuidSchema } from "@/modules/core/schemas";
 
 import type { AisleKey } from "./aisles";
-import { ShoppingError } from "./errors";
+import { parseWorkspace } from "./errors";
 import { reportShareKeyRejected } from "./share-key-report";
 import { decryptToken } from "./share-token-crypto";
 import {
@@ -39,12 +38,6 @@ export type ShoppingList = {
   /** Rayons non vides, dans l'ordre de l'utilisateur ; cochés en bas de leur rayon. */
   aisles: AisleGroup[];
 };
-
-function parseWorkspace(workspaceId: unknown): string {
-  const result = uuidSchema.safeParse(workspaceId);
-  if (!result.success) throw new ShoppingError("invalid_params");
-  return result.data;
-}
 
 /** Corrections de rayon mémorisées par l'utilisateur : libellé normalisé complet → rayon. */
 export async function getAisleOverrides(
@@ -212,6 +205,6 @@ export async function revealShareLink(
   const opened = decryptToken(row.tokenCiphertext, row.id);
   if (opened.ok) return { revealable: true, token: opened.token };
   const keyRejected = getShareTokenKey() !== undefined;
-  if (keyRejected) reportShareKeyRejected();
+  if (keyRejected) reportShareKeyRejected("decrypt");
   return { revealable: false, keyRejected };
 }

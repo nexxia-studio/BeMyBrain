@@ -5,9 +5,8 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 import type { UserTx } from "@/db/client";
 import { shoppingLists, shoppingShareLinks } from "@/db/schema/shopping";
 import { getShareTokenKey } from "@/env";
-import { uuidSchema } from "@/modules/core/schemas";
 
-import { ShoppingError } from "./errors";
+import { parseWorkspace } from "./errors";
 import { ensureList, lockList } from "./mutations";
 import { getShareStatus, type ShareStatus } from "./queries";
 import { reportShareKeyRejected } from "./share-key-report";
@@ -37,12 +36,6 @@ export type CreateShareResult =
   /** Un lien actif existe déjà : son état, sans jeton. */
   | { created: false; status: ShareStatus };
 
-function parseWorkspace(workspaceId: unknown): string {
-  const result = uuidSchema.safeParse(workspaceId);
-  if (!result.success) throw new ShoppingError("invalid_params");
-  return result.data;
-}
-
 /** Insère un lien actif (sous lockList, appelé après révocation éventuelle de l'ancien). */
 async function insertLink(
   workspace: string,
@@ -51,7 +44,7 @@ async function insertLink(
 ): Promise<NewShareLink> {
   const token = randomBytes(32).toString("base64url");
   const tokenHash = createHash("sha256").update(token).digest("hex");
-  // id posé par le serveur : il sert d'AAD au chiffrement (GRANT INSERT (id), 0015).
+  // id posé par le serveur : il sert d'AAD au chiffrement (GRANT INSERT (id), 0012).
   const linkId = randomUUID();
   let ciphertext: string | null = null;
   let keyRejected = false;
@@ -60,7 +53,7 @@ async function insertLink(
     if (sealed.ok) ciphertext = sealed.ciphertext;
     else {
       keyRejected = true;
-      reportShareKeyRejected();
+      reportShareKeyRejected("encrypt");
     }
   }
   // INSERT en SQL écrit : GRANT par colonne (une liste de colonnes explicite, aucune valeur « default »).
@@ -70,13 +63,13 @@ async function insertLink(
   return { linkId, token, revealable: ciphertext !== null, keyRejected };
 }
 
-/** Pose revoked_at sur le lien actif ; sans lien actif (déjà révoqué, absent), ne fait rien. */
+/** Pose revoked_at sur le lien actif ; rend vrai si un lien a été révoqué (faux : déjà révoqué, absent). */
 async function revokeActive(
   workspace: string,
   listId: string,
   tx: UserTx,
-): Promise<void> {
-  await tx
+): Promise<boolean> {
+  const revoked = await tx
     .update(shoppingShareLinks)
     .set({ revokedAt: sql`now()` })
     .where(
@@ -87,6 +80,7 @@ async function revokeActive(
       ),
     )
     .returning({ id: shoppingShareLinks.id });
+  return revoked.length > 0;
 }
 
 /** Nouveau canal temps réel : le trigger de 0012 remplace la valeur par gen_random_uuid(). */
@@ -144,6 +138,8 @@ export async function revokeShareLink(
   if (!list) return;
   // Le verrou AVANT revoked_at : une fonction invitée en cours (même verrou) finit avant la révocation.
   await lockList(list.id, tx);
-  await revokeActive(workspace, list.id, tx);
-  await rotateChannel(workspace, list.id, tx);
+  // Le canal ne tourne que si un lien vient d'être révoqué : une double révocation ne change rien.
+  if (await revokeActive(workspace, list.id, tx)) {
+    await rotateChannel(workspace, list.id, tx);
+  }
 }

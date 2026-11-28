@@ -27,12 +27,13 @@ import {
 } from "../../../tests/factories/shopping";
 
 import { getShareStatus, revealShareLink } from "./queries";
+import { resetShareKeyReports } from "./share-key-report";
 import { createShareLink, regenerateShareLink, revokeShareLink } from "./share";
 
 const captureException = vi.hoisted(() => vi.fn());
 vi.mock("@sentry/nextjs", () => ({ captureException }));
 
-// Liens de partage contre la branche Neon test (rôle app_backend réel). Exige les migrations 0012 et 0015 :
+// Liens de partage contre la branche Neon test (rôle app_backend réel). Exige la migration 0012 :
 // vert sur la base éphémère de la CI seulement tant que la PR n'est pas fusionnée.
 vi.setConfig({ testTimeout: 20_000 });
 
@@ -87,6 +88,7 @@ beforeEach(async () => {
   await deleteShareLinkFixture(owner, f);
   vi.stubEnv("SHARE_TOKEN_KEY", randomBytes(32).toString("base64"));
   captureException.mockClear();
+  resetShareKeyReports();
 });
 afterEach(() => vi.unstubAllEnvs());
 afterAll(async () => {
@@ -229,10 +231,11 @@ describe("regenerateShareLink et revokeShareLink", () => {
     ).toEqual({ revealable: false, keyRejected: false });
   });
 
-  it("révoquer deux fois, ou sans lien, ne lève rien et garde la date de révocation", async () => {
+  it("révoquer deux fois, ou sans lien, ne lève rien et garde la date de révocation et le canal", async () => {
     await db.asUser(f.userA, (tx) => createShareLink(f.workspaceA, tx));
     await db.asUser(f.userA, (tx) => revokeShareLink(f.workspaceA, tx));
     const revokedAt = (await links(f.workspaceA))[0]!.revoked_at;
+    const channelAfterFirst = await channelOf(s.listA);
 
     const again = await codeOf(
       db.asUser(f.userA, (tx) => revokeShareLink(f.workspaceA, tx)),
@@ -240,6 +243,7 @@ describe("regenerateShareLink et revokeShareLink", () => {
 
     expect(again).toBe("ok");
     expect((await links(f.workspaceA))[0]!.revoked_at).toBe(revokedAt);
+    expect(await channelOf(s.listA)).toBe(channelAfterFirst);
     expect(
       await codeOf(
         db.asUser(f.userA, (tx) => revokeShareLink(f.workspaceA, tx)),

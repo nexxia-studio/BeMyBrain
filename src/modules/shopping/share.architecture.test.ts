@@ -67,3 +67,22 @@ describe("verrou de lecture des liens de partage", () => {
     expect(share.match(/token_hash/g)?.length).toBe(1);
   });
 });
+
+describe("ordre des verrous des écritures de lien", () => {
+  const share = sources.find((s) => s.name === "share.ts")!.text;
+
+  it.each(["createShareLink", "regenerateShareLink", "revokeShareLink"])(
+    "%s prend lockList( avant toute écriture sur shopping_share_links",
+    (name) => {
+      const text = body(share, name);
+      const lock = text.indexOf("lockList(");
+      const writes = ["revokeActive(", "insertLink("]
+        .map((w) => text.indexOf(w))
+        .filter((i) => i >= 0);
+
+      expect(lock).toBeGreaterThanOrEqual(0);
+      expect(writes.length).toBeGreaterThan(0);
+      for (const w of writes) expect(lock).toBeLessThan(w);
+    },
+  );
+});

@@ -217,6 +217,7 @@
 - [ ] **33. Feuille « Partager » : lien, QR, partage natif, régénérer, révoquer**
   - Fichiers : `src/components/shopping/ShareSheet.tsx`, `src/app/(app)/lists/shopping/share-actions.ts` (Server Actions `[security]`), `messages/{fr,en}.json`
   - Test à écrire d'abord : `ShareSheet.test.tsx` — « le lien, le QR et Copier s'affichent à la création et à la réouverture », « le partage natif n'est proposé que si `navigator.share` existe », « clé absente : « Lien actif — régénérer pour l'afficher ici » sans erreur », « régénérer et révoquer demandent confirmation », « le jeton n'est écrit dans aucun attribut ni journal »
+  - Note : l'écran s'appuie sur `keyRejected` (renvoyé par `getShareStatus`/`revealShareLink`) pour « régénérer pour l'afficher ici » ; Sentry ne reçoit qu'un signal par processus et par raison (`share-key-report.ts`), le message à l'utilisateur ne dépend donc pas de Sentry.
   - Fini quand : tests verts ; **essai de scan du QR par Antoine sur iPhone**
 - [ ] **34. Page invitée : écran, pastille « invité », synchro des deux côtés**
   - Fichiers : `src/components/shopping/GuestList.tsx`, `src/components/shopping/GuestBadge.tsx` (pastille sur les articles `added_by_guest` côté propriétaire), `src/app/l/[token]/page.tsx`

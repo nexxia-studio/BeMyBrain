@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { randomUUID } from "node:crypto";
 import { Pool, type PoolClient } from "@neondatabase/serverless";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -301,7 +302,6 @@ describe("shopping_share_links : écriture", () => {
   it.each([
     ["created_by_user_id", "created_by_user_id"],
     ["revoked_at", "revoked_at"],
-    ["id", "id"],
   ])(
     "app_backend ne peut pas poser %s à la création (droit de colonne)",
     async (_label, column) => {
@@ -318,6 +318,26 @@ describe("shopping_share_links : écriture", () => {
       expect(await attempt).toBe(GRANT_REFUSAL);
     },
   );
+
+  it("app_backend peut poser l'id du lien (posé par le serveur, AAD du chiffrement) ; une collision est refusée en 23505", async () => {
+    const id = randomUUID();
+    const insertWithId = (hash: string) =>
+      asUser(f.userA, async (db) => {
+        await db.query(
+          "update shopping_share_links set revoked_at = now() where workspace_id = $1 and revoked_at is null",
+          [f.workspaceA],
+        );
+        await db.query(
+          "insert into shopping_share_links (id, workspace_id, list_id, token_hash) values ($1, $2, $3, $4)",
+          [id, f.workspaceA, s.listA, hash],
+        );
+      });
+
+    expect(await outcome(insertWithId(hashToken(newToken())))).toBe("ok");
+    expect(await outcome(insertWithId(hashToken(newToken())))).toBe(
+      UNIQUE_VIOLATION,
+    );
+  });
 });
 
 describe("shopping_share_links : révocation", () => {

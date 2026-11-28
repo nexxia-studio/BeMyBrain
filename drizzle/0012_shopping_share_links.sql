@@ -91,11 +91,15 @@ CREATE TRIGGER shopping_share_links_set_updated_at BEFORE UPDATE ON public.shopp
 
 -- Droits d'app_backend, par colonne. SELECT : tout sauf token_hash (jamais lisible : ni SELECT *, ni
 -- RETURNING token_hash ; le code liste ses colonnes). token_ciphertext : lu par la seule revealShareLink.
--- INSERT : jamais id, created_by_user_id (défaut = utilisateur connecté), revoked_at, horodatages.
+-- INSERT : id, workspace_id, list_id, token_hash, token_ciphertext. id est posé par le serveur (randomUUID,
+-- jamais d'un paramètre) : il sert d'AAD au chiffrement du jeton, or token_ciphertext ne peut plus être
+-- modifié après l'INSERT. Une collision est refusée en 23505 par la clé primaire ; la RLS et la FK composite
+-- (workspace_id, list_id) restent les barrières. Jamais created_by_user_id (défaut = utilisateur connecté),
+-- revoked_at, horodatages.
 -- UPDATE : revoked_at seulement (le jeton ne change jamais : régénérer = nouvelle ligne). Pas de DELETE.
 GRANT SELECT (id, workspace_id, list_id, token_ciphertext, created_by_user_id, revoked_at, created_at, updated_at)
   ON public.shopping_share_links TO app_backend;
 --> statement-breakpoint
-GRANT INSERT (workspace_id, list_id, token_hash, token_ciphertext) ON public.shopping_share_links TO app_backend;
+GRANT INSERT (id, workspace_id, list_id, token_hash, token_ciphertext) ON public.shopping_share_links TO app_backend;
 --> statement-breakpoint
 GRANT UPDATE (revoked_at) ON public.shopping_share_links TO app_backend;
