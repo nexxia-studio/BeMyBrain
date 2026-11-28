@@ -573,6 +573,7 @@
     },
     "empty": "This list is empty for now.",
     "checked": "checked",
+    "badge": "guest",
     "errors": {
       "invalid-link": "This link is no longer valid.",
       "label-too-long": "This item is too long (80 characters maximum).",

@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { createTranslator } from "next-intl";
+import { createTranslator, NextIntlClientProvider } from "next-intl";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -15,6 +15,11 @@ vi.mock("@/db/guest-db", async (importOriginal) => ({
   guestReadOverrides,
 }));
 vi.mock("@sentry/nextjs", () => ({ captureException }));
+// Composants client rendus à plat : routeur factice (pas d'App Router monté ici).
+vi.mock("next/navigation", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/navigation")>()),
+  useRouter: () => ({ refresh: vi.fn() }),
+}));
 vi.mock("next-intl/server", () => ({
   getTranslations: async (namespace: "guest" | "shopping.aisles") =>
     createTranslator({ locale: "fr", messages, namespace }),
@@ -61,7 +66,11 @@ const LIST = {
 const params = (token = TOKEN) => ({ params: Promise.resolve({ token }) });
 
 async function render(token = TOKEN) {
-  return renderToStaticMarkup(await GuestListPage(params(token)));
+  return renderToStaticMarkup(
+    <NextIntlClientProvider locale="fr" messages={messages}>
+      {await GuestListPage(params(token))}
+    </NextIntlClientProvider>,
+  );
 }
 
 async function statusOf(token: string) {
@@ -98,7 +107,13 @@ describe("page invitée /l/[token]", () => {
     expect(html).toContain("Courses");
     expect(html.indexOf("Crèmerie")).toBeLessThan(html.indexOf("Fruits"));
     expect(html).toContain("lait");
-    expect(html).toMatch(/line-through[^>]*>pommes/);
+    // Coché : `aria-checked="true"` et libellé barré ; non coché : ni l'un ni l'autre.
+    expect(html).toMatch(
+      /aria-checked="true"[^>]*line-through|line-through[^>]*aria-checked="true"/,
+    );
+    expect(html).toMatch(/aria-checked="false"/);
+    // L'invité ne voit pas la pastille « invité » (réservée au propriétaire).
+    expect(html).not.toContain("invité");
   });
 
   it("ne lit pas les corrections du propriétaire pour afficher", async () => {
@@ -148,8 +163,12 @@ describe("page invitée /l/[token]", () => {
   it("aucune ressource externe : ni image, ni lien, ni script, ni feuille, ni adresse http(s)", async () => {
     const html = await render();
 
-    expect(html).not.toMatch(/<(img|a|link|script|iframe|form|style)\b/i);
-    expect(html).not.toMatch(/https?:\/\//);
+    // `<form>` : le champ d'ajout (sans attribut `action`, vérifié plus bas).
+    expect(html).not.toMatch(/<(img|a|link|script|iframe|style)\b/i);
+    // Seul l'espace de noms XML des icônes en ligne (lucide) est toléré : ce n'est pas une adresse appelée.
+    expect(
+      html.replaceAll('xmlns="http://www.w3.org/2000/svg"', ""),
+    ).not.toMatch(/https?:\/\//);
     expect(html).not.toMatch(/\b(src|href|action)=/);
   });
 

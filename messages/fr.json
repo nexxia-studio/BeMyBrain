@@ -573,6 +573,7 @@
     },
     "empty": "Cette liste est vide pour l'instant.",
     "checked": "coché",
+    "badge": "invité",
     "errors": {
       "invalid-link": "Ce lien n'est plus valide.",
       "label-too-long": "Cet article est trop long (80 caractères maximum).",

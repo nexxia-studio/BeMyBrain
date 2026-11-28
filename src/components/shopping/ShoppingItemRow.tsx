@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils";
 import type { ShoppingItem } from "@/modules/shopping/list-view";
 
 import { TASK_LIST_ROW_SURFACE_CLASSES } from "../tasks/task-list-layout";
+import { GuestBadge } from "./GuestBadge";
 import { SavingStatus } from "./SavingStatus";
 
 type ShoppingItemRowProps = {
@@ -26,6 +27,8 @@ type ShoppingItemRowProps = {
   onToggle: (item: ShoppingItem) => void;
   /** Emplacement du menu de ligne (tâche 15). */
   actions?: React.ReactNode;
+  /** Pastille « invité » sur un article ajouté par le lien (propriétaire) ; l'écran de l'invité la masque. */
+  showGuestBadge?: boolean;
 };
 
 export function ShoppingItemRow({
@@ -34,6 +37,7 @@ export function ShoppingItemRow({
   saving = false,
   onToggle,
   actions,
+  showGuestBadge = true,
 }: ShoppingItemRowProps) {
   const t = useTranslations("shopping.list");
   const checked = item.checkedAt !== null;
@@ -69,7 +73,8 @@ export function ShoppingItemRow({
             {checked && <Check className="size-3.5" strokeWidth={3} />}
           </span>
           {/* Contenu saisi : jamais traduit. */}
-          <span className="min-w-0">{item.label}</span>
+          <span className="min-w-0 flex-1">{item.label}</span>
+          {showGuestBadge && item.addedByGuest && <GuestBadge />}
         </button>
         {/* Dans le flux, entre le libellé et le menu : jamais par-dessus le libellé. Vide (largeur nulle) tant que
             l'écriture dure moins d'une seconde ; le libellé ne se resserre qu'au-delà (écriture lente). Le menu garde ses 44 px. */}
