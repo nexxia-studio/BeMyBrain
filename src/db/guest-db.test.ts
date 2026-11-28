@@ -90,6 +90,44 @@ describe("guest-db : variable absente (production avant la pose de la variable)"
 });
 
 describe("guest-db : garde-fous d'hôte (comme DATABASE_AUTHENTICATED_URL)", () => {
+  it.each(["host", "hostaddr", "port"])(
+    "une URL invitée portant ?%s= est refusée, sans citer la valeur",
+    async (param) => {
+      vi.stubEnv(
+        "DATABASE_GUEST_URL",
+        `${FAKE_URL}?${param}=ep-prod.example.test`,
+      );
+      vi.stubEnv("NODE_ENV", "test");
+      vi.stubEnv("VERCEL", "");
+      vi.stubEnv("NEON_PRODUCTION_HOST", "ep-prod.example.test");
+      vi.stubEnv(
+        "DATABASE_AUTHENTICATED_URL",
+        "postgresql://app_backend@ep-fake-1.example.test/db",
+      );
+      const { guestReadList } = await load();
+      const error = (await guestReadList(HASH).catch(
+        (e: unknown) => e,
+      )) as Error & { kind?: string };
+      expect(error.kind).toBe("unavailable");
+      expect(`${error.message} ${JSON.stringify(error)}`).not.toMatch(
+        /secret-pw|ep-/,
+      );
+      expect(createPool).not.toHaveBeenCalled();
+    },
+  );
+
+  it("une URL dont l'utilisateur n'est pas app_guest est refusée", async () => {
+    vi.stubEnv(
+      "DATABASE_GUEST_URL",
+      "postgresql://app_backend:secret-pw@ep-fake-1.example.test/db",
+    );
+    const { guestReadList } = await load();
+    await expect(guestReadList(HASH)).rejects.toMatchObject({
+      kind: "unavailable",
+    });
+    expect(createPool).not.toHaveBeenCalled();
+  });
+
   it("une URL invitée sur l'hôte de production en local est refusée, sans valeur", async () => {
     vi.stubEnv("NODE_ENV", "test");
     vi.stubEnv("VERCEL", "");
@@ -240,6 +278,14 @@ describe("guest-db : traduction des erreurs", () => {
       (e: unknown) => e,
     )) as Error & { sqlState?: string };
     expect(network.sqlState).toBeUndefined();
+  });
+
+  it("une ligne dont le résultat est NULL devient « unavailable »", async () => {
+    query.mockResolvedValue({ rows: [{ result: null }] });
+    const { guestReadList } = await load();
+    await expect(guestReadList(HASH)).rejects.toMatchObject({
+      kind: "unavailable",
+    });
   });
 
   it("un résultat sans ligne devient « unavailable » sans TypeError", async () => {

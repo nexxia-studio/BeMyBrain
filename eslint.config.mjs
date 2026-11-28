@@ -19,7 +19,7 @@ const privilegedDbImports = {
 
 // Pool de l'invité (BRAIN-9, tâche 23) : seuls src/db/guest-db.ts et les fichiers de la page invitée
 // (src/app/l/**, config guestPageBoundaries) l'importent. scripts/ et tests/ ne sont pas couverts par cette
-// frontière : `import "server-only"` de guest-db.ts fait déjà échouer tout chargement par tsx.
+// frontière : `import "server-only"` de guest-db.ts fait déjà échouer son chargement sous tsx (Vitest l'aliase).
 const guestDbImports = {
   regex: "(?:^|/)db/guest-db(?:\\.[cm]?[jt]sx?)?$",
   message:
@@ -109,7 +109,24 @@ const processEnvDatabaseUrl = [
   },
 ];
 
-const commonSyntax = [
+// URL du rôle app_guest : lue seulement par src/env.ts (getGuestDatabaseUrl) ; getGuestDatabaseUrl n'est
+// importée que par src/db/guest-db.ts. Les fichiers de test de src/ (commonSyntaxBase) restent libres d'y toucher.
+const guestUrlMessage =
+  "DATABASE_GUEST_URL (rôle app_guest) ne se lit que dans src/env.ts, via getGuestDatabaseUrl, appelée par src/db/guest-db.ts seulement (BRAIN-9).";
+const guestUrlGetterMessage =
+  "getGuestDatabaseUrl est réservée à src/db/guest-db.ts (BRAIN-9).";
+const processEnvGuestUrl = [
+  "MemberExpression[object.object.name='process'][object.property.name='env'][property.name='DATABASE_GUEST_URL']",
+  "MemberExpression[object.object.name='process'][object.property.name='env'][property.value='DATABASE_GUEST_URL']",
+  "VariableDeclarator[init.object.name='process'][init.property.name='env'] > ObjectPattern > Property[key.name='DATABASE_GUEST_URL']",
+].map((selector) => ({ selector, message: guestUrlMessage }));
+const guestUrlGetterSyntax = [
+  "ImportSpecifier[imported.name='getGuestDatabaseUrl']",
+  "ExportSpecifier[local.name='getGuestDatabaseUrl']",
+  "MemberExpression[property.name='getGuestDatabaseUrl']",
+].map((selector) => ({ selector, message: guestUrlGetterMessage }));
+
+const commonSyntaxBase = [
   ...processEnvDatabaseUrl,
   {
     selector:
@@ -136,6 +153,11 @@ const commonSyntax = [
     selector: `CallExpression[callee.name='require'][arguments.0.value=${DB_SOURCE}]`,
     message: "require() de src/db interdit hors de src/db (ADR-002).",
   },
+];
+const commonSyntax = [
+  ...commonSyntaxBase,
+  ...processEnvGuestUrl,
+  ...guestUrlGetterSyntax,
 ];
 
 // Helpers de test (tests/factories : withUserDb sans vérification de jeton, pools propriétaires) :
@@ -197,11 +219,30 @@ const createRequireSyntax = [
   ...importSyntaxFor("/^(node:)?module$/", createRequireMessage),
 ];
 
-const syntaxSocle = [
-  ...commonSyntax,
+// Page invitée : un fichier de src/app/l/** peut ré-exporter guest-db ; l'importer d'ailleurs ouvrirait la porte.
+const guestAppImportSyntax = importSyntaxFor(
+  "/(^|\\u002F)app\\u002Fl(\\u002F|$)/",
+  "src/app/l/ (page invitée) n'est importé par aucun fichier hors de src/app/l/ : elle peut ré-exporter le pool invité (BRAIN-9).",
+);
+// Type importé (typeof import("@/db/client")) : contourne no-restricted-imports ; seul @/db/guest-db passe.
+const guestDbTypeImportSyntax = [
+  {
+    selector: `TSImportType[argument.literal.value=${DB_SOURCE}]:not([argument.literal.value='@/db/guest-db'])`,
+    message: "La page invitée n'importe de src/db que @/db/guest-db (BRAIN-9).",
+  },
+];
+
+const syntaxSocleBase = [
+  ...commonSyntaxBase,
   ...testsImportSyntax,
   ...registryImportSyntax,
   ...createRequireSyntax,
+  ...guestAppImportSyntax,
+];
+const syntaxSocle = [
+  ...syntaxSocleBase,
+  ...processEnvGuestUrl,
+  ...guestUrlGetterSyntax,
 ];
 const restrictedSyntax = (...extra) => [
   "error",
@@ -219,17 +260,23 @@ const srcBoundaries = {
   },
 };
 
+const dbSyntaxBase = [
+  ...processEnvDatabaseUrl,
+  ...testsImportSyntax,
+  ...registryImportSyntax,
+  ...createRequireSyntax,
+  ...guestAppImportSyntax,
+  ...dndKitSyntax,
+];
 const dbBoundaries = {
   files: ["src/db/**"],
   ignores: ["src/db/migration-env.ts"],
   rules: {
     "no-restricted-syntax": [
       "error",
-      ...processEnvDatabaseUrl,
-      ...testsImportSyntax,
-      ...registryImportSyntax,
-      ...createRequireSyntax,
-      ...dndKitSyntax,
+      ...dbSyntaxBase,
+      ...processEnvGuestUrl,
+      ...guestUrlGetterSyntax,
     ],
   },
 };
@@ -242,6 +289,9 @@ const migrationEnvBoundaries = {
       "error",
       ...testsImportSyntax,
       ...createRequireSyntax,
+      ...guestAppImportSyntax,
+      ...processEnvGuestUrl,
+      ...guestUrlGetterSyntax,
       ...dndKitSyntax,
     ],
   },
@@ -276,12 +326,22 @@ const guestPageBoundaries = {
         message: uiPatterns[0].message,
       },
       {
-        regex: "^@/db(?:/(?!guest-db$).*)?$",
+        // Tout chemin passant par un dossier db (alias @/, src/, ../, ...) sauf @/db/guest-db exact.
+        regex: "^(?!@/db/guest-db$)(?:.*/)?db(?:/|$)",
         message:
           "La page invitée n'importe de src/db que @/db/guest-db (BRAIN-9).",
       },
       relativeDbImports,
     ),
+    // Sans guestAppImportSyntax : la page invitée s'importe elle-même par l'alias.
+    "no-restricted-syntax": [
+      "error",
+      ...syntaxSocleBase.filter((rule) => !guestAppImportSyntax.includes(rule)),
+      ...processEnvGuestUrl,
+      ...guestUrlGetterSyntax,
+      ...dndKitSyntax,
+      ...guestDbTypeImportSyntax,
+    ],
   },
 };
 
@@ -357,6 +417,7 @@ const actionsModuleSyntax = [
         ...commonSyntax,
         ...testsImportSyntax,
         ...createRequireSyntax,
+        ...guestAppImportSyntax,
         ...dndKitSyntax,
       ],
     },
@@ -396,9 +457,25 @@ const TEST_FILES = ["src/**/*.test.ts", "src/**/*.test.tsx"];
 const testFileSyntax = [
   {
     files: TEST_FILES,
-    ignores: ["src/db/**", "src/lib/**"],
+    ignores: ["src/db/**", "src/lib/**", "src/app/l/**"],
     rules: {
-      "no-restricted-syntax": ["error", ...commonSyntax, ...dndKitSyntax],
+      "no-restricted-syntax": [
+        "error",
+        ...commonSyntaxBase,
+        ...guestAppImportSyntax,
+        ...dndKitSyntax,
+      ],
+    },
+  },
+  {
+    files: TEST_FILES.map((glob) => glob.replace("src/", "src/app/l/")),
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        ...commonSyntaxBase,
+        ...guestDbTypeImportSyntax,
+        ...dndKitSyntax,
+      ],
     },
   },
   {
@@ -406,8 +483,9 @@ const testFileSyntax = [
     rules: {
       "no-restricted-syntax": [
         "error",
-        ...commonSyntax,
+        ...commonSyntaxBase,
         ...libReexportSyntax,
+        ...guestAppImportSyntax,
         ...dndKitSyntax,
       ],
     },
@@ -418,9 +496,24 @@ const testFileSyntax = [
       "no-restricted-syntax": [
         "error",
         ...processEnvDatabaseUrl,
+        ...guestAppImportSyntax,
         ...dndKitSyntax,
       ],
     },
+  },
+];
+
+// Seuls lecteurs de DATABASE_GUEST_URL (env.ts) et de getGuestDatabaseUrl (guest-db.ts). Après les autres configs.
+const guestUrlReaders = [
+  {
+    files: ["src/env.ts"],
+    rules: {
+      "no-restricted-syntax": ["error", ...syntaxSocleBase, ...dndKitSyntax],
+    },
+  },
+  {
+    files: ["src/db/guest-db.ts"],
+    rules: { "no-restricted-syntax": ["error", ...dbSyntaxBase] },
   },
 ];
 
@@ -439,6 +532,7 @@ const eslintConfig = defineConfig([
   libBoundaries,
   ...testFileSyntax,
   sortableBoardBoundaries,
+  ...guestUrlReaders,
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:

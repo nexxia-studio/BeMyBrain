@@ -85,7 +85,8 @@ async function call<T>(text: string, params: unknown[]): Promise<T> {
     // Une seule instruction, READ COMMITTED par défaut (exigé par GL007).
     const result = await getPool().query(text, params);
     const row = result.rows[0] as { result: T } | undefined;
-    if (!row) throw new GuestDbError("unavailable");
+    if (!row || row.result === null || row.result === undefined)
+      throw new GuestDbError("unavailable");
     return row.result;
   } catch (error) {
     if (error instanceof GuestDbError) throw error;

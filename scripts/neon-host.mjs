@@ -27,7 +27,13 @@ export function normalizeNeonHost(host) {
  */
 export function hostOfUrl(url, name) {
   try {
-    return normalizeNeonHost(new URL(url).hostname);
+    const parsed = new URL(url);
+    // Le pilote applique ?host=, ?hostaddr= et ?port= par-dessus l'hôte de l'URL : la cible réelle
+    // différerait de celle que les garde-fous comparent. Refusés comme une URL illisible.
+    for (const key of ["host", "hostaddr", "port"]) {
+      if (parsed.searchParams.has(key)) throw new Error("param");
+    }
+    return normalizeNeonHost(parsed.hostname);
   } catch {
     // Pas de cause chaînée : l'erreur de URL porte la chaîne d'entrée.
     throw new Error(`${name} n'est pas une URL de connexion lisible.`);

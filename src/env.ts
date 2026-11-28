@@ -74,6 +74,13 @@ export function getGuestDatabaseUrl(): string | undefined {
     DATABASE_GUEST_URL: raw || undefined,
   }).DATABASE_GUEST_URL;
   if (!url) return undefined;
+  // Le rôle de l'invité est app_guest, et lui seul (drizzle/0013) : toute autre identité est refusée.
+  try {
+    if (decodeURIComponent(new URL(url).username) !== "app_guest")
+      return undefined;
+  } catch {
+    return undefined;
+  }
   try {
     // Mêmes règles que DATABASE_AUTHENTICATED_URL (parseAppEnv) ; les messages d'erreur sont écartés.
     assertAppNotOnProduction({

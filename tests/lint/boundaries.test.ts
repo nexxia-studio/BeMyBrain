@@ -810,3 +810,102 @@ describe("frontière du pool invité (BRAIN-9, tâche 23)", () => {
     }
   });
 });
+
+describe("page invitée : frontière complète (BRAIN-9, tâche 23, correctif)", () => {
+  const PAGE = "src/app/l/[token]/actions.ts";
+
+  it.each([
+    "@/../src/db/client",
+    "@/../src/db/schema",
+    "@/../src/db/guest-db",
+    "@/db/client",
+    "@/db/schema",
+    "src/db/client",
+    "../../../db/client",
+  ])("la page invitée refuse l'import de %s", async (mod) => {
+    const probe = `import * as m from "${mod}";\nexport const x = m;\n`;
+    expect((await restrictedImportRules(probe, PAGE)).length).toBeGreaterThan(
+      0,
+    );
+  });
+
+  it("la page invitée refuse le type importé de @/db/client", async () => {
+    const probe = 'export type T = typeof import("@/db/client");\n';
+    expect((await restrictedImportRules(probe, PAGE)).length).toBeGreaterThan(
+      0,
+    );
+  });
+
+  it("la page invitée accepte le type importé de @/db/guest-db", async () => {
+    const probe = 'export type T = typeof import("@/db/guest-db");\n';
+    expect(await restrictedImportRules(probe, PAGE)).toEqual([]);
+  });
+
+  it.each([
+    'import { x } from "@/app/l/[token]/reexport";\nexport const y = x;\n',
+    'export { x } from "@/app/l/[token]/reexport";\n',
+    'export * from "@/app/l/[token]/reexport";\n',
+    'export const y = import("@/app/l/[token]/reexport");\n',
+  ])("src/modules refuse d'importer la page invitée : %s", async (code) => {
+    expect(
+      (await restrictedImportRules(code, "src/modules/shopping/queries.ts"))
+        .length,
+    ).toBeGreaterThan(0);
+  });
+
+  it.each(["src/components/probe.tsx", "src/lib/probe.ts", "src/db/probe.ts"])(
+    "%s refuse d'importer la page invitée",
+    async (file) => {
+      const code =
+        'import { x } from "@/app/l/[token]/reexport";\nexport { x };\n';
+      expect((await restrictedImportRules(code, file)).length).toBeGreaterThan(
+        0,
+      );
+    },
+  );
+
+  it("la page invitée peut s'importer elle-même par l'alias", async () => {
+    const code = 'import { x } from "@/app/l/[token]/helper";\nexport { x };\n';
+    expect(await restrictedImportRules(code, PAGE)).toEqual([]);
+  });
+});
+
+describe("lecture réservée de DATABASE_GUEST_URL (BRAIN-9, tâche 23, correctif)", () => {
+  it.each([
+    "export const a = process.env.DATABASE_GUEST_URL;\n",
+    'export const a = process.env["DATABASE_GUEST_URL"];\n',
+    "export const { DATABASE_GUEST_URL: a } = process.env;\n",
+  ])("refuse la lecture hors env.ts : %s", async (code) => {
+    for (const file of [
+      "src/lib/probe.ts",
+      "src/modules/shopping/probe.ts",
+      "src/db/probe.ts",
+      "src/app/l/[token]/probe.ts",
+    ]) {
+      expect((await restrictedImportRules(code, file)).length).toBeGreaterThan(
+        0,
+      );
+    }
+  });
+
+  it("autorise la lecture dans src/env.ts", async () => {
+    const code = "export const a = process.env.DATABASE_GUEST_URL;\n";
+    expect(await restrictedImportRules(code, "src/env.ts")).toEqual([]);
+  });
+
+  it.each([
+    'import { getGuestDatabaseUrl } from "@/env";\nexport const a = getGuestDatabaseUrl;\n',
+    'export { getGuestDatabaseUrl } from "@/env";\n',
+    'import * as e from "@/env";\nexport const a = e.getGuestDatabaseUrl;\n',
+  ])("refuse getGuestDatabaseUrl hors guest-db.ts : %s", async (code) => {
+    expect(
+      (await restrictedImportRules(code, "src/lib/probe.ts")).length,
+    ).toBeGreaterThan(0);
+  });
+
+  it("autorise getGuestDatabaseUrl dans src/db/guest-db.ts", async () => {
+    const code =
+      'import { getGuestDatabaseUrl } from "@/env";\nexport const a = getGuestDatabaseUrl;\n';
+    expect(await restrictedImportRules(code, "src/db/guest-db.ts")).toEqual([]);
+  });
+});

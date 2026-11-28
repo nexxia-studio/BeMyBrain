@@ -301,6 +301,9 @@
 - Jeton dans le fragment d'URL si l'usage s'étend à des tiers moins proches (spec Q13).
 - Rayons personnalisés, ordre manuel des articles dans un rayon, quantité structurée.
 - Le jour où Neon Realtime gère la RLS (ADR-011) : réévaluer le transport.
+- Pool `app_guest` sans limites : `max` 2-3, `connectionTimeoutMillis`, `statement_timeout` (option de `createPool`).
+- Règle eslint : `new Pool` interdit hors `src/db/pool.ts`.
+- Frontière eslint sur `src/db/**` pour `guest-db` (aujourd'hui seuls `src/**` hors db et la page invitée sont couverts).
 
 ## Terminé
 
