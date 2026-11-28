@@ -1,7 +1,6 @@
 import "server-only";
 
 import { unstable_rethrow } from "next/navigation";
-import { cache } from "react";
 
 import { GuestDbError, type GuestList, guestReadList } from "@/db/guest-db";
 
@@ -16,11 +15,11 @@ export type GuestLoad =
   | { status: "unavailable" };
 
 /**
- * Lecture de la liste du lien, partagée par le layout (garde 404) et la page le temps d'une requête
- * (`cache` de React). Un jeton mal formé ne touche pas la base.
+ * Lecture de la liste du lien, appelée par la page seule (la garde 404 est dans la page, pas le layout), donc
+ * sans `cache` de React ; à remettre si un second appelant arrive (tâche 34). Un jeton mal formé ne touche pas la base.
  */
-export const loadGuestList = cache(
-  async (token: string): Promise<GuestLoad> => {
+export async function loadGuestList(token: string): Promise<GuestLoad> {
+  {
     if (!isGuestTokenForm(token)) return { status: "invalid" };
     try {
       return { status: "ok", list: await guestReadList(hashGuestToken(token)) };
@@ -31,5 +30,5 @@ export const loadGuestList = cache(
       reportGuestFailure(error, "read");
       return { status: "unavailable" };
     }
-  },
-);
+  }
+}

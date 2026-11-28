@@ -125,6 +125,22 @@ describe("page invitée /l/*, en-têtes du proxy", () => {
     ).toEqual(["'self'", "blob:", "data:"]);
   });
 
+  it.each(["/lists/shopping", "/lists", "/lx"])(
+    "%s ne tombe pas dans le préfixe /l : même traitement qu'avant (login), sans en-têtes invités",
+    async (path) => {
+      const response = await proxy(request(path));
+
+      // Redirigé vers /login par le middleware de Neon Auth (aucune session), pas de passage direct.
+      expect(response.headers.get("x-middleware-next")).not.toBe("1");
+      expect(response.headers.get("location")).toContain("/login");
+      expect(response.headers.get("x-robots-tag")).toBeNull();
+      expect(response.headers.get("cache-control")).toBeNull();
+      expect(
+        directive(response.headers.get("content-security-policy")!, "img-src"),
+      ).toContain("data:");
+    },
+  );
+
   it("/l est déclarée route publique", () => {
     expect(PUBLIC_ROUTES).toContain("/l");
   });
@@ -148,6 +164,19 @@ describe("page invitée /l/*, en-têtes de next.config", () => {
     // Les en-têtes communs restent.
     expect(headers.get("x-frame-options")).toBe("DENY");
   });
+
+  it.each(["/lists/shopping", "/lists", "/lx"])(
+    "la règle /l/:path* ne s'applique pas à %s",
+    async (path) => {
+      const headers = await headersOf(path);
+
+      expect(headers.get("referrer-policy")).toBe(
+        "strict-origin-when-cross-origin",
+      );
+      expect(headers.get("x-robots-tag")).toBeNull();
+      expect(headers.get("cache-control")).toBeNull();
+    },
+  );
 
   it("le reste de l'app garde strict-origin-when-cross-origin", async () => {
     const headers = await headersOf("/login");

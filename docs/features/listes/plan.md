@@ -199,6 +199,7 @@
   - Note sécurité : la Server Action invitée DOIT appeler `cleanLabel` avant `guest.add_item` (la base tolère U+200D, ZWJ entre pictogrammes, que seul le serveur sait vérifier ; le reste de la catégorie Cf est refusé en GL005).
   - Test à écrire d'abord : `page.test.tsx`, `actions.test.ts`, `tests/security/guest-page-headers.test.ts` — « `noindex` en en-tête et en balise », « `Referrer-Policy: no-referrer` », « `Cache-Control: no-store` », « CSP de la route sans `unsafe-inline` et sans `https:` en `img-src` », « jeton invalide, inconnu ou révoqué : même page, même statut 404 », « aucune ressource externe », « la page ne contient aucune donnée hors de la liste du lien », « aucune action de suppression, renommage ou vidage n'existe »
   - Fini quand : tests verts ; `unstable_rethrow` en tête des `catch` ; langue par `Accept-Language`
+  - Note (relecture) : la CSP de `/l/*` est plus stricte que la spec : `img-src 'self'` seul, pas de `data:` ni `blob:`. La tâche 34 ne doit pas compter sur `data:` (pas d'image en URL data: sur la page invitée) ; élargir la CSP seulement avec un test et une raison écrite.
 - [ ] **29. Jeton absent des journaux et de Sentry** [security]
   - Fichiers : `src/lib/sentry-options.ts` (`beforeSend` : `/l/<jeton>` → `/l/[token]` dans l'URL de requête, le fil d'actions, le nom de transaction, les messages et les tags), vérifier qu'aucun `console.*` ni message d'erreur ne cite le jeton
   - Test à écrire d'abord : `src/lib/sentry-options.test.ts`, `src/lib/sentry-client-envelope.test.ts` étendu — « un événement portant `/l/<jeton>` à ces quatre endroits ressort nettoyé », « un message d'erreur de la page invitée ne contient pas le jeton »
@@ -322,6 +323,7 @@
 - Verrou refusant `revealShareLink`, `createShareLink` et `regenerateShareLink` dans tout autre fichier `actions.ts`.
 - `readActiveShareLink` à filtrer sur `list_id` dès qu'il y a plusieurs listes.
 - Vérifier à la tâche 33 que le jeton ne passe dans aucun log ni aucune URL.
+- Piège à noter au handoff (gotchas) : le `notFound()` d'un `layout.tsx` n'est pas attrapé par un `not-found.tsx` voisin dans cette app (shell d'erreur vide, mesuré sur `next start`) → garde 404 dans la page, sans `loading.tsx` sur la route (verrou : `src/app/l/[token]/no-loading.test.ts`).
 
 ## Terminé
 

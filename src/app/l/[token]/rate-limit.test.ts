@@ -4,7 +4,9 @@ import {
   allowCheck,
   CHECK_LIMIT,
   CHECK_WINDOW_MS,
+  MAX_TRACKED,
   resetCheckLimit,
+  trackedCount,
 } from "./rate-limit";
 
 beforeEach(resetCheckLimit);
@@ -24,9 +26,28 @@ describe("limite des cochages invités", () => {
     expect(allowCheck("a", CHECK_WINDOW_MS)).toBe(true);
   });
 
-  it("purge les fenêtres échues quand la table est pleine", () => {
-    for (let i = 0; i < 1000; i += 1) allowCheck(`k${i}`, 0);
+  it("un flot de 10 000 clés distinctes ne dépasse jamais la borne", () => {
+    for (let i = 0; i < 10_000; i += 1) {
+      allowCheck(`k${i}`, i);
+      expect(trackedCount()).toBeLessThanOrEqual(MAX_TRACKED);
+    }
+  });
+
+  it("évince la plus ancienne clé quand la table est pleine, garde la récente", () => {
+    for (let i = 0; i < MAX_TRACKED; i += 1) allowCheck(`k${i}`, i);
+    for (let i = 0; i <= CHECK_LIMIT; i += 1) allowCheck("recent", 500);
+
+    // k0 évincée : repart à zéro (admise), et la plus récente garde son compte (refusée).
+    expect(trackedCount()).toBeLessThanOrEqual(MAX_TRACKED);
+    expect(allowCheck("recent", 501)).toBe(false);
+    for (let i = 0; i < CHECK_LIMIT; i += 1) allowCheck("k0", 502);
+    expect(allowCheck("k0", 502)).toBe(false);
+  });
+
+  it("purge les fenêtres échues avant d'évincer", () => {
+    for (let i = 0; i < MAX_TRACKED; i += 1) allowCheck(`k${i}`, 0);
 
     expect(allowCheck("neuf", CHECK_WINDOW_MS)).toBe(true);
+    expect(trackedCount()).toBe(1);
   });
 });
