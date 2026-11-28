@@ -180,7 +180,7 @@ describe("app_guest : aucun droit de table", () => {
     expect(memberships.rows[0].n).toBe(0);
   });
 
-  it("n'a EXECUTE que sur guest.read_list et guest.read_overrides", async () => {
+  it("n'a EXECUTE que sur les deux lectures et les deux écritures (0014)", async () => {
     const granted = await owner.query(
       `select n.nspname || '.' || p.proname as name from pg_proc p
          join pg_namespace n on n.oid = p.pronamespace
@@ -189,8 +189,10 @@ describe("app_guest : aucun droit de table", () => {
     );
 
     expect(granted.rows.map((row) => row.name)).toEqual([
+      "guest.add_item",
       "guest.read_list",
       "guest.read_overrides",
+      "guest.set_checked",
     ]);
   });
 
@@ -214,7 +216,12 @@ describe("app_guest : aucun droit de table", () => {
       functions: functions.rows.map((row) => row.name),
     }).toEqual({
       schemas: ["guest"],
-      functions: ["guest.read_list", "guest.read_overrides"],
+      functions: [
+        "guest.add_item",
+        "guest.read_list",
+        "guest.read_overrides",
+        "guest.set_checked",
+      ],
     });
   });
 
@@ -405,7 +412,13 @@ describe("définitions des fonctions invité", () => {
         ),
       })),
     ).toEqual(
-      ["app.guest_link", "guest.read_list", "guest.read_overrides"].map(
+      [
+        "app.guest_link",
+        "guest.add_item",
+        "guest.read_list",
+        "guest.read_overrides",
+        "guest.set_checked",
+      ].map(
         (name) => ({
           name,
           definer: name !== "app.guest_link",

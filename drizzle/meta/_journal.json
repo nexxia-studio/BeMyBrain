@@ -99,6 +99,13 @@
       "when": 1795900853843,
       "tag": "0013_guest_role_and_reads",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1795901350292,
+      "tag": "0014_guest_write_functions",
+      "breakpoints": true
     }
   ]
 }

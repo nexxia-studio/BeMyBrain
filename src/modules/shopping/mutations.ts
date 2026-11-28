@@ -72,11 +72,14 @@ export function cleanLabel(label: unknown): string {
   return clean;
 }
 
-/** Verrou de transaction propre à la liste. Une collision de hachage ne fait qu'une attente de plus. */
+/**
+ * Verrou de transaction propre à la liste. La clé vient de app.shopping_list_lock_key (0012), UNE définition
+ * partagée avec guest.add_item et guest.set_checked (0014) : l'app et l'invité se sérialisent. Une collision
+ * de hachage ne fait qu'une attente de plus.
+ */
 async function lockList(listId: string, tx: UserTx): Promise<void> {
-  const name = `shopping.list:${listId.toLowerCase()}`;
   await tx.execute(
-    sql`select pg_advisory_xact_lock(hashtextextended(${name}, 0))`,
+    sql`select pg_advisory_xact_lock(app.shopping_list_lock_key(${listId}::uuid))`,
   );
 }
 
