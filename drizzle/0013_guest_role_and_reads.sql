@@ -11,8 +11,14 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'app_guest') THEN
     CREATE ROLE app_guest LOGIN NOBYPASSRLS NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT;
   END IF;
-  -- Rôle déjà présent (copie d'une branche parente) : on lui réimpose les attributs attendus.
-  ALTER ROLE app_guest NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION;
+  -- Rôle déjà présent (copie d'une branche parente) : on lui réimpose les attributs que le propriétaire a le droit
+  -- de modifier. SUPERUSER n'en fait pas partie : le propriétaire Neon n'est pas superuser, ALTER ROLE … NOSUPERUSER
+  -- est refusé (42501) même sur un rôle qu'il a créé. CREATE ROLE crée NOSUPERUSER par défaut ; un rôle superuser
+  -- préexistant (créé par la console Neon) ne se corrige donc pas ici : on le refuse bruyamment ci-dessous.
+  ALTER ROLE app_guest NOBYPASSRLS NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION;
+  IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'app_guest' AND (rolsuper OR rolbypassrls)) THEN
+    RAISE EXCEPTION 'app_guest ne doit être ni superuser ni BYPASSRLS : supprimer ce rôle et rejouer la migration';
+  END IF;
   IF EXISTS (SELECT 1 FROM pg_catalog.pg_auth_members WHERE member = 'app_guest'::pg_catalog.regrole) THEN
     RAISE EXCEPTION 'app_guest ne doit appartenir à aucun rôle';
   END IF;
