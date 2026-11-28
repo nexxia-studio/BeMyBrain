@@ -1,0 +1,64 @@
+// @vitest-environment node
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const runActionWithToken = vi.hoisted(() => vi.fn());
+const captureException = vi.hoisted(() => vi.fn());
+
+vi.mock("@/lib/session", () => ({ redirectIfRejectedToken: vi.fn() }));
+vi.mock("@/modules/actions/run", () => ({ runActionWithToken }));
+vi.mock("@/lib/locale-cookie", () => ({ syncLocaleCookie: vi.fn() }));
+vi.mock("next/cache", () => ({ refresh: vi.fn() }));
+vi.mock("@sentry/nextjs", () => ({ captureException }));
+
+import { ActionError } from "@/modules/actions/errors";
+
+import { runWebAction } from "./web-action";
+
+const WORKSPACE = "0f9e8d7c-6b5a-4493-8271-605f4e3d2c1b";
+const SECRET = "jeton-de-partage-en-clair";
+const NAMES = [
+  "shopping.createShareLink",
+  "shopping.regenerateShareLink",
+  "shopping.revealShareLink",
+];
+
+function everythingLogged(): string {
+  const spies = [console.log, console.info, console.warn, console.error];
+  return JSON.stringify([
+    ...spies.flatMap((spy) => vi.mocked(spy).mock.calls),
+    ...captureException.mock.calls,
+  ]);
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  for (const level of ["log", "info", "warn", "error"] as const)
+    vi.spyOn(console, level).mockImplementation(() => {});
+});
+
+describe("runWebAction : résultat d'une action de partage", () => {
+  it("rend le jeton à l'écran sans le journaliser ni l'envoyer à Sentry", async () => {
+    for (const name of NAMES) {
+      runActionWithToken.mockResolvedValue({
+        name,
+        access: "write",
+        result: { token: SECRET },
+      });
+
+      const outcome = await runWebAction("jwt", WORKSPACE, "app", name, {});
+
+      expect(outcome).toEqual({ ok: true, result: { token: SECRET } });
+    }
+    expect(everythingLogged()).not.toContain(SECRET);
+  });
+
+  it("un refus ou une panne après un résultat de partage ne journalise pas le jeton", async () => {
+    runActionWithToken.mockRejectedValueOnce(new ActionError("invalid_params"));
+    runActionWithToken.mockRejectedValueOnce(new Error("panne"));
+
+    await runWebAction("jwt", WORKSPACE, "app", NAMES[0], { token: SECRET });
+    await runWebAction("jwt", WORKSPACE, "app", NAMES[0], { token: SECRET });
+
+    expect(everythingLogged()).not.toContain(SECRET);
+  });
+});

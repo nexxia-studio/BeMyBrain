@@ -181,6 +181,13 @@
       "clearChecked": "Delete every checked item of the shopping list. Use it to tidy the list after shopping. Returns the number of removed items and the list rev.",
       "moveItemToAisle": "Move an item to another aisle and remember that choice for the next additions. Use it when an item is filed in the wrong aisle. Returns the item id, its aisleKey and the list rev, or the error invalid_params when the item does not exist.",
       "setAisleOrder": "Set the display order of the 12 aisles for the current user. Use it when the user wants the aisles in the order of their store. Returns the saved order."
+    },
+    "shoppingShare": {
+      "createShareLink": "Create the shopping list share link; the link is only handed to the screen, never to the assistant",
+      "regenerateShareLink": "Replace the shopping list share link: the old link stops working",
+      "revokeShareLink": "Turn off the shopping list share link",
+      "getShareStatus": "Tell whether the shopping list is shared by a link, and since when",
+      "revealShareLink": "Show the active shopping list share link again"
     }
   },
   "palette": {

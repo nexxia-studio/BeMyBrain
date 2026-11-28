@@ -181,6 +181,13 @@
       "clearChecked": "Supprimer tous les articles cochés de la liste de courses",
       "moveItemToAisle": "Ranger un article dans un autre rayon, et mémoriser ce choix pour les prochains ajouts",
       "setAisleOrder": "Changer l'ordre d'affichage des rayons de la liste de courses"
+    },
+    "shoppingShare": {
+      "createShareLink": "Créer le lien de partage de la liste de courses ; le lien n'est donné qu'à l'écran, jamais à l'assistant",
+      "regenerateShareLink": "Remplacer le lien de partage de la liste de courses : l'ancien lien cesse de fonctionner",
+      "revokeShareLink": "Désactiver le lien de partage de la liste de courses",
+      "getShareStatus": "Dire si la liste de courses est partagée par un lien, et depuis quand",
+      "revealShareLink": "Réafficher le lien de partage actif de la liste de courses"
     }
   },
   "palette": {

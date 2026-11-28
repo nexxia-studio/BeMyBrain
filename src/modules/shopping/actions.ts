@@ -18,7 +18,8 @@ import {
   setAisleOrder,
   uncheckItem,
 } from "./mutations";
-import { getShoppingList } from "./queries";
+import { getShareStatus, getShoppingList, revealShareLink } from "./queries";
+import { createShareLink, regenerateShareLink, revokeShareLink } from "./share";
 
 // Actions du module shopping (ADR-009). Le workspace et l'utilisateur viennent du contexte, jamais des
 // paramètres (`z.strictObject`). Une action d'écriture = UNE mutation (ordre des verrous de mutations.ts).
@@ -122,4 +123,65 @@ export const shoppingActions = [
   clearCheckedAction,
   moveItemToAisleAction,
   setAisleOrderAction,
+] as const;
+
+// Partage de la liste (tâche 27). Canal `web` SEULEMENT, jamais `assistant` ni un futur canal (WhatsApp,
+// Slack…), même la lecture `revealShareLink` : elle renvoie le jeton d'accès à la liste. Aucun paramètre :
+// le lien visé est celui de la liste du workspace de la session, jamais un identifiant venu du client. Le
+// résultat de create, regenerate et reveal porte le jeton en clair : le registre et runWebAction ne
+// journalisent jamais un résultat. Les actions de l'invité ne sont pas au registre (fonctions `guest.*`
+// de la base, appelées par la page publique). Descriptions sous `actions.shoppingShare` : les clés de
+// `actions.shopping` restent celles des neuf actions de la liste.
+
+export const createShareLinkAction = defineAction({
+  name: "shopping.createShareLink",
+  description: "actions.shoppingShare.createShareLink",
+  params: noParams,
+  access: "write",
+  channels: web,
+  run: (ctx) => createShareLink(ctx.workspaceId, ctx.tx),
+});
+
+export const regenerateShareLinkAction = defineAction({
+  name: "shopping.regenerateShareLink",
+  description: "actions.shoppingShare.regenerateShareLink",
+  params: noParams,
+  access: "write",
+  channels: web,
+  run: (ctx) => regenerateShareLink(ctx.workspaceId, ctx.tx),
+});
+
+export const revokeShareLinkAction = defineAction({
+  name: "shopping.revokeShareLink",
+  description: "actions.shoppingShare.revokeShareLink",
+  params: noParams,
+  access: "write",
+  channels: web,
+  run: (ctx) => revokeShareLink(ctx.workspaceId, ctx.tx),
+});
+
+export const getShareStatusAction = defineAction({
+  name: "shopping.getShareStatus",
+  description: "actions.shoppingShare.getShareStatus",
+  params: noParams,
+  access: "read",
+  channels: web,
+  run: (ctx) => getShareStatus(ctx.workspaceId, ctx.tx),
+});
+
+export const revealShareLinkAction = defineAction({
+  name: "shopping.revealShareLink",
+  description: "actions.shoppingShare.revealShareLink",
+  params: noParams,
+  access: "read",
+  channels: web,
+  run: (ctx) => revealShareLink(ctx.workspaceId, ctx.tx),
+});
+
+export const shoppingShareActions = [
+  createShareLinkAction,
+  regenerateShareLinkAction,
+  revokeShareLinkAction,
+  getShareStatusAction,
+  revealShareLinkAction,
 ] as const;

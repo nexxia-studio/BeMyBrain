@@ -107,6 +107,11 @@ const VALID_PARAMS: Record<string, Record<string, unknown>> = {
   "shopping.clearChecked": {},
   "shopping.moveItemToAisle": { itemId: TASK, aisleKey: "dairyEggs" },
   "shopping.setAisleOrder": { order: [...AISLE_KEYS].reverse() },
+  "shopping.createShareLink": {},
+  "shopping.regenerateShareLink": {},
+  "shopping.revokeShareLink": {},
+  "shopping.getShareStatus": {},
+  "shopping.revealShareLink": {},
   "tasks.listBoard": {
     side: "pro",
     contextId: THIRD_TASK,
@@ -150,6 +155,11 @@ const REGISTRY_ACCESS = {
   "shopping.clearChecked": "write",
   "shopping.moveItemToAisle": "write",
   "shopping.setAisleOrder": "write",
+  "shopping.createShareLink": "write",
+  "shopping.regenerateShareLink": "write",
+  "shopping.revokeShareLink": "write",
+  "shopping.getShareStatus": "read",
+  "shopping.revealShareLink": "read",
   "tasks.list": "read",
   "tasks.get": "read",
   "tasks.listDueToday": "read",
@@ -290,6 +300,28 @@ describe("registre d'actions : déclaration", () => {
         .filter((n) => n.startsWith("shopping."))
         .sort(),
     ).toEqual(names);
+  });
+
+  it("aucune action de partage (ShareLink, ShareStatus) n'est exposée à l'assistant, ni en lecture", () => {
+    const shared = [...registry.values()].filter((a) =>
+      /ShareLink|ShareStatus/.test(a.name),
+    );
+
+    expect(shared.map((a) => a.name).sort()).toEqual([
+      "shopping.createShareLink",
+      "shopping.getShareStatus",
+      "shopping.regenerateShareLink",
+      "shopping.revealShareLink",
+      "shopping.revokeShareLink",
+    ]);
+    for (const action of shared) {
+      expect(action.channels, action.name).toEqual(["web"]);
+    }
+    expect(
+      toToolDefinitions("assistant").filter((t) =>
+        /ShareLink|ShareStatus/.test(t.name),
+      ),
+    ).toEqual([]);
   });
 
   it("deux actions ne partagent pas un name", () => {
