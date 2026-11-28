@@ -111,6 +111,20 @@ export function getShareTokenKey(): string | undefined {
   return process.env.SHARE_TOKEN_KEY || undefined;
 }
 
+/**
+ * Clé d'API Ably du serveur (`appId.keyId:secret`), lue à chaque appel, jamais à l'import ; undefined si absente
+ * ou vide. Optionnelle : sans elle, aucune publication temps réel et aucun jeton (rattrapage par relecture
+ * seulement). Valeur jamais citée dans une erreur, un journal ni un résultat.
+ */
+export function getAblyApiKey(): string | undefined {
+  return process.env.ABLY_API_KEY || undefined;
+}
+
+/** Environnement Vercel (`production`, `preview`, `development`), lu à chaque appel ; undefined hors Vercel. */
+export function getVercelEnv(): string | undefined {
+  return process.env.VERCEL_ENV || undefined;
+}
+
 // Variables du SDK Neon Auth (connexion, session, proxy). Sans connexion à la base :
 // l'écran de connexion et le proxy n'en ont pas besoin.
 const authEnvSchema = z.object({
