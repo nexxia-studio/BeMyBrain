@@ -234,25 +234,37 @@ const TEXT_MASKS: TextMask[] = [
 const SENTRY_ORIGIN = /^https:\/\/[a-z0-9.-]+(:\d+)?$/;
 const SENTRY_HOST_SUFFIX = ".sentry.io";
 
-// Jeton de partage d'une liste : `/l/<jeton>` (page invitée). Le segment (tout sauf `/ ? #`, espace, guillemet,
-// parenthèse fermante : un texte libre peut citer le chemin) est remplacé par « [token] », que le chemin soit
-// seul, après un hôte absolu (« https://hôte/l/… »), ou cité dans un message. Le préfixe exige un début, un
-// séparateur ou un hôte : « /lists/… », « /l » seul et « /app/l/x » restent intacts. Idempotent.
-const GUEST_PATH = /(^|[\s"'(=,]|:\/\/[^/\s?#]+)\/l\/[^/?#\s"')]+/gu;
+// Jeton de partage d'une liste : `/l/<jeton>` (page invitée). Le segment (tout sauf `/ ? #`, espace, guillemets,
+// parenthèses, crochets, accolades, chevrons, `;`, `|`, virgule, backtick : un texte libre peut citer le chemin) est
+// remplacé par « [token] ». Règle inversée : le préfixe est tout sauf un caractère de chemin (lettre, chiffre, `_`,
+// `%`, `.`, `~`, `-`), ou un hôte absolu (« https://hôte/l/… ») ; « /lists/… », « /l » seul et « /app/l/x » restent
+// intacts. `[` exclu du segment : « /l/[token] » ne correspond plus (idempotent). Forme encodée `%2Fl%2F<jeton>` aussi.
+const GUEST_SEGMENT = "[^/?#\\s\"'`()\\[\\]{}<>;|,]+";
+const GUEST_PATH = new RegExp(
+  `(:\\/\\/[^/\\s?#]+|(?<![\\w%.~-]))\\/l\\/${GUEST_SEGMENT}`,
+  "gu",
+);
+const GUEST_PATH_ENCODED = new RegExp(
+  `(?<![\\w%.~-])%2[Ff]l%2[Ff][^&/?#\\s\"'\`()\\[\\]{}<>;|,]+`,
+  "gu",
+);
 const GUEST_PLACEHOLDER = "[token]";
 // Profondeur maximale du parcours d'un événement (un événement est un JSON, sans cycle ; filet).
 const MAX_SCRUB_DEPTH = 12;
 
 /** `/l/<jeton>` → `/l/[token]` dans un texte. Exporté pour les tests. */
 export function maskGuestToken(text: string): string {
-  return text.replace(GUEST_PATH, `$1/l/${GUEST_PLACEHOLDER}`);
+  return text
+    .replace(GUEST_PATH, `$1/l/${GUEST_PLACEHOLDER}`)
+    .replace(GUEST_PATH_ENCODED, `%2Fl%2F${GUEST_PLACEHOLDER}`);
 }
 
 /** Chaque chaîne d'une valeur JSON passe par maskGuestToken (filet final de scrubEvent : spans, tags, contexte, trace). */
 function maskGuestTokens(value: unknown, depth = 0): unknown {
   if (typeof value === "string") return maskGuestToken(value);
-  if (depth >= MAX_SCRUB_DEPTH || typeof value !== "object" || value === null)
-    return value;
+  if (typeof value !== "object" || value === null) return value;
+  // Au-delà de la profondeur limite, un sous-objet n'est pas parcouru : il est remplacé, jamais rendu tel quel.
+  if (depth >= MAX_SCRUB_DEPTH) return "[Filtered]";
   if (Array.isArray(value))
     return value.map((item) => maskGuestTokens(item, depth + 1));
   return Object.fromEntries(

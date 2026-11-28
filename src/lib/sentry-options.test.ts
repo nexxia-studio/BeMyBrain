@@ -1401,6 +1401,46 @@ describe("jeton de partage /l/<jeton>", () => {
   });
 
   it.each([
+    ["GET:/l/<J>", "GET:/l/[token]"],
+    ["`/l/<J>`", "`/l/[token]`"],
+    ["[/l/<J>]", "[/l/[token]]"],
+    ["{/l/<J>}", "{/l/[token]}"],
+    ["</l/<J>>", "</l/[token]>"],
+    ["a;/l/<J>;b", "a;/l/[token];b"],
+    ["a|/l/<J>|b", "a|/l/[token]|b"],
+    ["https://app.example.test/l/<J>", "https://app.example.test/l/[token]"],
+    ["next=%2Fl%2F<J>&x=1", "next=%2Fl%2F[token]&x=1"],
+  ])(
+    "%s : jeton masqué, un second passage ne change rien",
+    (input, expected) => {
+      const event = scrubEvent({
+        type: undefined,
+        message: input.replaceAll("<J>", GUEST_TOKEN),
+      } as ErrorEvent);
+      const again = scrubEvent({ ...event } as ErrorEvent);
+
+      expect(event.message).toBe(expected);
+      expect(again.message).toBe(expected);
+    },
+  );
+
+  it("remplace par [Filtered] ce qui dépasse la profondeur limite, sans laisser le jeton", () => {
+    let nested: unknown = {
+      url: `/l/${GUEST_TOKEN}`,
+      deep: `/l/${GUEST_TOKEN}`,
+    };
+    for (let i = 0; i < 13; i++) nested = { next: nested };
+    const event = scrubEvent({
+      type: undefined,
+      breadcrumbs: [{ category: "fetch", data: { nested } }],
+    } as ErrorEvent);
+    const json = JSON.stringify(event);
+
+    expect(json).not.toContain(GUEST_TOKEN);
+    expect(json).toContain("[Filtered]");
+  });
+
+  it.each([
     "/lists/shopping",
     "/l",
     "/l/",
@@ -1419,20 +1459,29 @@ describe("jeton de partage /l/<jeton>", () => {
     expect(event.tags).toEqual({ path });
   });
 
+  const LOG_CALL =
+    /(?:console\.\w+|new Error|captureException|captureMessage)\s*\(([^;]*)/g;
+
   it("aucun message d'erreur ni journal de la page invitée ne cite le jeton", () => {
     const dir = join(process.cwd(), "src/app/l/[token]");
-    const sources = readdirSync(dir)
+    const logs = readdirSync(dir)
       .filter((name) => /\.tsx?$/.test(name) && !name.includes(".test."))
-      .map((name) => readFileSync(join(dir, name), "utf8"));
-    const logs = sources.flatMap((source) =>
-      [
-        ...source.matchAll(
-          /(?:console\.\w+|new Error|captureException|captureMessage)\s*\(([^;]*)/g,
-        ),
-      ].map((m) => m[1]),
-    );
+      .flatMap((name) => [
+        ...readFileSync(join(dir, name), "utf8").matchAll(LOG_CALL),
+      ])
+      .map((m) => m[1]);
 
     expect(logs.length).toBeGreaterThan(0);
     for (const call of logs) expect(call).not.toMatch(/token|jeton/i);
   });
+
+  it.each(["src/db/guest-db.ts", "src/modules/shopping/share-key-report.ts"])(
+    "%s : libellés d'erreur fixes, sans interpolation ni concaténation",
+    (file) => {
+      const source = readFileSync(join(process.cwd(), file), "utf8");
+      const logs = [...source.matchAll(LOG_CALL)].map((m) => m[1]);
+
+      for (const call of logs) expect(call).not.toMatch(/\$\{|\+\s*\w|\w\s*\+/);
+    },
+  );
 });

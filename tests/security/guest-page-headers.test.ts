@@ -102,8 +102,9 @@ describe("page invitée /l/*, en-têtes du proxy", () => {
       let response: Response | undefined;
       try {
         response = await proxy(request(path));
-      } catch {
+      } catch (error) {
         // Le middleware de Neon Auth tente sa requête sortante (simulée en échec) : il a bien été appelé.
+        expect(String(error)).toContain("requête sortante");
       }
 
       expect(response?.headers.get("x-robots-tag") ?? null).toBeNull();
