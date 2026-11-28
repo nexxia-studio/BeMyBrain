@@ -8,6 +8,8 @@ const requireSessionWithToken = vi.hoisted(() => vi.fn());
 const loadShoppingList = vi.hoisted(() => vi.fn());
 const listProps = vi.hoisted(() => vi.fn());
 const headerProps = vi.hoisted(() => vi.fn());
+const syncProps = vi.hoisted(() => vi.fn());
+const getShoppingRealtimeToken = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/session", () => ({ requireSessionWithToken }));
 vi.mock("@/modules/shopping/load", () => ({ loadShoppingList }));
@@ -23,6 +25,13 @@ vi.mock("@/components/shell/PageHeader", () => ({
 }));
 vi.mock("@/components/shopping/QuickAddField", () => ({
   QuickAddField: () => <div data-testid="quick-add" />,
+}));
+vi.mock("./realtime-token", () => ({ getShoppingRealtimeToken }));
+vi.mock("@/components/shopping/ShoppingSyncProvider", () => ({
+  ShoppingSyncProvider: (props: { children: React.ReactNode }) => {
+    syncProps(props);
+    return props.children;
+  },
 }));
 vi.mock("@/components/shopping/ShoppingList", () => ({
   ShoppingList: (props: unknown) => {
@@ -50,7 +59,7 @@ describe("page /lists/shopping", () => {
     loadShoppingList.mockResolvedValue({
       id: null,
       name: "Courses",
-      rev: 0,
+      rev: 12,
       order,
       aisles,
     });
@@ -61,6 +70,9 @@ describe("page /lists/shopping", () => {
     expect(screen.getByRole("heading", { name: "Courses" })).toBeTruthy();
     expect(headerProps).toHaveBeenCalledWith(
       expect.objectContaining({ contextFilter: false }),
+    );
+    expect(syncProps).toHaveBeenCalledWith(
+      expect.objectContaining({ rev: 12, getToken: getShoppingRealtimeToken }),
     );
     expect(listProps).toHaveBeenCalledWith({
       aisles,
