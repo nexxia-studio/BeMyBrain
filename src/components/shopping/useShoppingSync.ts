@@ -70,7 +70,8 @@ export function useShoppingSync({
     latest.current = { getToken, refresh, loadSdk };
   });
   useEffect(() => {
-    seenRev.current = rev;
+    // Jamais en arrière : un rendu portant un rev plus ancien que celui déjà demandé ne rouvre pas la relecture.
+    seenRev.current = Math.max(seenRev.current, rev);
   }, [rev]);
 
   useEffect(() => {

@@ -908,4 +908,40 @@ describe("lecture réservée de DATABASE_GUEST_URL (BRAIN-9, tâche 23, correcti
       'import { getGuestDatabaseUrl } from "@/env";\nexport const a = getGuestDatabaseUrl;\n';
     expect(await restrictedImportRules(code, "src/db/guest-db.ts")).toEqual([]);
   });
+
+  it.each([
+    [
+      "src/components/shopping/GuestList.tsx",
+      "@/app/(app)/lists/shopping/actions",
+    ],
+    [
+      "src/components/shopping/GuestList.tsx",
+      "../../app/(app)/lists/shopping/actions",
+    ],
+    [
+      "src/components/shopping/QuickAddField.tsx",
+      "@/app/(app)/lists/shopping/actions",
+    ],
+    ["src/app/l/[token]/probe.ts", "@/app/(app)/lists/shopping/actions"],
+    ["src/app/l/[token]/probe.ts", "../../(app)/lists/shopping/actions"],
+  ])(
+    "refuse l'import des actions du propriétaire depuis %s (%s)",
+    async (file, source) => {
+      const code = `import { a } from "${source}";\nexport const x = a;\n`;
+      expect((await restrictedImportRules(code, file)).length).toBeGreaterThan(
+        0,
+      );
+    },
+  );
+
+  it("autorise l'import de src/app/(app) depuis le champ propriétaire (ShoppingQuickAdd)", async () => {
+    const code =
+      'import { a } from "@/app/(app)/lists/shopping/actions";\nexport const x = a;\n';
+    expect(
+      await restrictedImportRules(
+        code,
+        "src/components/shopping/ShoppingQuickAdd.tsx",
+      ),
+    ).toEqual([]);
+  });
 });

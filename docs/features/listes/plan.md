@@ -222,7 +222,7 @@
   - Fichiers : `src/lib/security-headers.ts`, `src/proxy.ts`
   - Test à écrire d'abord : `tests/security/csp-routes.test.ts` — « `connect-src` ouvre les origines Ably (HTTPS et WebSocket) seulement sur `/lists/shopping` et `/l/[token]`, nulle part ailleurs », « le nonce reste en place », « aucune autre directive ne change »
   - Fini quand : tests verts, vérifié sur `next start`
-- [ ] **33. Feuille « Partager » : lien, QR, partage natif, régénérer, révoquer**
+- [ ] **33. Feuille « Partager » : lien, QR, partage natif, régénérer, révoquer** `[security]` (relue et auditée)
   - Fichiers : `src/components/shopping/ShareSheet.tsx`, `src/app/(app)/lists/shopping/share-actions.ts` (Server Actions `[security]`), `messages/{fr,en}.json`
   - Test à écrire d'abord : `ShareSheet.test.tsx` — « le lien, le QR et Copier s'affichent à la création et à la réouverture », « le partage natif n'est proposé que si `navigator.share` existe », « clé absente : « Lien actif — régénérer pour l'afficher ici » sans erreur », « régénérer et révoquer demandent confirmation », « le jeton n'est écrit dans aucun attribut ni journal »
   - Note : l'écran s'appuie sur `keyRejected` (renvoyé par `getShareStatus`/`revealShareLink`) pour « régénérer pour l'afficher ici » ; Sentry ne reçoit qu'un signal par processus et par raison (`share-key-report.ts`), le message à l'utilisateur ne dépend donc pas de Sentry.
@@ -307,6 +307,9 @@
 ## Tickets à créer (hors de cette feature)
 
 - Courses hors ligne : BRAIN-74 (déjà créé).
+- Liste blanche d'origines pour le lien partagé si un domaine personnalisé est branché (`VERCEL_PROJECT_PRODUCTION_URL` peut rester le domaine Vercel du projet).
+- `shopping.listItems` est ouvert au canal assistant : délimiter les données, marquer `addedByGuest` ou exclure les articles invités avant tout branchement de l'assistant (reprise l.133).
+- `pnpm test:build` à jouer avant la PR B (`initial-bundle`, `share-qr-bundle`).
 - Rotation de `SHARE_TOKEN_KEY` avec outil de re-chiffrement (le format `v1.` le permet).
 - Jeton dans le fragment d'URL si l'usage s'étend à des tiers moins proches (spec Q13).
 - Rayons personnalisés, ordre manuel des articles dans un rayon, quantité structurée.

@@ -4,7 +4,7 @@
 // de `/lists`. Courses ne dépend pas du filtre d'espace : pas de pastille (comme `loading.tsx`).
 import { getTranslations } from "next-intl/server";
 
-import { QuickAddField } from "@/components/shopping/QuickAddField";
+import { ShoppingQuickAdd } from "@/components/shopping/ShoppingQuickAdd";
 import { ShareSheet } from "@/components/shopping/ShareSheet";
 import { ShoppingList } from "@/components/shopping/ShoppingList";
 import { ShoppingSyncProvider } from "@/components/shopping/ShoppingSyncProvider";
@@ -32,7 +32,7 @@ export default async function ShoppingPage() {
         <ShoppingList
           aisles={list.aisles}
           order={list.order}
-          quickAdd={<QuickAddField />}
+          quickAdd={<ShoppingQuickAdd />}
         />
       </ShoppingSyncProvider>
     </main>

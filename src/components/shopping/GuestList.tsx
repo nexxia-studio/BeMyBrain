@@ -6,14 +6,13 @@
 // aucun bouton de suppression, de renommage, de vidage ni de changement de rayon n'existe ici ; la base ne
 // l'accorde pas non plus (`app_guest`). Aucune animation (pas de réordonnancement : l'ordre vient du rendu serveur).
 // JETON DU LIEN : ce composant ne le reçoit pas. La page (serveur) lie le jeton aux Server Actions
-// (`addGuestItem.bind(null, token)`) et passe `addItem`, `setChecked` et `getToken` déjà liés : Next chiffre les
-// arguments liés dans la charge Flight, le navigateur n'a jamais le jeton en clair comme valeur de prop ; il ne
-// figure dans aucun attribut, aucun stockage, aucun journal. Limites : (1) le jeton reste dans l'URL de la page
-// (le lien lui-même) et dans les paramètres de route inscrits par Next dans la page, voir `page.tsx` ; (2) le
-// chiffrement des arguments liés dépend de la clé d'actions de Next (aléatoire par build sans
-// NEXT_SERVER_ACTIONS_ENCRYPTION_KEY, stable pour un déploiement) : un onglet resté ouvert sur un ancien
-// déploiement voit son action échouer, l'écran affiche alors « Pas enregistré, réessaie » ; (3) quiconque a le
-// lien a le jeton, c'est le modèle (révoquer le change).
+// (`addGuestItem.bind(null, token)`) et passe `addItem`, `setChecked` et `getToken` déjà liés. Le jeton est en
+// clair dans la charge de la page (`__next_f`, React Flight écrit `$$bound` sans le chiffrer), comme dans l'URL :
+// accepté, car le jeton est la capacité du visiteur (réponse no-store, no-referrer, Sentry masque /l/<jeton>).
+// Il ne figure ni dans un attribut, ni dans un stockage, ni dans un journal. Un onglet resté ouvert sur un
+// ancien déploiement échoue : les identifiants d'action changent à chaque build, l'écran affiche alors
+// « Pas enregistré, réessaie » (voulu). Quiconque a le lien a le jeton, c'est le modèle (révoquer le change).
+// AUCUN import de `src/app/(app)` (Server Actions du propriétaire hors du bundle invité) : verrou eslint.
 // Props des articles limitées à `id`, `label`, `aisleKey`, `checkedAt`, `addedByGuest` (la page n'envoie rien d'autre :
 // ni `rev` d'article, ni identifiant de liste, de workspace ou de canal).
 // Cocher : optimiste, `useOptimistic` pose la coche dans le geste, avant tout `await` ; échec (refus, panne,
@@ -36,7 +35,7 @@ import {
   TASK_SECTION_HEADER_CLASSES,
   TASK_SECTION_HEADING_TEXT,
 } from "../tasks/task-list-layout";
-import { GuestAddField } from "./GuestAddField";
+import { QuickAddField } from "./QuickAddField";
 import { ShoppingItemRow } from "./ShoppingItemRow";
 import { ShoppingSyncProvider } from "./ShoppingSyncProvider";
 
@@ -229,7 +228,7 @@ export function GuestList({
             {notice}
           </p>
         )}
-        <GuestAddField onSubmit={submitAdd} />
+        <QuickAddField onSubmit={submitAdd} reserveTabBar={false} />
       </div>
     </ShoppingSyncProvider>
   );

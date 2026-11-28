@@ -145,6 +145,16 @@ describe("useShoppingSync", () => {
     expect(s.refresh).toHaveBeenCalledTimes(1);
   });
 
+  it("un rev affiché plus ancien que celui déjà demandé ne le fait pas reculer", async () => {
+    const s = setup();
+    const { rerender } = hook(s, 5);
+    await flush();
+    act(() => s.connections[0]!.options.onSignal({ rev: 7 }));
+    rerender({ rev: 6 });
+    act(() => s.connections[0]!.options.onSignal({ rev: 7 }));
+    expect(s.refresh).toHaveBeenCalledTimes(1);
+  });
+
   it("rev changé par la page : la connexion n'est pas recréée", async () => {
     const s = setup();
     const { rerender } = hook(s, 5);

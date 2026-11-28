@@ -3,10 +3,12 @@
 // Le rendu des rayons et les écritures sont dans `GuestList` (client). Aucune animation, image ni lien : rien
 // ne sort de la page.
 // JETON : lu de l'URL (`params`), lié ici aux Server Actions (`bind`) : le client reçoit des fonctions déjà liées
-// (arguments chiffrés par Next), jamais le jeton en clair ; il ne figure dans aucun attribut ni texte affiché
-// (limites : voir l'en-tête de `GuestList.tsx`). Next l'inscrit pourtant dans les données en ligne de la page
-// (`__next_f`, paramètres de route) : sans effet, la réponse est `no-store` et le référent `no-referrer`, la page
-// n'a ni lien sortant ni ressource externe.
+// et ne lit le jeton nulle part (aucun attribut, aucun texte affiché). Le jeton est pourtant en clair dans la
+// charge de la page (`__next_f` : paramètres de route, et `$$bound` de React Flight pour `.bind`, non chiffré),
+// comme dans l'URL : accepté, car le jeton est la capacité du visiteur (réponse `no-store`, référent
+// `no-referrer`, Sentry masque /l/<jeton>, la page n'a ni lien sortant ni ressource externe). Un onglet resté
+// ouvert sur un ancien déploiement échoue : les identifiants d'action changent à chaque build (« Pas
+// enregistré, réessaie » voulu). Limites : voir l'en-tête de `GuestList.tsx`.
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 

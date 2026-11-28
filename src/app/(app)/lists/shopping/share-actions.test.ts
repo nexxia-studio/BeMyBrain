@@ -226,6 +226,58 @@ describe("Server Actions du partage", () => {
     });
   });
 
+  it("en production, l'origine du lien est celle de VERCEL_PROJECT_PRODUCTION_URL, jamais un hôte forgé", async () => {
+    vi.stubEnv("VERCEL_ENV", "production");
+    vi.stubEnv("VERCEL_PROJECT_PRODUCTION_URL", "bemybrain.prod.test");
+    requestHeaders.mockResolvedValue(
+      new Headers({
+        host: "bemybrain.prod.test",
+        "x-forwarded-host": "evil.test",
+        "x-forwarded-proto": "https",
+      }),
+    );
+    registry({
+      "shopping.regenerateShareLink": {
+        linkId: "x",
+        token: TOKEN,
+        revealable: true,
+        keyRejected: false,
+      },
+    });
+
+    const outcome = await shareActions.regenerateShoppingShareLink();
+
+    expect(outcome).toMatchObject({
+      view: { url: `https://bemybrain.prod.test/l/${TOKEN}` },
+    });
+    vi.unstubAllEnvs();
+  });
+
+  it("en production sans la variable, retombe sur les en-têtes ; en preview la variable est ignorée", async () => {
+    registry({
+      "shopping.regenerateShareLink": {
+        linkId: "x",
+        token: TOKEN,
+        revealable: true,
+        keyRejected: false,
+      },
+    });
+    vi.stubEnv("VERCEL_ENV", "production");
+    vi.stubEnv("VERCEL_PROJECT_PRODUCTION_URL", "");
+    const fallback = await shareActions.regenerateShoppingShareLink();
+    vi.stubEnv("VERCEL_ENV", "preview");
+    vi.stubEnv("VERCEL_PROJECT_PRODUCTION_URL", "bemybrain.prod.test");
+    const preview = await shareActions.regenerateShoppingShareLink();
+    vi.unstubAllEnvs();
+
+    expect(fallback).toMatchObject({
+      view: { url: `https://bemybrain.test/l/${TOKEN}` },
+    });
+    expect(preview).toMatchObject({
+      view: { url: `https://bemybrain.test/l/${TOKEN}` },
+    });
+  });
+
   it("origine illisible ou jeton de forme inattendue : échec sans exception ni jeton", async () => {
     requestHeaders.mockResolvedValue(new Headers({ host: "bemybrain.test" }));
     registry({

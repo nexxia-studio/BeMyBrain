@@ -312,6 +312,14 @@ const uiPatterns = [
   },
 ];
 
+// Rien de `src/app/(app)` (Server Actions du propriétaire) dans le graphe de la page invitée : leurs références
+// entreraient dans le bundle de /l/<jeton>. Vaut pour alias (`@/app/(app)/…`) et chemins relatifs (`../(app)/…`).
+const ownerAppImports = {
+  regex: "(?:^|/)\\(app\\)(?:/|$)",
+  message:
+    "La page invitée n'importe rien de src/app/(app) (Server Actions du propriétaire) : l'appelant passe une prop (BRAIN-9).",
+};
+
 // Seul @/db/guest-db passe pour la page invitée ; tout autre accès base reste interdit comme dans l'UI.
 const guestPageBoundaries = {
   files: ["src/app/l/**"],
@@ -321,6 +329,7 @@ const guestPageBoundaries = {
       driverImports,
       dndKitImports,
     ])(
+      ownerAppImports,
       {
         group: ["drizzle-orm", "drizzle-orm/*"],
         message: uiPatterns[0].message,
@@ -342,6 +351,17 @@ const guestPageBoundaries = {
       ...dndKitSyntax,
       ...guestDbTypeImportSyntax,
     ],
+  },
+};
+
+// Composants partagés avec la page invitée : aucune action du propriétaire (ShoppingQuickAdd la branche).
+const guestSharedBoundaries = {
+  files: [
+    "src/components/shopping/GuestList.tsx",
+    "src/components/shopping/QuickAddField.tsx",
+  ],
+  rules: {
+    "no-restricted-imports": restrictedImports(...uiPatterns, ownerAppImports),
   },
 };
 
@@ -526,6 +546,7 @@ const eslintConfig = defineConfig([
   migrationEnvBoundaries,
   uiBoundaries,
   guestPageBoundaries,
+  guestSharedBoundaries,
   moduleBoundaries,
   moduleActionsBoundaries,
   ...actionsModuleSyntax,

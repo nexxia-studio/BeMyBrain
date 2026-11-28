@@ -234,6 +234,24 @@ describe("ShareSheet", () => {
     expect(dialog.textContent).not.toContain(TOKEN);
   });
 
+  it("la confirmation donne le focus à « Annuler », puis il revient au bouton d'origine", async () => {
+    loadShoppingShare.mockResolvedValue(LINK);
+    renderSheet();
+    const dialog = await openSheet();
+    await click(
+      await within(dialog).findByRole("button", { name: "Révoquer" }),
+    );
+    expect(document.activeElement).toBe(
+      within(dialog).getByRole("button", { name: "Annuler" }),
+    );
+
+    await click(within(dialog).getByRole("button", { name: "Annuler" }));
+
+    expect(document.activeElement).toBe(
+      within(dialog).getByRole("button", { name: "Révoquer" }),
+    );
+  });
+
   it("révoquer demande confirmation, puis l'écran revient à « pas de lien »", async () => {
     loadShoppingShare.mockResolvedValue(LINK);
     revokeShoppingShareLink.mockResolvedValue(NONE);

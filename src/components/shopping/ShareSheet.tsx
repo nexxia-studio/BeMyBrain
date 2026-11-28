@@ -11,7 +11,7 @@
 // Régénérer et Révoquer : confirmation dans la feuille (le corps est remplacé), Échap revient à la feuille.
 import { Share2 } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 
 import {
   createShoppingShareLink,
@@ -47,6 +47,12 @@ export function ShareSheet() {
   const [pending, startTransition] = useTransition();
   // Une lecture périmée (feuille fermée ou relancée entre-temps) ne remplace jamais l'état courant.
   const loadId = useRef(0);
+  // Focus : la confirmation remplace le corps de la feuille, le bouton d'origine est démonté. « Annuler » prend
+  // le focus à l'arrivée, et le bouton d'origine (Régénérer ou Révoquer, remonté) le reprend au retour.
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  const regenerateRef = useRef<HTMLButtonElement>(null);
+  const revokeRef = useRef<HTMLButtonElement>(null);
+  const lastConfirm = useRef<"regenerate" | "revoke" | null>(null);
 
   async function load() {
     const id = ++loadId.current;
@@ -58,6 +64,19 @@ export function ShareSheet() {
       setPhase("ready");
     } else setPhase("loadFailed");
   }
+
+  useEffect(() => {
+    if (confirm !== null) {
+      lastConfirm.current = confirm;
+      cancelRef.current?.focus();
+    } else if (lastConfirm.current !== null) {
+      (lastConfirm.current === "regenerate"
+        ? regenerateRef
+        : revokeRef
+      ).current?.focus();
+      lastConfirm.current = null;
+    }
+  }, [confirm]);
 
   function show() {
     setView(null);
@@ -156,6 +175,7 @@ export function ShareSheet() {
               <button
                 type="button"
                 disabled={pending}
+                ref={cancelRef}
                 onClick={() => setConfirm(null)}
                 className={SECONDARY_BUTTON}
               >
@@ -276,6 +296,7 @@ export function ShareSheet() {
                   setWriteFailed(false);
                   setConfirm("regenerate");
                 }}
+                ref={regenerateRef}
                 className={SECONDARY_BUTTON}
               >
                 {t("share.regenerate")}
@@ -287,6 +308,7 @@ export function ShareSheet() {
                   setWriteFailed(false);
                   setConfirm("revoke");
                 }}
+                ref={revokeRef}
                 className={cn(SECONDARY_BUTTON, "text-destructive")}
               >
                 {t("share.revoke")}

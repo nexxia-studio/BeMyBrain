@@ -22,6 +22,10 @@ type CspOptions = {
  * defaults.ts (`getPrimaryDomainFromEndpoint`, `getEndpointFallbackHosts`). Aucun joker : les hôtes
  * `rest.ably.io` / `realtime.ably.io` ne servent qu'aux options historiques `restHost`/`realtimeHost`,
  * que nous ne posons pas. Les mêmes pour tous les canaux : le préfixe d'environnement n'y change rien.
+ * Plus l'hôte du test de connectivité (HTTPS seulement) : `connectivityCheckUrl`, node_modules/ably/src/
+ * platform/web/lib/util/defaults.ts, appelé avant les hôtes de repli et quand le WebSocket tarde (> 4 s) ;
+ * bloqué, le temps réel tomberait sur un mobile lent. Le `wsConnectivityCheckUrl` n'est pas ouvert : il ne
+ * sert qu'à une méthode de diagnostic que nous n'appelons pas.
  * À revoir à toute montée de version d'ably (tests/security/csp-routes.test.ts).
  */
 const ABLY_HOSTS = [
@@ -30,10 +34,10 @@ const ABLY_HOSTS = [
     (id) => `main.${id}.fallback.ably-realtime.com`,
   ),
 ];
-export const ABLY_ORIGINS: string[] = ABLY_HOSTS.flatMap((host) => [
-  `https://${host}`,
-  `wss://${host}`,
-]);
+export const ABLY_ORIGINS: string[] = [
+  ...ABLY_HOSTS.flatMap((host) => [`https://${host}`, `wss://${host}`]),
+  "https://internet-up.ably-realtime.com",
+];
 
 const SHOPPING_PATH = /^\/lists\/shopping\/?$/;
 /** `/lists/shopping` exactement : la seule page connectée qui ouvre le canal (aucun sous-chemin n'existe). */

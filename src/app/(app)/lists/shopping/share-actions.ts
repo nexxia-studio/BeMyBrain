@@ -33,9 +33,27 @@ function record(value: unknown): Record<string, unknown> | null {
 }
 
 /**
- * Lien et QR d'un jeton. Origine : en-têtes de la requête (`appOrigin`, la même référence que la garde CSRF des
- * Server Actions de Next ; aucune variable d'URL d'app, les previews ont des URL changeantes), jamais un
- * argument du client : aucune action de ce fichier n'en prend. Origine illisible ou jeton de forme inattendue :
+ * Origine du lien. Production : `VERCEL_PROJECT_PRODUCTION_URL` (variable système de Vercel, hôte sans schéma,
+ * toujours en https), jamais les en-têtes : un `x-forwarded-host` forgé n'y change rien. Preview et local : les
+ * en-têtes de la requête (`appOrigin`), les URL de preview changent. Variable absente en production : retombe
+ * sur `appOrigin`. Si un domaine personnalisé est branché, cette variable peut rester le domaine Vercel du projet.
+ */
+function linkOrigin(requestHeaders: Pick<Headers, "get">): string | null {
+  const productionHost = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+  if (process.env.VERCEL_ENV === "production" && productionHost) {
+    try {
+      const url = new URL(`https://${productionHost}`);
+      if (url.host === productionHost) return url.origin;
+    } catch {
+      // hôte illisible : retombe sur les en-têtes.
+    }
+  }
+  return appOrigin(requestHeaders);
+}
+
+/**
+ * Lien et QR d'un jeton. Origine : `linkOrigin` (production : variable système ; sinon en-têtes de la requête,
+ * `appOrigin`), jamais un argument du client : aucune action de ce fichier n'en prend. Origine illisible ou jeton de forme inattendue :
  * `null`, l'écran affiche l'échec.
  */
 async function linkView(
@@ -43,7 +61,7 @@ async function linkView(
   revealable: boolean,
 ): Promise<ShareView | null> {
   if (typeof token !== "string" || !TOKEN_FORMAT.test(token)) return null;
-  const origin = appOrigin(await headers());
+  const origin = linkOrigin(await headers());
   if (!origin) return null;
   const url = `${origin}/l/${token}`;
   return { state: "link", url, qr: renderShareQr(url), revealable };

@@ -23,8 +23,8 @@ vi.mock("@/components/shell/PageHeader", () => ({
     return <h1>{props.title}</h1>;
   },
 }));
-vi.mock("@/components/shopping/QuickAddField", () => ({
-  QuickAddField: () => <div data-testid="quick-add" />,
+vi.mock("@/components/shopping/ShoppingQuickAdd", () => ({
+  ShoppingQuickAdd: () => <div data-testid="quick-add" />,
 }));
 vi.mock("@/components/shopping/ShareSheet", () => ({ ShareSheet: () => null }));
 vi.mock("./realtime-token", () => ({ getShoppingRealtimeToken }));

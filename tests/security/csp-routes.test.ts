@@ -64,12 +64,16 @@ describe("CSP par route : origines Ably", () => {
           "wss://main.realtime.ably.net",
           "https://main.a.fallback.ably-realtime.com",
           "wss://main.e.fallback.ably-realtime.com",
+          "https://internet-up.ably-realtime.com",
         ]),
       );
-      expect(sources).toHaveLength(1 + 12);
+      expect(sources).not.toContain("wss://internet-up.ably-realtime.com");
+      expect(sources).toHaveLength(1 + 13);
       // Aucun joker ni schéma générique.
       for (const source of sources.slice(1))
-        expect(source).toMatch(/^(https|wss):\/\/main\.[a-z.-]+$/);
+        expect(source).toMatch(
+          /^((https|wss):\/\/main\.[a-z.-]+|https:\/\/internet-up\.ably-realtime\.com)$/,
+        );
     },
   );
 

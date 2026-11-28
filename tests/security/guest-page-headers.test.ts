@@ -152,7 +152,7 @@ describe("page invitée /l/*, en-têtes du proxy", () => {
       for (const source of directive(csp, name))
         expect(source).not.toMatch(
           name === "connect-src"
-            ? /^(?!(https|wss):\/\/main\.[a-z.-]*ably[a-z.-]*$)(https?:|wss?:|\*)/
+            ? /^(?!((https|wss):\/\/main\.[a-z.-]*ably[a-z.-]*|https:\/\/internet-up\.ably-realtime\.com)$)(https?:|wss?:|\*)/
             : /^(https?:|wss?:|\*)/,
         );
     expect(directive(csp, "frame-ancestors")).toEqual(["'none'"]);
