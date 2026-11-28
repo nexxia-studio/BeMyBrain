@@ -1,5 +1,5 @@
 -- Écritures de l'invité (BRAIN-9, PR B, tâche 21) : guest.add_item et guest.set_checked.
--- Additive : deux fonctions, aucune table ni colonne touchée, l'ancien code les ignore. 0013 n'est pas modifiée.
+-- Additive : deux fonctions ; aucune table ni colonne touchée, aucune fonction existante redéfinie ; l'ancien code les ignore. 0013 n'est pas modifiée.
 -- Écrite à la main (drizzle-kit generate --custom). Mêmes règles que 0013 : SECURITY DEFINER,
 -- SET search_path = pg_catalog, pg_temp (pg_temp en DERNIER), TOUS les types qualifiés pg_catalog.*, REVOKE
 -- PUBLIC, GRANT EXECUTE à app_guest seul. workspace_id et list_id viennent du lien (app.guest_link), jamais des
@@ -28,8 +28,8 @@
 -- retiré ; blancs de JavaScript (\s : U+0009-000D, espace, U+00A0, U+1680, U+2000-200A, U+2028, U+2029, U+202F,
 -- U+205F, U+3000, U+FEFF) réduits à une espace, bords retirés ; REFUS (GL005) d'un caractère de contrôle
 -- (U+0001-001F, U+007F-009F) ou de format invisible (U+200B, U+200C, U+200E, U+200F, U+202A-202E, U+2060-206F,
--- U+061C, U+180E, U+FFF9-FFFB, et le reste de la catégorie Cf : U+0600-0605, U+06DD, U+070F, U+08E2, U+110BD,
--- U+110CD, U+1BCA0-1BCA3, U+1D173-1D17A, U+E0000-E007F tags compris) ; U+200D (ZWJ) passe : il est légitime entre deux pictogrammes et seul le serveur
+-- U+061C, U+180E, U+FFF9-FFFB, et d'autres Cf (liste énumérée ; le serveur applique \p{Cf} complet via cleanLabel) : U+0600-0605, U+06DD, U+070F, U+0890-0891, U+08E2, U+110BD,
+-- U+110CD, U+13430-1343F, U+1BCA0-1BCA3, U+1D173-1D17A, U+E0000-E007F tags compris) ; U+200D (ZWJ) passe : il est légitime entre deux pictogrammes et seul le serveur
 -- sait le vérifier (\p{Extended_Pictographic}) ; un libellé fait seulement de U+200D et U+FE0F est refusé. Les
 -- classes sont énumérées, jamais [[:cntrl:]] ni \s (ils dépendent de la locale de la base). Le reste de
 -- cleanLabel (au moins un caractère visible) reste côté serveur seul.
@@ -65,7 +65,7 @@ BEGIN
     v_label, '[\u0009-\u000d    -     　﻿]+', ' ', 'g'));
   IF pg_catalog.char_length(v_label) = 0
      OR v_label ~ '[\u0001-\u001f\u007f-\u009f؜᠎​‌‎‏‪-‮⁠-⁯￹-￻]'
-     OR v_label ~ '[\u0600-\u0605\u06dd\u070f\u08e2\U000110bd\U000110cd\U0001bca0-\U0001bca3\U0001d173-\U0001d17a\U000e0000-\U000e007f]'
+     OR v_label ~ '[\u0600-\u0605\u06dd\u070f\u0890\u0891\u08e2\U000110bd\U000110cd\U00013430-\U0001343f\U0001bca0-\U0001bca3\U0001d173-\U0001d17a\U000e0000-\U000e007f]'
      OR v_label ~ '^[‍️]+$' THEN
     RAISE EXCEPTION 'paramètre invalide' USING ERRCODE = 'GL005';
   END IF;
@@ -184,28 +184,7 @@ GRANT EXECUTE ON FUNCTION guest.add_item(pg_catalog.text, pg_catalog.text, pg_ca
 --> statement-breakpoint
 GRANT EXECUTE ON FUNCTION guest.set_checked(pg_catalog.text, pg_catalog.uuid, pg_catalog.bool) TO app_guest;
 
---> statement-breakpoint
-
--- Fonctions de déclencheur atteignables depuis les DEFINER d'invité (UPDATE de shopping_items et de
--- shopping_lists, tournées sous le propriétaire) : search_path = pg_catalog, pg_temp (pg_temp en DERNIER), au lieu
--- de '' qui laissait pg_temp passer en premier pour les types. Corps, signature, SECURITY INVOKER, droits
--- (REVOKE PUBLIC, aucun GRANT) repris à l'identique de 0005 et 0011 (rotate_shopping_channel, de 0012 non appliquée, est corrigée en place) ; CREATE OR REPLACE garde propriétaire et ACL.
-CREATE OR REPLACE FUNCTION app.set_updated_at() RETURNS trigger
-  LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog, pg_temp
-AS $$
-BEGIN
-  NEW.updated_at := pg_catalog.now();
-  RETURN NEW;
-END
-$$;
---> statement-breakpoint
-CREATE OR REPLACE FUNCTION app.guard_shopping_rev() RETURNS trigger
-  LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog, pg_temp
-AS $$
-BEGIN
-  IF NEW.rev IS DISTINCT FROM OLD.rev AND NEW.rev IS DISTINCT FROM OLD.rev + 1 THEN
-    RAISE EXCEPTION 'shopping_lists.rev ne peut qu''avancer de 1' USING ERRCODE = 'check_violation';
-  END IF;
-  RETURN NEW;
-END
-$$;
+-- Fonctions de déclencheur app.set_updated_at (0005) et app.guard_shopping_rev (0011) : NON redéfinies ici, volontairement.
+-- Leur corps ne cite aucun nom de type ni de relation (ni « :: », ni table) : il n'y a rien à résoudre via pg_temp,
+-- donc rien d'exploitable, et ce sont des fonctions déjà en production dont le comportement ne doit pas bouger.
+-- Le test tests/db/guest-write.test.ts verrouille cette condition sur le catalogue (prosrc).

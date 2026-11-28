@@ -408,9 +408,13 @@ describe("guest.add_item : limites", () => {
         "a\u0600b",
         "a\u06ddb",
         "a\u070fb",
+        "a\u0890b",
+        "a\u0891b",
         "a\u08e2b",
         "a\u{110bd}b",
         "a\u{110cd}b",
+        "a\u{13430}b",
+        "a\u{1343f}b",
         "a\u{1bca0}b",
         "a\u{1d173}b",
         "a\u{e0001}b",
@@ -686,8 +690,6 @@ describe("durcissement des fonctions invitées", () => {
       "guest.set_checked",
       "app.guest_link",
       "app.shopping_list_lock_key",
-      "app.set_updated_at",
-      "app.guard_shopping_rev",
       "app.rotate_shopping_channel",
       "app.guard_share_link_revocation",
     ];
@@ -726,6 +728,64 @@ describe("durcissement des fonctions invitées", () => {
       ["add_item", true],
       ["set_checked", true],
     ]);
+  });
+
+  it("les deux fonctions de déclencheur atteignables restent sans nom de type ni de relation (rien à détourner via pg_temp)", async () => {
+    const result = await owner.query(
+      `select p.proname, p.prosrc
+         from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+        where n.nspname = 'app' and p.proname in ('set_updated_at', 'guard_shopping_rev')
+        order by 1`,
+    );
+
+    expect(result.rows.map((row) => row.proname)).toEqual([
+      "guard_shopping_rev",
+      "set_updated_at",
+    ]);
+    for (const row of result.rows) {
+      const source = String(row.prosrc);
+      expect({ name: row.proname, cast: source.includes("::") }).toEqual({
+        name: row.proname,
+        cast: false,
+      });
+      expect({
+        name: row.proname,
+        relation: /\b(from|join|into|update|table|cast)\b/i.test(source),
+      }).toEqual({ name: row.proname, relation: false });
+    }
+  });
+
+  it("échoue en 55P03 en moins de 3 s quand le verrou de la liste est tenu par ailleurs", async () => {
+    const s = await createScenario();
+    const holder = await owner.connect();
+    let outcome: string;
+    let elapsed = 0;
+    try {
+      await holder.query(
+        "select pg_advisory_lock(app.shopping_list_lock_key($1))",
+        [s.shopping.listA],
+      );
+      const started = Date.now();
+      try {
+        await guest.query("select guest.add_item($1, 'lait', 'other')", [
+          s.hash,
+        ]);
+        outcome = "aucune erreur";
+      } catch (error) {
+        outcome = errorTag(error);
+      }
+      elapsed = Date.now() - started;
+    } finally {
+      await holder
+        .query("select pg_advisory_unlock(app.shopping_list_lock_key($1))", [
+          s.shopping.listA,
+        ])
+        .catch(() => undefined);
+      holder.release();
+    }
+
+    expect(outcome).toBe("55P03");
+    expect(elapsed).toBeLessThan(3_000);
   });
 
   it("refuse (GL007, message fixe) un niveau d'isolement autre que READ COMMITTED, sur les deux fonctions", async () => {

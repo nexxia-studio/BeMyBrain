@@ -17,23 +17,29 @@ function setup() {
   const dir = mkdtempSync(join(tmpdir(), "guest-password-"));
   const githubEnv = join(dir, "env");
   const out: string[] = [];
-  const atMask: string[] = [];
   const statements: string[] = [];
+  // Repère d'ordre commun au journal et à la requête : un événement par ligne de journal ou par requête.
+  let tick = 0;
+  const maskTicks: number[] = [];
+  const queryTicks: number[] = [];
+  const envAtQuery: string[] = [];
   const io = {
     log: (line: string) => {
       out.push(line);
-      if (line.startsWith("::add-mask::")) {
-        atMask.push(existsSync(githubEnv) ? readFileSync(githubEnv, "utf8") : "");
-      }
+      tick += 1;
+      if (line.startsWith("::add-mask::")) maskTicks.push(tick);
     },
     query: vi.fn(async (sql: string) => {
       statements.push(sql);
-      // L'écriture dans $GITHUB_ENV vient après la requête, pas avant.
-      atMask.push(existsSync(githubEnv) ? readFileSync(githubEnv, "utf8") : "");
+      tick += 1;
+      queryTicks.push(tick);
+      envAtQuery.push(
+        existsSync(githubEnv) ? readFileSync(githubEnv, "utf8") : "",
+      );
     }),
     randomPassword: () => PASSWORD,
   };
-  return { githubEnv, out, atMask, statements, io };
+  return { githubEnv, out, maskTicks, queryTicks, envAtQuery, statements, io };
 }
 
 describe("mot de passe d'app_guest en CI", () => {
@@ -41,45 +47,42 @@ describe("mot de passe d'app_guest en CI", () => {
     const { githubEnv, statements, io } = setup();
 
     await setGuestPassword(
-      { ownerUrl: OWNER_URL, envName: "DATABASE_TEST_GUEST_URL", githubEnv, actions: true },
+      { ownerUrl: OWNER_URL, envName: "DATABASE_TEST_GUEST_URL", githubEnv },
       io,
     );
 
-    expect(statements).toEqual([`ALTER ROLE app_guest WITH PASSWORD '${PASSWORD}'`]);
+    expect(statements).toEqual([
+      `ALTER ROLE app_guest WITH PASSWORD '${PASSWORD}'`,
+    ]);
     expect(readFileSync(githubEnv, "utf8")).toBe(
       `DATABASE_TEST_GUEST_URL=${withRole(OWNER_URL, "app_guest", PASSWORD)}\n`,
     );
   });
 
   it("masque le mot de passe et l'URL avant toute requête et toute écriture", async () => {
-    const { githubEnv, out, atMask, io } = setup();
+    const { githubEnv, out, maskTicks, queryTicks, envAtQuery, io } = setup();
 
     await setGuestPassword(
-      { ownerUrl: OWNER_URL, envName: "DATABASE_TEST_GUEST_URL", githubEnv, actions: true },
+      { ownerUrl: OWNER_URL, envName: "DATABASE_TEST_GUEST_URL", githubEnv },
       io,
     );
 
-    const masks = out.filter((l) => l.startsWith("::add-mask::")).map((l) => l.slice(12));
+    const masks = out
+      .filter((l) => l.startsWith("::add-mask::"))
+      .map((l) => l.slice(12));
     expect(masks).toEqual(
-      expect.arrayContaining([PASSWORD, withRole(OWNER_URL, "app_guest", PASSWORD)]),
+      expect.arrayContaining([
+        PASSWORD,
+        withRole(OWNER_URL, "app_guest", PASSWORD),
+      ]),
     );
-    expect(out.findIndex((l) => l.startsWith("::add-mask::"))).toBe(0);
-    expect(atMask.every((content) => content === "")).toBe(true);
+    expect(maskTicks).toHaveLength(2);
+    expect(queryTicks).toHaveLength(1);
+    expect(Math.max(...maskTicks)).toBeLessThan(queryTicks[0]);
+    expect(envAtQuery).toEqual([""]);
     const plain = out.filter((l) => !l.startsWith("::add-mask::")).join("\n");
     expect(plain).not.toContain(PASSWORD);
     expect(plain).not.toContain("ep-fake-9");
-  });
-
-  it("n'émet aucun ::add-mask:: hors GitHub Actions", async () => {
-    const { githubEnv, out, io } = setup();
-
-    await setGuestPassword(
-      { ownerUrl: OWNER_URL, envName: "DATABASE_TEST_GUEST_URL", githubEnv, actions: false },
-      io,
-    );
-
-    expect(out.join("\n")).not.toContain("::add-mask::");
-    expect(out.join("\n")).not.toContain(PASSWORD);
   });
 
   it("n'écrit rien et n'affiche aucune cause du pilote si la requête échoue", async () => {
@@ -89,7 +92,7 @@ describe("mot de passe d'app_guest en CI", () => {
     });
 
     const failure = await setGuestPassword(
-      { ownerUrl: OWNER_URL, envName: "DATABASE_TEST_GUEST_URL", githubEnv, actions: true },
+      { ownerUrl: OWNER_URL, envName: "DATABASE_TEST_GUEST_URL", githubEnv },
       io,
     ).then(
       () => undefined,
@@ -110,7 +113,7 @@ describe("mot de passe d'app_guest en CI", () => {
 
     await expect(
       setGuestPassword(
-        { ownerUrl: OWNER_URL, envName: "DATABASE_TEST_GUEST_URL", githubEnv, actions: true },
+        { ownerUrl: OWNER_URL, envName: "DATABASE_TEST_GUEST_URL", githubEnv },
         io,
       ),
     ).rejects.toThrow();
@@ -122,7 +125,7 @@ describe("mot de passe d'app_guest en CI", () => {
 
     await expect(
       setGuestPassword(
-        { ownerUrl: OWNER_URL, envName: "X\nPATH", githubEnv, actions: true },
+        { ownerUrl: OWNER_URL, envName: "X\nPATH", githubEnv },
         io,
       ),
     ).rejects.toThrow();
@@ -135,7 +138,12 @@ describe("commande guest-password", () => {
 
     await expect(
       run(
-        ["--owner-env", "DATABASE_TEST_URL", "--guest-env", "DATABASE_TEST_GUEST_URL"],
+        [
+          "--owner-env",
+          "DATABASE_TEST_URL",
+          "--guest-env",
+          "DATABASE_TEST_GUEST_URL",
+        ],
         { DATABASE_TEST_URL: OWNER_URL, GITHUB_ENV: githubEnv },
         io,
       ),
@@ -148,7 +156,12 @@ describe("commande guest-password", () => {
 
     await expect(
       run(
-        ["--owner-env", "DATABASE_TEST_URL", "--guest-env", "DATABASE_TEST_GUEST_URL"],
+        [
+          "--owner-env",
+          "DATABASE_TEST_URL",
+          "--guest-env",
+          "DATABASE_TEST_GUEST_URL",
+        ],
         { GITHUB_ACTIONS: "true", GITHUB_ENV: githubEnv },
         io,
       ),
@@ -159,12 +172,23 @@ describe("commande guest-password", () => {
     const { githubEnv, io, statements } = setup();
 
     await run(
-      ["--owner-env", "DATABASE_TEST_URL", "--guest-env", "DATABASE_TEST_GUEST_URL"],
-      { GITHUB_ACTIONS: "true", GITHUB_ENV: githubEnv, DATABASE_TEST_URL: OWNER_URL },
+      [
+        "--owner-env",
+        "DATABASE_TEST_URL",
+        "--guest-env",
+        "DATABASE_TEST_GUEST_URL",
+      ],
+      {
+        GITHUB_ACTIONS: "true",
+        GITHUB_ENV: githubEnv,
+        DATABASE_TEST_URL: OWNER_URL,
+      },
       io,
     );
 
     expect(statements).toHaveLength(1);
-    expect(readFileSync(githubEnv, "utf8")).toContain("DATABASE_TEST_GUEST_URL=");
+    expect(readFileSync(githubEnv, "utf8")).toContain(
+      "DATABASE_TEST_GUEST_URL=",
+    );
   });
 });

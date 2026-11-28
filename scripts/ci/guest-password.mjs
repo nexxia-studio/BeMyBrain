@@ -19,26 +19,28 @@ const HEX = /^[0-9a-f]{32,}$/;
 
 /**
  * @typedef {{ query: (sql: string) => Promise<unknown>, log: (line: string) => void, randomPassword?: () => string }} Io
- * @param {{ ownerUrl: string, envName: string, githubEnv: string, actions: boolean }} options
+ * @param {{ ownerUrl: string, envName: string, githubEnv: string }} options
  * @param {Io} io
  */
-export async function setGuestPassword({ ownerUrl, envName, githubEnv, actions }, io) {
+export async function setGuestPassword({ ownerUrl, envName, githubEnv }, io) {
   if (!ENV_NAME.test(envName)) throw new Error("Nom de variable refusé.");
-  const password = (io.randomPassword ?? (() => randomBytes(24).toString("hex")))();
+  const password = (
+    io.randomPassword ?? (() => randomBytes(24).toString("hex"))
+  )();
   // Hexadécimal seulement : ALTER ROLE n'accepte pas de paramètre, le littéral ne doit rien contenir d'autre.
   if (!HEX.test(password)) throw new Error("Mot de passe généré refusé.");
   const guestUrl = withRole(ownerUrl, "app_guest", password);
 
-  // Masques d'abord : aucune valeur ne doit atteindre le journal avant eux (hors Actions : aucun).
-  if (actions) {
-    io.log(`::add-mask::${password}`);
-    io.log(`::add-mask::${guestUrl}`);
-  }
+  // Masques d'abord : aucune valeur ne doit atteindre le journal avant eux (le script ne tourne que sous Actions).
+  io.log(`::add-mask::${password}`);
+  io.log(`::add-mask::${guestUrl}`);
   try {
     await io.query(`ALTER ROLE app_guest WITH PASSWORD '${password}'`);
   } catch {
     // Erreur d'origine jamais citée : le pilote y attache son client (hôte, mot de passe).
-    throw new Error("ALTER ROLE app_guest en échec : rôle absent (migration 0013 appliquée ?) ou connexion refusée.");
+    throw new Error(
+      "ALTER ROLE app_guest en échec : rôle absent (migration 0013 appliquée ?) ou connexion refusée.",
+    );
   }
   appendFileSync(githubEnv, `${envName}=${guestUrl}\n`);
   io.log(`Mot de passe d'app_guest posé ; ${envName} écrite.`);
@@ -55,24 +57,29 @@ function option(args, flag) {
  */
 export async function run(argv, env, io) {
   if (!env.GITHUB_ACTIONS) {
-    throw new Error("guest-password ne tourne que sous GitHub Actions (branche éphémère).");
+    throw new Error(
+      "guest-password ne tourne que sous GitHub Actions (branche éphémère).",
+    );
   }
   const ownerEnv = option(argv, "--owner-env");
   const guestEnv = option(argv, "--guest-env");
-  if (!ownerEnv || !guestEnv) throw new Error("--owner-env et --guest-env attendus.");
+  if (!ownerEnv || !guestEnv)
+    throw new Error("--owner-env et --guest-env attendus.");
   if (!ENV_NAME.test(ownerEnv)) throw new Error("Nom de variable refusé.");
   const ownerUrl = env[ownerEnv];
   if (!ownerUrl) throw new Error(`${ownerEnv} manquante.`);
   if (!env.GITHUB_ENV) throw new Error("GITHUB_ENV manquante.");
   await setGuestPassword(
-    { ownerUrl, envName: guestEnv, githubEnv: env.GITHUB_ENV, actions: true },
+    { ownerUrl, envName: guestEnv, githubEnv: env.GITHUB_ENV },
     io,
   );
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const { Pool } = await import("@neondatabase/serverless");
-  const pool = new Pool({ connectionString: process.env[option(process.argv, "--owner-env") ?? ""] });
+  const pool = new Pool({
+    connectionString: process.env[option(process.argv, "--owner-env") ?? ""],
+  });
   // Écouteur permanent : une erreur de socket sans écouteur tue le processus avec son client (gotcha).
   pool.on("error", () => {});
   pool.on("connect", (client) => client.on("error", () => {}));
@@ -82,7 +89,9 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
       log: (l) => console.log(l),
     });
   } catch (error) {
-    console.error(error instanceof Error ? error.message : "guest-password en échec.");
+    console.error(
+      error instanceof Error ? error.message : "guest-password en échec.",
+    );
     process.exitCode = 1;
   } finally {
     await pool.end().catch(() => {});

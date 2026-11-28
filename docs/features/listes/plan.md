@@ -40,7 +40,14 @@
      - Vérifier par `vercel env ls production` (nom seulement) ; ne jamais lancer `vercel env pull`. Aucune clé dans les previews ni dans la CI : voulu (spec).
      - Local (base `dev`) : clé jetable, sans l'afficher : `printf 'SHARE_TOKEN_KEY=%s\n' "$(openssl rand -base64 32 | tr -d '\n')" >> .env`.
      - Perdue ou changée : les liens existants deviennent illisibles, la feuille « Partager » affiche « Lien actif — régénérer pour l'afficher ici » ; rien ne casse.
-  3. Autoriser la pose de `DATABASE_GUEST_URL` (production et previews) quand la tâche 22 l'aura décrite.
+  3. **Mot de passe d'`app_guest` en production** (après la fusion de la PR B ; aucune valeur n'est écrite ici ni affichée) :
+     - La CI applique 0013 en production : le rôle `app_guest` est créé **sans mot de passe**.
+     - Neon → projet → branche `production` → Roles → `app_guest` → **Reset password**. Pas l'éditeur SQL : il garde l'historique des requêtes, donc le mot de passe.
+     - Copier le mot de passe directement vers 1Password (nouvel élément « BeMyBrain — app_guest (production) »).
+     - Construire l'URL : celle d'`app_backend` avec le rôle `app_guest`, même hôte et même base ; encoder les caractères spéciaux du mot de passe.
+     - Vercel → Settings → Environment Variables → `DATABASE_GUEST_URL`, **Production seulement**, **Sensitive**. Jamais `vercel env pull`.
+     - Redéployer après la pose (« Re-run failed jobs » ne suffit pas : la variable est lue au démarrage du déploiement). Tant qu'elle manque, seule la page invitée renvoie sa page d'erreur neutre ; le reste de l'app n'est pas touché.
+     - Previews et branches `ci/` : rien à faire, la CI pose le mot de passe (tâche 22).
 - **À la tâche 35** : règle de pare-feu Vercel sur les POST de `/l/*` (forme de `limite-connexion`, groupes ET/OU : gotcha), à régler au tableau de bord ; en formule gratuite la réponse est 403.
 
 ## Blocs de relecture
@@ -158,6 +165,7 @@
   - Fini quand : tests verts sur la base éphémère ; les workspace_id et list_id viennent du lien, jamais des paramètres
   - Mêmes règles que 0013 : `search_path = pg_catalog, pg_temp`, types qualifiés (`pg_catalog.uuid`…), écriture via `app.guest_link` dans la même instruction, `workspace_id` et `list_id` du lien, `item_id` vérifié contre ce couple
 - [ ] **22. CI : mot de passe `app_guest` et `DATABASE_GUEST_URL`** [security]
+  - Mécanisme retenu : sur les branches `ci/`, le mot de passe d'`app_guest` est posé par `scripts/ci/guest-password.mjs` (`ALTER ROLE` avec l'URL propriétaire, après la migration, parce que `NEON_API_KEY` doit rester avant l'install) ; sur les previews, par `neon-branch.mjs --guest-env`.
   - Fichiers : `scripts/ci/neon-branch.mjs` (réinitialise le mot de passe d'`app_guest` sur chaque branche `ci/` et `preview/`, masque les valeurs `::add-mask::`), `scripts/ci/vercel-preview-env.mjs` (pose `DATABASE_GUEST_URL` sur la preview), `scripts/ci/workflows.test.ts`, `.github/workflows/*` si besoin
   - Test à écrire d'abord : tests des scripts existants étendus — « le mot de passe d'`app_guest` est masqué avant d'être écrit », « `DATABASE_GUEST_URL` n'est jamais écrite en clair dans un journal », « aucun secret nouveau en `vars.*` » (verrou de `workflows.test.ts`)
   - Fini quand : **commencer par lire comment `app_backend` reçoit son mot de passe en production et en preview** et reproduire le mécanisme ; si la production exige un geste d'Antoine (mot de passe d'un rôle créé par migration), s'arrêter et le décrire sans afficher de valeur ; tests verts
@@ -184,6 +192,7 @@
   - Fini quand : tests verts, `toToolDefinitions` n'expose aucune action de partage
 - [ ] **28. Page invitée `/l/[token]` : route publique, en-têtes, Server Actions invité** [security]
   - Fichiers : `src/lib/auth/routes.ts` (`PUBLIC_ROUTES`), `src/proxy.ts`, `src/lib/security-headers.ts`, `src/app/l/[token]/page.tsx`, `src/app/l/[token]/actions.ts` (lire, ajouter, cocher : classement par `classifyAisle` avec les corrections du propriétaire lues par `guest.read_overrides` côté serveur seulement), `src/app/l/[token]/not-found.tsx`
+  - Note : `guest.add_item` peut échouer en `55P03` (`lock_timeout` de 2 s). La Server Action invitée traduit ce code en un message fixe « réessaie », sans relayer l'erreur ni sa valeur.
   - Note sécurité : la Server Action invitée DOIT appeler `cleanLabel` avant `guest.add_item` (la base tolère U+200D, ZWJ entre pictogrammes, que seul le serveur sait vérifier ; le reste de la catégorie Cf est refusé en GL005).
   - Test à écrire d'abord : `page.test.tsx`, `actions.test.ts`, `tests/security/guest-page-headers.test.ts` — « `noindex` en en-tête et en balise », « `Referrer-Policy: no-referrer` », « `Cache-Control: no-store` », « CSP de la route sans `unsafe-inline` et sans `https:` en `img-src` », « jeton invalide, inconnu ou révoqué : même page, même statut 404 », « aucune ressource externe », « la page ne contient aucune donnée hors de la liste du lien », « aucune action de suppression, renommage ou vidage n'existe »
   - Fini quand : tests verts ; `unstable_rethrow` en tête des `catch` ; langue par `Accept-Language`

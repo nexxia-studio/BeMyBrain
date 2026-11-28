@@ -46,6 +46,8 @@ GRANT USAGE ON SCHEMA guest TO app_guest;
 -- en propriétaire (qui garde EXECUTE malgré le REVOKE PUBLIC, et lit les tables, RLS non forcée) ; appelée en
 -- direct par un autre rôle, elle échoue faute de droit, sans élévation. Ne lit jamais token_ciphertext.
 -- Réutilisée par les fonctions d'écriture de la tâche 21.
+-- Sûreté sans SECURITY DEFINER : STABLE, INVOKER, search_path = pg_catalog, pg_temp (pg_temp en dernier), types et
+-- relation qualifiés (pg_catalog.*, public.*) : rien à détourner via pg_temp, donc rien à changer.
 CREATE FUNCTION app.guest_link(p_token_hash pg_catalog.text)
   RETURNS TABLE (link_workspace_id pg_catalog.uuid, link_list_id pg_catalog.uuid, link_user_id pg_catalog.uuid)
   LANGUAGE sql STABLE SECURITY INVOKER SET search_path = pg_catalog, pg_temp
