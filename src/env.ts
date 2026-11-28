@@ -57,6 +57,19 @@ export function getAppEnv(): AppEnv {
   return appEnv;
 }
 
+// Rôle app_guest (page invitée, BRAIN-9) : hors du schéma de l'app exprès. Absente ou invalide, seul l'accès
+// invité est indisponible (src/db/guest-db.ts) ; l'app, elle, démarre. Valeur jamais citée dans une erreur.
+const guestEnvSchema = z.object({
+  DATABASE_GUEST_URL: z.url().optional().catch(undefined),
+});
+
+/** URL du rôle app_guest, lue à chaque appel (jamais à l'import) ; undefined si absente, vide ou invalide. */
+export function getGuestDatabaseUrl(): string | undefined {
+  const raw = process.env.DATABASE_GUEST_URL;
+  return guestEnvSchema.parse({ DATABASE_GUEST_URL: raw || undefined })
+    .DATABASE_GUEST_URL;
+}
+
 // Variables du SDK Neon Auth (connexion, session, proxy). Sans connexion à la base :
 // l'écran de connexion et le proxy n'en ont pas besoin.
 const authEnvSchema = z.object({

@@ -762,3 +762,51 @@ describe("verrou d'import de dnd-kit", () => {
     expect(errors).toHaveLength(1);
   });
 });
+
+describe("frontière du pool invité (BRAIN-9, tâche 23)", () => {
+  const code =
+    'import { guestReadList } from "@/db/guest-db";\nexport const x = guestReadList;\n';
+
+  it.each([
+    "src/modules/shopping/queries.ts",
+    "src/components/shopping/probe.tsx",
+    "src/lib/probe.ts",
+    "src/app/(app)/lists/probe.ts",
+  ])("eslint refuse @/db/guest-db dans %s", async (filePath) => {
+    expect(
+      (await restrictedImportRules(code, filePath)).length,
+    ).toBeGreaterThan(0);
+  });
+
+  it("eslint refuse un import relatif de guest-db hors de la page invitée", async () => {
+    const relative =
+      'import { guestReadList } from "../db/guest-db";\nexport const x = guestReadList;\n';
+    expect(
+      (await restrictedImportRules(relative, "src/components/probe.tsx"))
+        .length,
+    ).toBeGreaterThan(0);
+  });
+
+  it.each(["src/app/l/[token]/actions.ts", "src/app/l/[token]/page.tsx"])(
+    "eslint autorise @/db/guest-db dans %s",
+    async (filePath) => {
+      const messages = await restrictedImportRules(code, filePath);
+      expect(messages).toEqual([]);
+    },
+  );
+
+  it("la page invitée n'a pas accès au reste de src/db", async () => {
+    for (const mod of [
+      "@/db/client",
+      "@/db/admin",
+      "@/db/pool",
+      "@/db/user-db",
+    ]) {
+      const probe = `import * as m from "${mod}";\nexport const x = m;\n`;
+      expect(
+        (await restrictedImportRules(probe, "src/app/l/[token]/actions.ts"))
+          .length,
+      ).toBeGreaterThan(0);
+    }
+  });
+});

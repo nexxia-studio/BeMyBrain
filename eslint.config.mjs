@@ -17,6 +17,14 @@ const privilegedDbImports = {
     "db/admin, db/user-db, db/migration-env et db/pool (pool brut, sans RLS) sont réservés à src/db, aux scripts et aux tests : passer par withUserDb de @/db/client (ADR-002).",
 };
 
+// Pool de l'invité (BRAIN-9, tâche 23) : seuls src/db/guest-db.ts et les fichiers de la page invitée
+// (src/app/l/**, config guestPageBoundaries) l'importent.
+const guestDbImports = {
+  regex: "(?:^|/)db/guest-db(?:\\.[cm]?[jt]sx?)?$",
+  message:
+    "db/guest-db (rôle app_guest, accès invité) est réservé à la page invitée src/app/l/ (BRAIN-9).",
+};
+
 const driverImports = {
   group: [
     "@neondatabase/*",
@@ -71,7 +79,7 @@ const restrictedImportsOver =
     "error",
     { paths: processImports, patterns: [...patterns, ...socle] },
   ];
-const importSocle = [privilegedDbImports, driverImports];
+const importSocle = [privilegedDbImports, guestDbImports, driverImports];
 const restrictedImports = restrictedImportsOver([
   ...importSocle,
   dndKitImports,
@@ -253,6 +261,29 @@ const uiPatterns = [
   },
 ];
 
+// Seul @/db/guest-db passe pour la page invitée ; tout autre accès base reste interdit comme dans l'UI.
+const guestPageBoundaries = {
+  files: ["src/app/l/**"],
+  rules: {
+    "no-restricted-imports": restrictedImportsOver([
+      privilegedDbImports,
+      driverImports,
+      dndKitImports,
+    ])(
+      {
+        group: ["drizzle-orm", "drizzle-orm/*"],
+        message: uiPatterns[0].message,
+      },
+      {
+        regex: "^@/db(?:/(?!guest-db$).*)?$",
+        message:
+          "La page invitée n'importe de src/db que @/db/guest-db (BRAIN-9).",
+      },
+      relativeDbImports,
+    ),
+  },
+};
+
 const uiBoundaries = {
   files: ["src/app/**", "src/components/**"],
   rules: {
@@ -400,6 +431,7 @@ const eslintConfig = defineConfig([
   dbBoundaries,
   migrationEnvBoundaries,
   uiBoundaries,
+  guestPageBoundaries,
   moduleBoundaries,
   moduleActionsBoundaries,
   ...actionsModuleSyntax,
