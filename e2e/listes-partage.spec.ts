@@ -93,16 +93,17 @@ async function confirmAction(dialog: Locator, action: "regenerate" | "revoke") {
   await dialog
     .getByRole("button", { name: fr.shopping.share[action], exact: true })
     .click();
-  // La feuille passe en confirmation : même libellé sur le bouton rouge.
+  // La confirmation est un second dialogue, au titre propre ; même libellé sur son bouton rouge.
+  const confirm = dialog.page().getByRole("dialog", {
+    name: fr.shopping.share[`${action}Title`],
+  });
   await expect(
-    dialog.getByRole("button", { name: fr.shopping.share.cancel }),
+    confirm.getByRole("button", { name: fr.shopping.share.cancel }),
   ).toBeVisible();
-  await dialog
+  await confirm
     .getByRole("button", { name: fr.shopping.share[action], exact: true })
     .click();
-  await expect(
-    dialog.getByRole("button", { name: fr.shopping.share.cancel }),
-  ).toHaveCount(0);
+  await expect(confirm).toHaveCount(0);
 }
 
 async function addOwnerItem(page: Page, label: string) {
