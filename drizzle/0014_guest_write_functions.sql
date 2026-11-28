@@ -16,9 +16,20 @@
 -- Le classement du rayon est fait par le SERVEUR avant l'appel (paramètre p_aisle_key) ; la validité du rayon
 -- reste celle du CHECK shopping_items_aisle_key_check (une seule liste de clés, dans la table).
 
--- Ajout : verrou consultatif de la liste (MÊME clé que l'app, app.shopping_list_lock_key de 0012) AVANT de
--- compter, donc avant tout verrou de ligne (ordre des verrous de mutations.ts) ; un ajout de l'app et un ajout
--- d'invité à 299 articles se sérialisent et n'en laissent passer qu'un.
+-- Ordre dans les deux fonctions : (1) le lien est résolu une première fois, SEULEMENT pour obtenir la liste à
+-- verrouiller ; (2) verrou consultatif de la liste (MÊME clé que l'app, app.shopping_list_lock_key de 0012) AVANT
+-- tout comptage, donc avant tout verrou de ligne (ordre des verrous de mutations.ts) ; (3) le lien est RÉSOLU DE
+-- NOUVEAU dans l'instruction qui écrit : une révocation validée pendant l'attente du verrou empêche l'écriture
+-- (la première résolution n'autorise rien). Un ajout de l'app et un ajout d'invité à 299 articles se sérialisent.
+--
+-- Libellé : même règle que cleanLabel (src/modules/shopping/mutations.ts), à une réserve près. NFC ; U+00AD
+-- retiré ; blancs de JavaScript (\s : U+0009-000D, espace, U+00A0, U+1680, U+2000-200A, U+2028, U+2029, U+202F,
+-- U+205F, U+3000, U+FEFF) réduits à une espace, bords retirés ; REFUS (GL005) d'un caractère de contrôle
+-- (U+0001-001F, U+007F-009F) ou de format invisible (U+200B, U+200C, U+200E, U+200F, U+202A-202E, U+2060-206F,
+-- U+061C, U+180E, U+FFF9-FFFB) ; U+200D (ZWJ) passe : il est légitime entre deux pictogrammes et seul le serveur
+-- sait le vérifier (\p{Extended_Pictographic}) ; un libellé fait seulement de U+200D et U+FE0F est refusé. Les
+-- classes sont énumérées, jamais [[:cntrl:]] ni \s (ils dépendent de la locale de la base). Le reste de
+-- cleanLabel (au moins un caractère visible) reste côté serveur seul.
 CREATE FUNCTION guest.add_item(p_token_hash pg_catalog.text, p_label pg_catalog.text, p_aisle_key pg_catalog.text)
   RETURNS pg_catalog.jsonb
   LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
@@ -26,13 +37,13 @@ AS $$
 DECLARE
   v_workspace pg_catalog.uuid;
   v_list pg_catalog.uuid;
+  v_locked_list pg_catalog.uuid;
   v_label pg_catalog.text;
   v_count pg_catalog.int8;
   v_id pg_catalog.uuid;
   v_rev pg_catalog.int8;
 BEGIN
-  SELECT g.link_workspace_id, g.link_list_id INTO v_workspace, v_list
-    FROM app.guest_link(p_token_hash) g;
+  SELECT g.link_list_id INTO v_locked_list FROM app.guest_link(p_token_hash) g;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'lien invalide' USING ERRCODE = 'GL001';
   END IF;
@@ -40,16 +51,26 @@ BEGIN
   IF p_label IS NULL OR p_aisle_key IS NULL THEN
     RAISE EXCEPTION 'paramètre invalide' USING ERRCODE = 'GL005';
   END IF;
-  -- NFC, blancs réduits, bords retirés (le serveur l'a déjà fait ; défense en profondeur).
-  v_label := pg_catalog.btrim(pg_catalog.regexp_replace(normalize(p_label, NFC), '\s+', ' ', 'g'));
-  IF pg_catalog.char_length(v_label) = 0 THEN
+  v_label := pg_catalog.regexp_replace(pg_catalog.normalize(p_label, NFC), '­', '', 'g');
+  v_label := pg_catalog.btrim(pg_catalog.regexp_replace(
+    v_label, '[\u0009-\u000d    -     　﻿]+', ' ', 'g'));
+  IF pg_catalog.char_length(v_label) = 0
+     OR v_label ~ '[\u0001-\u001f\u007f-\u009f؜᠎​‌‎‏‪-‮⁠-⁯￹-￻]'
+     OR v_label ~ '^[‍️]+$' THEN
     RAISE EXCEPTION 'paramètre invalide' USING ERRCODE = 'GL005';
   END IF;
   IF pg_catalog.char_length(v_label) > 80 THEN
     RAISE EXCEPTION 'libellé trop long' USING ERRCODE = 'GL002';
   END IF;
 
-  PERFORM pg_catalog.pg_advisory_xact_lock(app.shopping_list_lock_key(v_list));
+  PERFORM pg_catalog.pg_advisory_xact_lock(app.shopping_list_lock_key(v_locked_list));
+
+  -- Lien relu SOUS le verrou : workspace et liste de tout ce qui suit viennent de cette lecture.
+  SELECT g.link_workspace_id, g.link_list_id INTO v_workspace, v_list
+    FROM app.guest_link(p_token_hash) g;
+  IF NOT FOUND OR v_list IS DISTINCT FROM v_locked_list THEN
+    RAISE EXCEPTION 'lien invalide' USING ERRCODE = 'GL001';
+  END IF;
 
   SELECT pg_catalog.count(*) INTO v_count
     FROM public.shopping_items i
@@ -66,14 +87,19 @@ BEGIN
     RAISE EXCEPTION 'trop d''ajouts' USING ERRCODE = 'GL004';
   END IF;
 
+  -- Le lien est résolu dans l'INSERT lui-même : zéro ligne (révoqué entre-temps) = rien d'écrit.
   BEGIN
     INSERT INTO public.shopping_items (workspace_id, list_id, label, aisle_key, added_by_guest)
-    VALUES (v_workspace, v_list, v_label, p_aisle_key, true)
+    SELECT g.link_workspace_id, g.link_list_id, v_label, p_aisle_key, true
+      FROM app.guest_link(p_token_hash) g
     RETURNING id INTO v_id;
   EXCEPTION WHEN check_violation THEN
     -- Rayon inconnu : message fixe, sans la ligne refusée.
     RAISE EXCEPTION 'paramètre invalide' USING ERRCODE = 'GL005';
   END;
+  IF v_id IS NULL THEN
+    RAISE EXCEPTION 'lien invalide' USING ERRCODE = 'GL001';
+  END IF;
 
   UPDATE public.shopping_lists l SET rev = l.rev + 1
    WHERE l.workspace_id = v_workspace AND l.id = v_list
@@ -86,6 +112,8 @@ $$;
 
 -- Coche ou décoche un article de la liste du lien (aucun autre champ modifiable). Cocher un article déjà coché
 -- garde sa date, comme checkItem de l'app ; `rev` avance dans tous les cas (même choix que l'app).
+-- Le lien est résolu dans l'UPDATE (FROM app.guest_link) : aucune ligne = GL001 si le lien ne répond plus,
+-- GL006 s'il répond et que l'article n'est pas dans sa liste.
 CREATE FUNCTION guest.set_checked(p_token_hash pg_catalog.text, p_item_id pg_catalog.uuid, p_checked pg_catalog.bool)
   RETURNS pg_catalog.jsonb
   LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
@@ -93,11 +121,11 @@ AS $$
 DECLARE
   v_workspace pg_catalog.uuid;
   v_list pg_catalog.uuid;
+  v_locked_list pg_catalog.uuid;
   v_id pg_catalog.uuid;
   v_rev pg_catalog.int8;
 BEGIN
-  SELECT g.link_workspace_id, g.link_list_id INTO v_workspace, v_list
-    FROM app.guest_link(p_token_hash) g;
+  SELECT g.link_list_id INTO v_locked_list FROM app.guest_link(p_token_hash) g;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'lien invalide' USING ERRCODE = 'GL001';
   END IF;
@@ -106,14 +134,19 @@ BEGIN
     RAISE EXCEPTION 'paramètre invalide' USING ERRCODE = 'GL005';
   END IF;
 
-  PERFORM pg_catalog.pg_advisory_xact_lock(app.shopping_list_lock_key(v_list));
+  PERFORM pg_catalog.pg_advisory_xact_lock(app.shopping_list_lock_key(v_locked_list));
 
-  -- L'article doit appartenir à la liste ET au workspace du lien (item_id NULL : aucune ligne).
+  -- L'article doit appartenir à la liste ET au workspace du lien relu sous le verrou (item_id NULL : aucune ligne).
   UPDATE public.shopping_items i
      SET checked_at = CASE WHEN p_checked THEN coalesce(i.checked_at, pg_catalog.now()) ELSE NULL END
-   WHERE i.workspace_id = v_workspace AND i.list_id = v_list AND i.id = p_item_id
-  RETURNING i.id INTO v_id;
+    FROM app.guest_link(p_token_hash) g
+   WHERE i.workspace_id = g.link_workspace_id AND i.list_id = g.link_list_id AND i.id = p_item_id
+  RETURNING i.id, i.workspace_id, i.list_id INTO v_id, v_workspace, v_list;
   IF NOT FOUND THEN
+    PERFORM 1 FROM app.guest_link(p_token_hash) g;
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'lien invalide' USING ERRCODE = 'GL001';
+    END IF;
     RAISE EXCEPTION 'article introuvable' USING ERRCODE = 'GL006';
   END IF;
 

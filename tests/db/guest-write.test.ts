@@ -121,9 +121,13 @@ async function call(sqlText: string, params: unknown[]) {
     const result = await guest.query(sqlText, params);
     return { ok: true as const, value: result.rows[0].result as unknown };
   } catch (error) {
+    // Le message n'est gardé que pour nos SQLSTATE GL* (messages fixes) ; toute autre erreur n'est que son étiquette.
+    const tag = errorTag(error);
     return {
       ok: false as const,
-      error: `${errorTag(error)}:${String((error as { message?: unknown }).message)}`,
+      error: tag.startsWith("GL")
+        ? `${tag}:${String((error as { message?: unknown }).message)}`
+        : tag,
     };
   }
 }
@@ -141,6 +145,50 @@ const setChecked = (
     itemId,
     checked,
   ]);
+
+/** Nombre d'appels en attente du verrou consultatif de la liste (clé partagée app.shopping_list_lock_key). */
+async function waitForLockWaiters(listId: string, expected: number) {
+  for (let attempt = 0; attempt < 200; attempt++) {
+    const { rows } = await owner.query<{ n: string }>(
+      `select count(*)::text as n from pg_locks l
+        where l.locktype = 'advisory' and not l.granted
+          and ((l.classid::bigint << 32) | l.objid::bigint) = app.shopping_list_lock_key($1::uuid)`,
+      [listId],
+    );
+    if (Number(rows[0]!.n) >= expected) return;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  throw new Error("appels jamais en attente du verrou de la liste");
+}
+
+/**
+ * Le propriétaire tient le verrou de la liste sur une connexion, lance les appels (ils attendent), exécute
+ * `during`, puis relâche : déterministe, aucun délai fixe entre les appels.
+ */
+async function whileListLocked<T>(
+  listId: string,
+  calls: (() => Promise<T>)[],
+  during: () => Promise<void> = async () => {},
+): Promise<T[]> {
+  const holder = await owner.connect();
+  try {
+    await holder.query(
+      "select pg_advisory_lock(app.shopping_list_lock_key($1::uuid))",
+      [listId],
+    );
+    const pending = calls.map((run) => run());
+    await waitForLockWaiters(listId, calls.length);
+    await during();
+    await holder.query(
+      "select pg_advisory_unlock(app.shopping_list_lock_key($1::uuid))",
+      [listId],
+    );
+    return await Promise.all(pending);
+  } finally {
+    // true : la connexion est fermée, donc le verrou de session est libéré même si le test a échoué.
+    holder.release(true);
+  }
+}
 
 async function listState(listId: string) {
   const { rows } = await owner.query<{
@@ -330,6 +378,43 @@ describe("guest.add_item : limites", () => {
     expect(await listState(s.shopping.listA)).toEqual(before);
   });
 
+  it("applique la règle de cleanLabel : NBSP et U+FEFF sont des espaces, U+00AD est retiré, U+200D entre emoji est gardé", async () => {
+    const results = await Promise.all([
+      addGuest(s.hash, "a\u00a0\u00a0b\ufeffc"),
+      addGuest(s.hash, "ca\u00adfé"),
+      addGuest(s.hash, "👨\u200d👩"),
+    ]);
+
+    expect(
+      results.map((r) =>
+        r.ok ? (r.value as { label: string }).label : r.error,
+      ),
+    ).toEqual(["a b c", "café", "👨\u200d👩"]);
+  });
+
+  it("refuse (GL005) un caractère de contrôle ou un invisible de format, ou un libellé fait de U+200D seul, sans rien écrire", async () => {
+    const before = await listState(s.shopping.listA);
+
+    const results = await Promise.all(
+      [
+        "a\u0007b",
+        "a\u007fb",
+        "a\u0085b",
+        "a\u200bb",
+        "a\u200eb",
+        "a\u202eb",
+        "a\u2066b",
+        "a\u2060b",
+        "\u200d",
+      ].map((label) => addGuest(s.hash, label)),
+    );
+
+    expect(results).toEqual(
+      results.map(() => ({ ok: false, error: "GL005:paramètre invalide" })),
+    );
+    expect(await listState(s.shopping.listA)).toEqual(before);
+  });
+
   it("refuse le 301ᵉ article, accepte le 300ᵉ", async () => {
     const current = (await listState(s.shopping.listA)).items;
     await fillList(s, 298 - current);
@@ -481,6 +566,43 @@ describe("jeton invalide ou révoqué", () => {
       checked: { ok: false, error: "GL001:lien invalide" },
     });
   });
+
+  it("une révocation validée pendant l'attente du verrou empêche l'écriture : GL001 sur les deux fonctions, rien d'écrit", async () => {
+    const lockedScenario = await createScenario();
+    const before = await listState(lockedScenario.shopping.listA);
+
+    const results = await whileListLocked(
+      lockedScenario.shopping.listA,
+      [
+        () => addGuest(lockedScenario.hash, "pendant le verrou"),
+        () =>
+          setChecked(lockedScenario.hash, lockedScenario.shopping.itemA, true),
+      ],
+      async () => {
+        await owner.query(
+          "update shopping_share_links set revoked_at = now() where id = $1",
+          [lockedScenario.links.linkA],
+        );
+      },
+    );
+    const item = await owner.query(
+      "select checked_at is not null as checked from shopping_items where id = $1",
+      [lockedScenario.shopping.itemA],
+    );
+
+    expect({
+      results,
+      checked: item.rows[0].checked,
+      state: await listState(lockedScenario.shopping.listA),
+    }).toEqual({
+      results: [
+        { ok: false, error: "GL001:lien invalide" },
+        { ok: false, error: "GL001:lien invalide" },
+      ],
+      checked: false,
+      state: before,
+    });
+  });
 });
 
 describe("droits d'app_guest", () => {
@@ -625,16 +747,19 @@ describe("concurrence entre l'app et l'invité à 299 articles", () => {
     const current = (await listState(s.shopping.listA)).items;
     await fillList(s, 299 - current);
 
-    const results = await Promise.all([
-      db
-        .asUser(s.core.userA, (tx) =>
-          addItem(s.core.workspaceA, "côté app", tx),
-        )
-        .then(
-          () => "ok",
-          (error: unknown) => (error as { code?: string }).code ?? "autre",
-        ),
-      addGuest(s.hash, "côté invité").then((r) => (r.ok ? "ok" : r.error)),
+    // Verrou tenu par le propriétaire : les deux ajouts attendent, puis passent l'un après l'autre.
+    const results = await whileListLocked(s.shopping.listA, [
+      () =>
+        db
+          .asUser(s.core.userA, (tx) =>
+            addItem(s.core.workspaceA, "côté app", tx),
+          )
+          .then(
+            () => "ok",
+            (error: unknown) => (error as { code?: string }).code ?? "autre",
+          ),
+      () =>
+        addGuest(s.hash, "côté invité").then((r) => (r.ok ? "ok" : r.error)),
     ]);
 
     const state = await listState(s.shopping.listA);
