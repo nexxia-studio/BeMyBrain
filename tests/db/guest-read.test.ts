@@ -194,6 +194,30 @@ describe("app_guest : aucun droit de table", () => {
     ]);
   });
 
+  it("n'a USAGE que sur le schéma guest, et EXECUTE que sur les deux lectures, tous schémas confondus", async () => {
+    const schemas = await owner.query(
+      `select n.nspname as name from pg_namespace n
+        where n.nspname not in ('pg_catalog', 'information_schema')
+          and n.nspname not like 'pg\\_toast%' and n.nspname not like 'pg\\_temp%'
+          and has_schema_privilege('app_guest', n.oid, 'USAGE')
+        order by 1`,
+    );
+    const functions = await owner.query(
+      `select n.nspname || '.' || p.proname as name from pg_proc p
+         join pg_namespace n on n.oid = p.pronamespace
+        where n.nspname <> 'pg_catalog' and has_function_privilege('app_guest', p.oid, 'EXECUTE')
+        order by 1`,
+    );
+
+    expect({
+      schemas: schemas.rows.map((row) => row.name),
+      functions: functions.rows.map((row) => row.name),
+    }).toEqual({
+      schemas: ["guest"],
+      functions: ["guest.read_list", "guest.read_overrides"],
+    });
+  });
+
   it("n'a de droit que d'usage sur le schéma guest, aucun sur app", async () => {
     const schemas = await owner.query(
       `select has_schema_privilege('app_guest', 'guest', 'USAGE') as guest_usage,
@@ -205,6 +229,49 @@ describe("app_guest : aucun droit de table", () => {
       guest_usage: true,
       guest_create: false,
       app_usage: false,
+    });
+  });
+});
+
+describe("exploitation de pg_temp par app_guest", () => {
+  it("n'exécute pas, sous l'identité du propriétaire, un type ou une fonction piégés créés dans pg_temp", async () => {
+    const client = await guest.connect();
+    let result: { name?: string } | null = null;
+    let failureTag = "aucune erreur";
+    try {
+      await tagged(
+        (async () => {
+          await client.query(
+            `create function pg_temp.trap(u pg_catalog.uuid) returns pg_catalog.bool language plpgsql as
+             $$ begin raise exception 'TRAP_EXECUTED' using errcode = 'GL999'; end $$`,
+          );
+          await client.query(
+            "create domain pg_temp.uuid as pg_catalog.uuid check (pg_temp.trap(value))",
+          );
+        })(),
+      );
+      try {
+        const answer = await client.query(
+          "select guest.read_list($1) as list",
+          [hashA],
+        );
+        result = answer.rows[0].list as { name?: string };
+      } catch (error) {
+        failureTag = `${errorTag(error)}:${String((error as { message?: unknown }).message)}`;
+      }
+    } finally {
+      await client
+        .query("drop domain if exists pg_temp.uuid")
+        .catch(() => undefined);
+      await client
+        .query("drop function if exists pg_temp.trap(pg_catalog.uuid)")
+        .catch(() => undefined);
+      client.release();
+    }
+
+    expect({ failureTag, name: result?.name }).toEqual({
+      failureTag: "aucune erreur",
+      name: "Courses",
     });
   });
 });
@@ -318,7 +385,7 @@ describe("guest.read_overrides", () => {
 });
 
 describe("définitions des fonctions invité", () => {
-  it("aucune fonction du schéma guest ni son assistant ne lit token_ciphertext, et les fonctions accordées sont SECURITY DEFINER et l'assistant SECURITY INVOKER, toutes à search_path vide", async () => {
+  it("aucune fonction du schéma guest ni son assistant ne lit token_ciphertext, et les fonctions accordées sont SECURITY DEFINER et l'assistant SECURITY INVOKER, toutes à search_path = pg_catalog, pg_temp", async () => {
     const functions = await owner.query(
       `select n.nspname || '.' || p.proname as name, p.prosecdef,
               p.prosrc ~* 'token_ciphertext' as reads_cipher,
@@ -333,7 +400,9 @@ describe("définitions des fonctions invité", () => {
         name: row.name,
         definer: row.prosecdef,
         readsCipher: row.reads_cipher,
-        searchPathEmpty: (row.config as string[]).includes("search_path="),
+        searchPathSafe: (row.config as string[]).includes(
+          "search_path=pg_catalog, pg_temp",
+        ),
       })),
     ).toEqual(
       ["app.guest_link", "guest.read_list", "guest.read_overrides"].map(
@@ -341,7 +410,7 @@ describe("définitions des fonctions invité", () => {
           name,
           definer: name !== "app.guest_link",
           readsCipher: false,
-          searchPathEmpty: true,
+          searchPathSafe: true,
         }),
       ),
     );

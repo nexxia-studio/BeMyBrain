@@ -11,6 +11,11 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'app_guest') THEN
     CREATE ROLE app_guest LOGIN NOBYPASSRLS NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT;
   END IF;
+  -- Rôle déjà présent (copie d'une branche parente) : on lui réimpose les attributs attendus.
+  ALTER ROLE app_guest NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION;
+  IF EXISTS (SELECT 1 FROM pg_catalog.pg_auth_members WHERE member = 'app_guest'::pg_catalog.regrole) THEN
+    RAISE EXCEPTION 'app_guest ne doit appartenir à aucun rôle';
+  END IF;
 END
 $$;
 --> statement-breakpoint
@@ -25,6 +30,13 @@ GRANT USAGE ON SCHEMA guest TO app_guest;
 --> statement-breakpoint
 -- app_guest ne crée rien dans le schéma guest (pas de CREATE accordé).
 
+-- RÈGLE DES FONCTIONS (SECURITY DEFINER surtout) : SET search_path = pg_catalog, pg_temp (pg_temp en DERNIER) ET
+-- tous les types qualifiés (pg_catalog.uuid, pg_catalog.jsonb, pg_catalog.text…) dans DECLARE, casts et RETURNS.
+-- Raison : avec search_path = '', pg_temp reste consulté EN PREMIER pour les noms de relations et de types, et
+-- PUBLIC a TEMPORARY sur la base : app_guest pourrait créer un domaine pg_temp.uuid dont le CHECK appelle une
+-- fonction pg_temp, exécutée avec l'identité du propriétaire. On NE révoque PAS TEMPORARY à PUBLIC (l'app et les
+-- tests en dépendent) : la qualification des types suffit. La tâche 21 suit la même règle.
+
 -- Erreur UNIFORME : un jeton inconnu, révoqué, mal formé ou NULL lèvent exactement la même erreur (même
 -- SQLSTATE GL001, même message), pour que l'invité ne puisse pas distinguer « lien révoqué » de « lien qui
 -- n'a jamais existé ». La recherche (token_hash ET revoked_at IS NULL) se fait en une seule requête.
@@ -34,16 +46,16 @@ GRANT USAGE ON SCHEMA guest TO app_guest;
 -- en propriétaire (qui garde EXECUTE malgré le REVOKE PUBLIC, et lit les tables, RLS non forcée) ; appelée en
 -- direct par un autre rôle, elle échoue faute de droit, sans élévation. Ne lit jamais token_ciphertext.
 -- Réutilisée par les fonctions d'écriture de la tâche 21.
-CREATE FUNCTION app.guest_link(p_token_hash text)
-  RETURNS TABLE (link_workspace_id uuid, link_list_id uuid, link_user_id uuid)
-  LANGUAGE sql STABLE SECURITY INVOKER SET search_path = ''
+CREATE FUNCTION app.guest_link(p_token_hash pg_catalog.text)
+  RETURNS TABLE (link_workspace_id pg_catalog.uuid, link_list_id pg_catalog.uuid, link_user_id pg_catalog.uuid)
+  LANGUAGE sql STABLE SECURITY INVOKER SET search_path = pg_catalog, pg_temp
 AS $$
   SELECT l.workspace_id, l.list_id, l.created_by_user_id
     FROM public.shopping_share_links l
    WHERE l.token_hash = p_token_hash AND l.revoked_at IS NULL
 $$;
 --> statement-breakpoint
-REVOKE ALL ON FUNCTION app.guest_link(text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION app.guest_link(pg_catalog.text) FROM PUBLIC;
 --> statement-breakpoint
 
 -- Lecture de la liste du lien : un seul objet JSON { name, rev, channel_id, aisle_order, items[] }.
@@ -52,14 +64,14 @@ REVOKE ALL ON FUNCTION app.guest_link(text) FROM PUBLIC;
 -- n'en a pas posé (l'invité retombe sur l'ordre par défaut). workspace_id et list_id viennent du lien.
 -- Décision (2026-11-28) : setAisleOrder n'avance PAS rev ; l'invité voit un changement d'ordre des rayons
 -- seulement à la prochaine écriture sur la liste (décalage assumé, reprise l.130 du plan tranchée).
-CREATE FUNCTION guest.read_list(p_token_hash text) RETURNS jsonb
-  LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = ''
+CREATE FUNCTION guest.read_list(p_token_hash pg_catalog.text) RETURNS pg_catalog.jsonb
+  LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 AS $$
 DECLARE
-  v_workspace uuid;
-  v_list uuid;
-  v_user uuid;
-  v_result jsonb;
+  v_workspace pg_catalog.uuid;
+  v_list pg_catalog.uuid;
+  v_user pg_catalog.uuid;
+  v_result pg_catalog.jsonb;
 BEGIN
   SELECT g.link_workspace_id, g.link_list_id, g.link_user_id
     INTO v_workspace, v_list, v_user
@@ -84,7 +96,7 @@ BEGIN
                       ) ORDER BY i.created_at, i.id)
                FROM public.shopping_items i
               WHERE i.workspace_id = v_workspace AND i.list_id = v_list
-           ), '[]'::jsonb)
+           ), '[]'::pg_catalog.jsonb)
          )
     INTO v_result
     FROM public.shopping_lists l
@@ -100,12 +112,12 @@ $$;
 -- Corrections de rayon mémorisées du créateur du lien : [{ keyword, aisle_key }]. Lues par le SERVEUR
 -- seulement, pour classer l'article qu'ajoute l'invité ; jamais renvoyées au navigateur invité (la page n'en
 -- expose que le résultat, le rayon choisi).
-CREATE FUNCTION guest.read_overrides(p_token_hash text) RETURNS jsonb
-  LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = ''
+CREATE FUNCTION guest.read_overrides(p_token_hash pg_catalog.text) RETURNS pg_catalog.jsonb
+  LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 AS $$
 DECLARE
-  v_workspace uuid;
-  v_user uuid;
+  v_workspace pg_catalog.uuid;
+  v_user pg_catalog.uuid;
 BEGIN
   SELECT g.link_workspace_id, g.link_user_id INTO v_workspace, v_user
     FROM app.guest_link(p_token_hash) g;
@@ -119,17 +131,17 @@ BEGIN
              ORDER BY o.keyword)
       FROM public.shopping_aisle_overrides o
      WHERE o.workspace_id = v_workspace AND o.user_id = v_user
-  ), '[]'::jsonb);
+  ), '[]'::pg_catalog.jsonb);
 END
 $$;
 --> statement-breakpoint
 
 -- Droits : proowner = neondb_owner, donc sous le REVOKE par défaut global de 0005 ; REVOKE explicite puis
 -- GRANT EXECUTE explicite à app_guest, et à lui seul (gotchas).
-REVOKE ALL ON FUNCTION guest.read_list(text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION guest.read_list(pg_catalog.text) FROM PUBLIC;
 --> statement-breakpoint
-REVOKE ALL ON FUNCTION guest.read_overrides(text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION guest.read_overrides(pg_catalog.text) FROM PUBLIC;
 --> statement-breakpoint
-GRANT EXECUTE ON FUNCTION guest.read_list(text) TO app_guest;
+GRANT EXECUTE ON FUNCTION guest.read_list(pg_catalog.text) TO app_guest;
 --> statement-breakpoint
-GRANT EXECUTE ON FUNCTION guest.read_overrides(text) TO app_guest;
+GRANT EXECUTE ON FUNCTION guest.read_overrides(pg_catalog.text) TO app_guest;
