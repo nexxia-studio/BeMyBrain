@@ -15,11 +15,10 @@ CREATE TABLE "shopping_share_links" (
 ALTER TABLE "shopping_share_links" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "shopping_share_links" ADD CONSTRAINT "shopping_share_links_workspace_id_workspaces_id_fk" FOREIGN KEY ("workspace_id") REFERENCES "public"."workspaces"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "shopping_share_links" ADD CONSTRAINT "shopping_share_links_list_fk" FOREIGN KEY ("workspace_id","list_id") REFERENCES "public"."shopping_lists"("workspace_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
-CREATE UNIQUE INDEX "shopping_share_links_active_list_idx" ON "shopping_share_links" USING btree ("list_id") WHERE "shopping_share_links"."revoked_at" is null;--> statement-breakpoint
-CREATE INDEX "shopping_share_links_workspace_list_idx" ON "shopping_share_links" USING btree ("workspace_id","list_id");--> statement-breakpoint
+CREATE UNIQUE INDEX "shopping_share_links_active_list_idx" ON "shopping_share_links" USING btree ("workspace_id","list_id") WHERE "shopping_share_links"."revoked_at" is null;--> statement-breakpoint
 CREATE POLICY "shopping_share_links_select" ON "shopping_share_links" AS PERMISSIVE FOR SELECT TO "app_backend" USING (app.is_workspace_member("shopping_share_links"."workspace_id"));--> statement-breakpoint
 CREATE POLICY "shopping_share_links_insert" ON "shopping_share_links" AS PERMISSIVE FOR INSERT TO "app_backend" WITH CHECK (app.is_workspace_member("shopping_share_links"."workspace_id"));--> statement-breakpoint
-CREATE POLICY "shopping_share_links_update" ON "shopping_share_links" AS PERMISSIVE FOR UPDATE TO "app_backend" USING (app.is_workspace_member("shopping_share_links"."workspace_id")) WITH CHECK (app.is_workspace_member("shopping_share_links"."workspace_id"));
+CREATE POLICY "shopping_share_links_update" ON "shopping_share_links" AS PERMISSIVE FOR UPDATE TO "app_backend" USING (app.is_workspace_member("shopping_share_links"."workspace_id")) WITH CHECK (app.is_workspace_member("shopping_share_links"."workspace_id"));--> statement-breakpoint
 
 -- Liens de partage (BRAIN-9, PR B, tâche 19). Additive : une table neuve, deux fonctions, un droit de colonne.
 -- Ordre : tables, RLS, FK, index, policies (ci-dessus), puis fonctions, triggers, GRANT.
@@ -30,7 +29,7 @@ CREATE POLICY "shopping_share_links_update" ON "shopping_share_links" AS PERMISS
 CREATE FUNCTION app.shopping_list_lock_key(list_id uuid) RETURNS bigint
   LANGUAGE sql IMMUTABLE PARALLEL SAFE SECURITY INVOKER SET search_path = ''
 AS $$
-  SELECT pg_catalog.hashtextextended('shopping.list:' OPERATOR(pg_catalog.||) pg_catalog.lower(list_id::text), 0)
+  SELECT pg_catalog.hashtextextended('shopping.list:' OPERATOR(pg_catalog.||) list_id::text, 0)
 $$;
 --> statement-breakpoint
 REVOKE ALL ON FUNCTION app.shopping_list_lock_key(uuid) FROM PUBLIC;

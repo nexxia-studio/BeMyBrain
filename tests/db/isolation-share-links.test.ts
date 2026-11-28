@@ -162,8 +162,9 @@ describe("shopping_share_links : token_hash jamais lisible par app_backend", () 
 
 describe("shopping_share_links : écriture", () => {
   it("l'utilisateur de B ne crée pas de lien dans A (RLS) ; un membre de A, si", async () => {
-    // La liste de A porte déjà un lien actif : on utilise le lien révoqué plus bas, ici on passe par
-    // une insertion révoquée dans la même transaction pour ne tester que la policy.
+    // La liste de A porte déjà un lien actif : on le révoque dans la même transaction avant d'insérer, pour
+    // que l'index unique ne gêne pas. Ordre d'évaluation : WITH CHECK de la policy d'insertion d'abord,
+    // puis les index uniques ; userB est donc refusé par la RLS sans que l'index n'entre en jeu.
     const attempt = (sub: string) =>
       outcome(
         asUser(sub, async (db) => {
@@ -212,6 +213,23 @@ describe("shopping_share_links : écriture", () => {
       ),
     );
 
+    expect(await attempt).toBe(FOREIGN_KEY_VIOLATION);
+  });
+
+  it("un membre de A visant la liste de B, qui porte un lien actif, reçoit 23503 et non 23505 (pas d'oracle)", async () => {
+    // La liste de B a un lien actif (l.linkB) : l'index unique partiel est sur (workspace_id, list_id),
+    // donc la ligne (A, listB) n'entre jamais en collision avec lui ; seule la FK composite la refuse.
+    const active = await owner.query(
+      "select count(*)::int as n from shopping_share_links where list_id = $1 and revoked_at is null",
+      [s.listB],
+    );
+    const attempt = outcome(
+      asUser(f.userA, (db) =>
+        db.query(INSERT_LINK, [f.workspaceA, s.listB, hashToken(newToken())]),
+      ),
+    );
+
+    expect(active.rows[0].n).toBe(1);
     expect(await attempt).toBe(FOREIGN_KEY_VIOLATION);
   });
 
@@ -449,19 +467,18 @@ describe("shopping_lists.channel_id : changé par la base à la demande d'un mem
 });
 
 describe("app.shopping_list_lock_key", () => {
-  it("renvoie la clé de verrou historique de lockList, la même quelle que soit la casse", async () => {
+  it("renvoie la clé de verrou historique de lockList", async () => {
     const row = await asUser(
       f.userA,
       async (db) =>
         (
           await db.query(
-            `select app.shopping_list_lock_key($1::uuid) = hashtextextended('shopping.list:' || $1, 0) as same,
-                  app.shopping_list_lock_key($1::uuid) = app.shopping_list_lock_key(upper($1)::uuid) as case_free`,
+            `select app.shopping_list_lock_key($1::uuid) = hashtextextended('shopping.list:' || $1, 0) as same`,
             [s.listA],
           )
         ).rows[0],
     );
 
-    expect(row).toEqual({ same: true, case_free: true });
+    expect(row).toEqual({ same: true });
   });
 });

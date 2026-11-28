@@ -272,15 +272,12 @@ export const shoppingShareLinks = pgTable(
       foreignColumns: [shoppingLists.workspaceId, shoppingLists.id],
     }),
     unique("shopping_share_links_token_hash_unique").on(t.tokenHash),
-    // Un seul lien actif par liste ; sert aussi d'index à la lecture du lien actif.
+    // Un seul lien actif par liste ; sert aussi d'index à la FK composite, à la FK workspace_id et à la
+    // lecture du lien actif. Porte workspace_id : un membre de A visant la liste de B reçoit 23503 (FK
+    // composite), jamais 23505 (pas d'oracle sur les liens d'un autre workspace).
     uniqueIndex("shopping_share_links_active_list_idx")
-      .on(t.listId)
+      .on(t.workspaceId, t.listId)
       .where(sql`${t.revokedAt} is null`),
-    // Index de la FK composite et de la FK workspace_id.
-    index("shopping_share_links_workspace_list_idx").on(
-      t.workspaceId,
-      t.listId,
-    ),
     check(
       "shopping_share_links_token_hash_check",
       sql`${t.tokenHash} ~ '^[0-9a-f]{64}$'`,

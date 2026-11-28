@@ -942,22 +942,6 @@
           "name": "shopping_share_links_active_list_idx",
           "columns": [
             {
-              "expression": "list_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"shopping_share_links\".\"revoked_at\" is null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "shopping_share_links_workspace_list_idx": {
-          "name": "shopping_share_links_workspace_list_idx",
-          "columns": [
-            {
               "expression": "workspace_id",
               "isExpression": false,
               "asc": true,
@@ -970,7 +954,8 @@
               "nulls": "last"
             }
           ],
-          "isUnique": false,
+          "isUnique": true,
+          "where": "\"shopping_share_links\".\"revoked_at\" is null",
           "concurrently": false,
           "method": "btree",
           "with": {}
