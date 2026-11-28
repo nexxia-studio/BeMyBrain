@@ -28,6 +28,8 @@ import { createShareLink, regenerateShareLink, revokeShareLink } from "./share";
 // l'écran.
 
 const web = ["web"] as const;
+// Partage : canal web seulement, intention explicite (le verrou des tests casse si un canal s'ajoute).
+const shareChannels = ["web"] as const;
 const webAndAssistant = ["web", "assistant"] as const;
 
 export const listItemsAction = defineAction({
@@ -138,7 +140,7 @@ export const createShareLinkAction = defineAction({
   description: "actions.shoppingShare.createShareLink",
   params: noParams,
   access: "write",
-  channels: web,
+  channels: shareChannels,
   run: (ctx) => createShareLink(ctx.workspaceId, ctx.tx),
 });
 
@@ -147,7 +149,7 @@ export const regenerateShareLinkAction = defineAction({
   description: "actions.shoppingShare.regenerateShareLink",
   params: noParams,
   access: "write",
-  channels: web,
+  channels: shareChannels,
   run: (ctx) => regenerateShareLink(ctx.workspaceId, ctx.tx),
 });
 
@@ -156,7 +158,7 @@ export const revokeShareLinkAction = defineAction({
   description: "actions.shoppingShare.revokeShareLink",
   params: noParams,
   access: "write",
-  channels: web,
+  channels: shareChannels,
   run: (ctx) => revokeShareLink(ctx.workspaceId, ctx.tx),
 });
 
@@ -165,7 +167,7 @@ export const getShareStatusAction = defineAction({
   description: "actions.shoppingShare.getShareStatus",
   params: noParams,
   access: "read",
-  channels: web,
+  channels: shareChannels,
   run: (ctx) => getShareStatus(ctx.workspaceId, ctx.tx),
 });
 
@@ -174,7 +176,7 @@ export const revealShareLinkAction = defineAction({
   description: "actions.shoppingShare.revealShareLink",
   params: noParams,
   access: "read",
-  channels: web,
+  channels: shareChannels,
   run: (ctx) => revealShareLink(ctx.workspaceId, ctx.tx),
 });
 

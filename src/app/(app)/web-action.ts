@@ -33,12 +33,46 @@ async function applyWebEffects(outcome: ActionOutcome): Promise<void> {
 // Forme d'un nom du registre (`module.action`) : seul ce qui y ressemble part en tag, jamais un texte libre.
 const ACTION_NAME = /^[a-z]+\.[A-Za-z]+$/;
 
+// Actions de partage : leurs paramètres SQL (hachage, chiffré du jeton) ne doivent jamais sortir.
+const SHARE_ACTION = /^shopping\.\w*Share\w*$/;
+// Message d'une erreur du pilote Drizzle : « Failed query: <SQL> params: <valeurs> ».
+const SQL_WITH_PARAMS =
+  /failed query|\b(?:select|insert|update|delete)\b[\s\S]*\bparams?\b/i;
+const SQLSTATE = /^[0-9A-Z]{5}$/;
+
+function safeActionName(name: unknown): string {
+  return typeof name === "string" && ACTION_NAME.test(name) ? name : "invalid";
+}
+
+/** SQLSTATE (sur l'erreur ou sa cause) sinon nom de classe : jamais le message ni la cause bruts. */
+function errorTag(error: unknown): string {
+  const read = (e: unknown): unknown => (e as { code?: unknown } | null)?.code;
+  for (const code of [read(error), read((error as { cause?: unknown })?.cause)])
+    if (typeof code === "string" && SQLSTATE.test(code)) return code;
+  const ctor = (error as { constructor?: { name?: unknown } } | null)
+    ?.constructor?.name;
+  return typeof ctor === "string" ? ctor : typeof error;
+}
+
+function mustBeReduced(error: unknown, action: string): boolean {
+  if (SHARE_ACTION.test(action)) return true;
+  const message = (error as { message?: unknown } | null)?.message;
+  return typeof message === "string" && SQL_WITH_PARAMS.test(message);
+}
+
+/**
+ * Ce qui part au journal et à Sentry. Action de partage ou erreur qui ressemble à une requête SQL avec
+ * paramètres : erreur réduite (étiquette et nom d'action, sans `message` ni `cause`). Sinon l'erreur telle quelle.
+ */
+function loggable(error: unknown, name: unknown): unknown {
+  const action = safeActionName(name);
+  if (!mustBeReduced(error, action)) return error;
+  return new Error(`action en échec : ${errorTag(error)} (${action})`);
+}
+
 function captureActionFailure(error: unknown, name: unknown): void {
-  captureException(error, {
-    tags: {
-      action:
-        typeof name === "string" && ACTION_NAME.test(name) ? name : "invalid",
-    },
+  captureException(loggable(error, name), {
+    tags: { action: safeActionName(name) },
   });
 }
 
@@ -82,7 +116,7 @@ export async function runWebAction(
       return { ok: false, code: error.code };
     }
     // Journal serveur gardé avec Sentry : inactif en local et en CI, quota ou panne possibles en production.
-    console.error("[actions] action en échec", error);
+    console.error("[actions] action en échec", loggable(error, name));
     captureActionFailure(error, name);
     return { ok: false };
   }
@@ -90,7 +124,10 @@ export async function runWebAction(
     await applyWebEffects(outcome);
   } catch (error) {
     unstable_rethrow(error);
-    console.error("[actions] effets web en échec après l'action", error);
+    console.error(
+      "[actions] effets web en échec après l'action",
+      loggable(error, outcome.name),
+    );
     captureActionFailure(error, outcome.name);
   }
   return { ok: true, result: outcome.result };

@@ -220,6 +220,7 @@
   - Fichiers : `src/components/shopping/ShareSheet.tsx`, `src/app/(app)/lists/shopping/share-actions.ts` (Server Actions `[security]`), `messages/{fr,en}.json`
   - Test à écrire d'abord : `ShareSheet.test.tsx` — « le lien, le QR et Copier s'affichent à la création et à la réouverture », « le partage natif n'est proposé que si `navigator.share` existe », « clé absente : « Lien actif — régénérer pour l'afficher ici » sans erreur », « régénérer et révoquer demandent confirmation », « le jeton n'est écrit dans aucun attribut ni journal »
   - Note : l'écran s'appuie sur `keyRejected` (renvoyé par `getShareStatus`/`revealShareLink`) pour « régénérer pour l'afficher ici » ; Sentry ne reçoit qu'un signal par processus et par raison (`share-key-report.ts`), le message à l'utilisateur ne dépend donc pas de Sentry.
+  - Note (audit tâche 27) : le registre renvoie `{ revealable, token }` ; l'URL et le QR sont composés côté serveur dans `share-actions.ts`. Le test « jeton dans aucun attribut ni journal » vise cette forme, et le jeton ne doit passer dans aucun log ni aucune URL (vérifier ici).
   - Fini quand : tests verts ; **essai de scan du QR par Antoine sur iPhone**
 - [ ] **34. Page invitée : écran, pastille « invité », synchro des deux côtés**
   - Fichiers : `src/components/shopping/GuestList.tsx`, `src/components/shopping/GuestBadge.tsx` (pastille sur les articles `added_by_guest` côté propriétaire), `src/app/l/[token]/page.tsx`
@@ -311,6 +312,16 @@
 - Chiffré décodé en base64url strict (rejeter les caractères hors alphabet au lieu de les ignorer).
 - Identifiant de clé dans le format (`v2.<kid>.`) pour la rotation de `SHARE_TOKEN_KEY`.
 - Test de frontière du chiffrement (`share-token-crypto`) remplacé par une règle eslint.
+- Limite de création/régénération de liens par workspace (count sous `lockList`) et purge des liens révoqués anciens.
+- Marqueur déclaratif `returnsSecret: true` refusé par `prepareAction` hors canal web.
+- Test d'isolation `revealShareLink` A→B via `invokeAction` dans `src/modules/actions/isolation.test.ts`.
+- Verrou des actions de partage par liste fermée plutôt que par regex de nom.
+- Si la palette liste un jour le registre, exclure les actions qui renvoient le jeton.
+- Test d'isolation « userA insère avec l'id du lien de B → 23505 ».
+- `workspace_id` dans l'AAD du chiffrement (format `v2`).
+- Verrou refusant `revealShareLink`, `createShareLink` et `regenerateShareLink` dans tout autre fichier `actions.ts`.
+- `readActiveShareLink` à filtrer sur `list_id` dès qu'il y a plusieurs listes.
+- Vérifier à la tâche 33 que le jeton ne passe dans aucun log ni aucune URL.
 
 ## Terminé
 

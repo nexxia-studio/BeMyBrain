@@ -24,10 +24,23 @@ const NAMES = [
 
 function everythingLogged(): string {
   const spies = [console.log, console.info, console.warn, console.error];
-  return JSON.stringify([
-    ...spies.flatMap((spy) => vi.mocked(spy).mock.calls),
-    ...captureException.mock.calls,
-  ]);
+  // JSON.stringify rend une Error en {} : on y met message, cause et propriétés pour que la fuite se voie.
+  const show = (_key: string, value: unknown): unknown =>
+    value instanceof Error
+      ? {
+          ...value,
+          name: value.name,
+          message: value.message,
+          cause: value.cause,
+        }
+      : value;
+  return JSON.stringify(
+    [
+      ...spies.flatMap((spy) => vi.mocked(spy).mock.calls),
+      ...captureException.mock.calls,
+    ],
+    show,
+  );
 }
 
 beforeEach(() => {
@@ -60,5 +73,33 @@ describe("runWebAction : résultat d'une action de partage", () => {
     await runWebAction("jwt", WORKSPACE, "app", NAMES[0], { token: SECRET });
 
     expect(everythingLogged()).not.toContain(SECRET);
+  });
+
+  it("une erreur du pilote portant hash et chiffré dans son message n'est journalisée ni envoyée à Sentry telle quelle", async () => {
+    const HASH = "a1b2c3hash-secret";
+    const CIPHER = "v1.chiffre-secret";
+    const driverError = (): Error =>
+      Object.assign(
+        new Error(
+          `Failed query: insert into share_links (token_hash, token_ciphertext) values ($1, $2)\nparams: ${HASH},${CIPHER}`,
+        ),
+        { cause: Object.assign(new Error(`dup ${HASH}`), { code: "23505" }) },
+      );
+    for (const name of [
+      ...NAMES,
+      "shopping.getShareStatus",
+      "shopping.addItem",
+    ]) {
+      runActionWithToken.mockRejectedValueOnce(driverError());
+
+      const outcome = await runWebAction("jwt", WORKSPACE, "app", name, {});
+
+      expect(outcome).toEqual({ ok: false });
+    }
+    const logged = everythingLogged();
+    expect(logged).not.toContain(HASH);
+    expect(logged).not.toContain(CIPHER);
+    expect(logged).toContain("23505");
+    expect(logged).toContain("shopping.createShareLink");
   });
 });
