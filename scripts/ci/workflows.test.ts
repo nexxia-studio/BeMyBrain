@@ -26,6 +26,47 @@ describe("workflow CI", () => {
   });
 });
 
+describe("app_guest en CI", () => {
+  const ci = workflow("ci.yml");
+  const tests = job(ci, "tests");
+
+  it("le mot de passe d'app_guest est posé après la migration, avant les tests, sans clé d'API", () => {
+    const migrate = tests.indexOf("pnpm db:migrate:test");
+    const guest = tests.indexOf("scripts/ci/guest-password.mjs");
+    const suite = tests.indexOf("- run: pnpm test");
+
+    expect(migrate).toBeGreaterThan(-1);
+    expect(guest).toBeGreaterThan(migrate);
+    expect(suite).toBeGreaterThan(guest);
+    const step = tests.slice(tests.indexOf("- name: Poser le mot de passe d'app_guest"), suite);
+    expect(step).toContain("--guest-env DATABASE_TEST_GUEST_URL");
+    expect(step).toContain('NODE_OPTIONS: ""');
+    expect(step).toContain('BASH_ENV: ""');
+    expect(step).not.toMatch(/secrets\./);
+  });
+
+  it("NEON_API_KEY reste avant pnpm install dans le job Tests", () => {
+    expect(tests.lastIndexOf("secrets.NEON_API_KEY")).toBeLessThan(
+      tests.indexOf("- run: pnpm install"),
+    );
+  });
+
+  it("la preview reçoit DATABASE_GUEST_URL dans le job de publication, jamais dans le job de migration", () => {
+    const preview = workflow("preview-database.yml");
+
+    expect(job(preview, "publish-preview")).toContain("--guest-env DATABASE_GUEST_URL");
+    expect(job(preview, "migrate-preview")).not.toContain("--guest-env");
+  });
+
+  it("aucune URL ni mot de passe d'app_guest en vars.* ou en clair dans un workflow", () => {
+    for (const name of readdirSync(join(process.cwd(), ".github/workflows"))) {
+      const text = workflow(name);
+      expect(text, name).not.toMatch(/vars\.\w*GUEST/);
+      expect(text, name).not.toMatch(/GUEST_(URL|PASSWORD): /);
+    }
+  });
+});
+
 describe("workflow des previews", () => {
   const source = workflow("preview-database.yml");
 

@@ -22,6 +22,7 @@ const BRANCH = "feat/x";
 const NEON_HOST = "ep-fake-1.neonauth.eu.aws.neon.example";
 const VALUES = {
   DATABASE_AUTHENTICATED_URL: `postgresql://app_backend:npg_secret@ep-fake-1.eu.aws.neon.example/neondb`,
+  DATABASE_GUEST_URL: `postgresql://app_guest:npg_guest_secret@ep-fake-1.eu.aws.neon.example/neondb`,
   NEON_AUTH_BASE_URL: `https://${NEON_HOST}/neondb/auth`,
   NEON_AUTH_JWKS_URL: `https://${NEON_HOST}/neondb/auth/.well-known/jwks.json`,
   NEON_AUTH_ISSUER: `https://${NEON_HOST}`,
@@ -100,7 +101,7 @@ const branchVar = (key: string, gitBranch = BRANCH) => ({
 });
 
 describe("variables de la preview", () => {
-  it("crée les cinq variables chiffrées, preview seulement, limitées à la branche git", async () => {
+  it("crée les six variables chiffrées, preview seulement, limitées à la branche git", async () => {
     const { api, calls } = fakeVercelApi([envList([]), createEnv]);
 
     await syncPreviewEnv(api, BRANCH, VALUES);
@@ -118,6 +119,28 @@ describe("variables de la preview", () => {
         gitBranch: BRANCH,
       })),
     );
+  });
+
+  it("pose DATABASE_GUEST_URL (rôle app_guest) comme variable chiffrée de la preview, et refuse de synchroniser sans elle", async () => {
+    const { api, calls } = fakeVercelApi([envList([]), createEnv]);
+    const withoutGuest: Record<string, string | undefined> = { ...VALUES };
+    delete withoutGuest.DATABASE_GUEST_URL;
+
+    await expect(syncPreviewEnv(api, BRANCH, withoutGuest)).rejects.toThrow(
+      "DATABASE_GUEST_URL manquante",
+    );
+    expect(calls).toHaveLength(0);
+    expect(PREVIEW_KEYS).toContain("DATABASE_GUEST_URL");
+    await syncPreviewEnv(api, BRANCH, VALUES);
+    const body = calls.find((c) => c.method === "POST")?.body as {
+      key: string;
+      type: string;
+      target: string[];
+    }[];
+    expect(body.find((v) => v.key === "DATABASE_GUEST_URL")).toMatchObject({
+      type: "encrypted",
+      target: ["preview"],
+    });
   });
 
   it("lit les variables existantes filtrées sur la branche git, avec teamId", async () => {
@@ -151,7 +174,7 @@ describe("variables de la preview", () => {
       target: ["preview"],
       gitBranch: BRANCH,
     });
-    expect(result).toEqual({ created: 0, updated: 5 });
+    expect(result).toEqual({ created: 0, updated: 6 });
   });
 
   it("ne touche ni aux variables de toutes les previews ni à celles d'une autre branche", async () => {
@@ -174,7 +197,7 @@ describe("variables de la preview", () => {
     expect(calls.some((c) => c.method === "PATCH")).toBe(false);
     expect(
       (calls.find((c) => c.method === "POST")?.body as object[]).length,
-    ).toBe(5);
+    ).toBe(6);
   });
 
   it("n'envoie jamais DATABASE_URL à Vercel", async () => {
@@ -213,7 +236,7 @@ describe("variables de la preview", () => {
 });
 
 describe("suppression des variables à la fermeture de la PR", () => {
-  it("supprime les cinq variables de la branche et rien d'autre", async () => {
+  it("supprime les six variables de la branche et rien d'autre", async () => {
     const { api, calls } = fakeVercelApi([
       envList([
         ...PREVIEW_KEYS.map((key) => branchVar(key)),
@@ -230,7 +253,7 @@ describe("suppression des variables à la fermeture de la PR", () => {
 
     const removed = await deletePreviewEnv(api, BRANCH);
 
-    expect(removed).toBe(5);
+    expect(removed).toBe(6);
     expect(
       calls.filter((c) => c.method === "DELETE").map((c) => c.path),
     ).toEqual(

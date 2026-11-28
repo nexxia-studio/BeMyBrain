@@ -23,10 +23,12 @@ const HOST = `${ENDPOINT}.eu-central-1.aws.neon.example`;
 const TEMPLATE_URI = `postgresql://neondb_owner:hérité%2Fpw@${HOST}/neondb?sslmode=require&channel_binding=require`;
 const OWNER_PASSWORD = "npg_owner/neuf";
 const APP_PASSWORD = "npg_app+neuf";
+const GUEST_PASSWORD = "npg_guest/neuf+x";
 const BASE_ENV = {
   NEON_API_KEY: "api-key",
   NEON_PROJECT_ID: "proj-fake",
   DEFAULT_GIT_BRANCH: "main",
+  GITHUB_ACTIONS: "true",
 };
 
 type Route = {
@@ -110,6 +112,7 @@ const OPTIONS = {
 
 function newBranchApi(id = "br-new") {
   return fakeNeonApi([
+    resetRoute("app_guest", GUEST_PASSWORD),
     parentRoute("test"),
     parentRoute("production"),
     listing([]),
@@ -456,6 +459,66 @@ describe("commande create", () => {
     expect(plain).not.toContain(OWNER_PASSWORD);
   });
 
+  it("--guest-env réinitialise le mot de passe d'app_guest sur la branche, le masque avant d'écrire DATABASE_GUEST_URL", async () => {
+    const { fetch, out, env, io, githubEnv } = setup();
+    const written: string[] = [];
+    const watched = {
+      ...io,
+      log: (line: string) => {
+        if (line.startsWith("::add-mask::")) {
+          written.push(existsSync(githubEnv) ? readFileSync(githubEnv, "utf8") : "");
+        }
+        io.log(line);
+      },
+    };
+
+    await run(
+      ["create", "preview/x", "--guest-env", "DATABASE_GUEST_URL"],
+      env,
+      watched,
+    );
+
+    const resets = fetch.mock.calls
+      .map(([input]) => new URL(String(input)).pathname)
+      .filter((path) => path.endsWith("/reset_password"));
+    expect(resets.some((p) => p.endsWith("/roles/app_guest/reset_password"))).toBe(true);
+    const guestUrl = withRole(TEMPLATE_URI, "app_guest", GUEST_PASSWORD);
+    expect(readFileSync(githubEnv, "utf8")).toBe(`DATABASE_GUEST_URL=${guestUrl}\n`);
+    const masks = out.filter((l) => l.startsWith("::add-mask::")).map((l) => l.slice(12));
+    expect(masks).toEqual(
+      expect.arrayContaining([
+        GUEST_PASSWORD,
+        encodeURIComponent(GUEST_PASSWORD),
+        guestUrl,
+      ]),
+    );
+    expect(written.every((content) => content === "")).toBe(true);
+    const plain = out.filter((l) => !l.startsWith("::add-mask::")).join("\n");
+    expect(plain).not.toContain(GUEST_PASSWORD);
+    expect(plain).toContain("DATABASE_GUEST_URL");
+  });
+
+  it("sans --guest-env, ne touche jamais au rôle app_guest (absent avant la migration 0013)", async () => {
+    const { fetch, env, io } = setup();
+
+    await run(["create", "ci/run-1-1", ...ARGS], env, io);
+
+    const paths = fetch.mock.calls.map(([input]) => new URL(String(input)).pathname);
+    expect(paths.some((p) => p.includes("app_guest"))).toBe(false);
+  });
+
+  it("n'émet les lignes ::add-mask:: que sous GitHub Actions (jamais un mot de passe en clair en local)", async () => {
+    const { out, env, io } = setup();
+    const local: Record<string, string | undefined> = { ...env };
+    delete local.GITHUB_ACTIONS;
+
+    await run(["create", "ci/run-1-1", ...ARGS], local, io);
+
+    expect(out.some((l) => l.includes("::add-mask::"))).toBe(false);
+    expect(out.join("\n")).not.toContain(OWNER_PASSWORD);
+    expect(out.join("\n")).not.toContain(APP_PASSWORD);
+  });
+
   it("prend la branche test pour parent par défaut, ou NEON_PARENT_BRANCH", async () => {
     const byDefault = setup();
     const explicit = setup();
@@ -515,7 +578,7 @@ describe("commande create", () => {
     const { fetch, env, io } = setup();
 
     await expect(run(["create", "ci/run-1"], env, io)).rejects.toThrow(
-      /--owner-env, --app-env ou --auth-env/,
+      /--owner-env, --app-env, --guest-env ou --auth-env/,
     );
     expect(fetch).not.toHaveBeenCalled();
   });

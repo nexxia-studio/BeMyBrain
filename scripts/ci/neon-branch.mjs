@@ -1,6 +1,6 @@
 // Branches Neon de la CI (ADR-010) : crée ou retrouve une branche `ci/…` ou `preview/…`, réinitialise sur
 // CETTE branche les mots de passe du rôle propriétaire et d'app_backend (jamais ceux hérités du parent),
-// publie les deux URL dans $GITHUB_ENV après les avoir masquées, ou supprime la branche.
+// publie les URL demandées dans $GITHUB_ENV après les avoir masquées, ou supprime la branche.
 // Avec --auth-env, publie aussi les NEON_AUTH_* de l'instance Neon Auth propre à la branche
 // (GET …/branches/{id}/auth, doc Neon « Manage Managed Better Auth via the API »). La commande trust
 // ajoute une origine aux domaines de confiance Neon Auth de la branche (doc Neon « Configure trusted domains »).
@@ -8,8 +8,9 @@
 // (URL, hôte) ne sont pas masquées et s'afficheraient dans le bloc `env:` des étapes suivantes.
 //
 // Usage :
-//   node scripts/ci/neon-branch.mjs create <nom> [--owner-env <VAR>] [--app-env <VAR>] [--ttl-hours <n>] [--auth-env]
-//   (au moins une des trois sorties ; les deux mots de passe sont toujours réinitialisés, seule l'URL
+//   node scripts/ci/neon-branch.mjs create <nom> [--owner-env <VAR>] [--app-env <VAR>] [--guest-env <VAR>] [--ttl-hours <n>] [--auth-env]
+//   (au moins une des sorties ; le propriétaire et app_backend sont toujours réinitialisés, app_guest seulement
+//   avec --guest-env (rôle créé par la migration 0013 : branche déjà migrée), seule l'URL
 //   demandée est écrite. Branche du même nom retrouvée : réutilisée, mots de passe réinitialisés.)
 //   node scripts/ci/neon-branch.mjs trust <nom>      (origine lue dans TRUSTED_ORIGIN)
 //   node scripts/ci/neon-branch.mjs delete <nom>
@@ -22,6 +23,7 @@ import { pathToFileURL } from "node:url";
 
 const API = "https://console.neon.tech/api/v2";
 const APP_ROLE = "app_backend";
+const GUEST_ROLE = "app_guest";
 const MANAGED_NAME = /^(ci|preview)\/(?!.*\.\.)[A-Za-z0-9._/-]+$/;
 // Doc Neon « Operations » : succès = finished ou skipped ; échec = failed, error, cancelled.
 const DONE = new Set(["finished", "skipped"]);
@@ -141,7 +143,8 @@ async function resetPassword(api, branchId, role) {
  * Crée la branche depuis `parent` (ou retrouve celle du même nom et repousse son expiration),
  * réinitialise les mots de passe du propriétaire et d'app_backend sur cette branche, renvoie les URL.
  * @param {Api} api
- * @param {{ name: string, parent: string, database: string, ownerRole: string, appRole?: string, expiresAt?: string }} options
+ * Avec `withGuest`, réinitialise aussi app_guest (créé par la migration 0013 : la branche doit déjà être migrée).
+ * @param {{ name: string, parent: string, database: string, ownerRole: string, appRole?: string, expiresAt?: string, withGuest?: boolean }} options
  */
 export async function createBranch(api, options) {
   assertManagedBranchName(options.name);
@@ -182,6 +185,9 @@ export async function createBranch(api, options) {
   // Une branche fille hérite des mots de passe de son parent : on les remplace avant tout usage.
   const ownerPassword = await resetPassword(api, branchId, options.ownerRole);
   const appPassword = await resetPassword(api, branchId, appRole);
+  const guestPassword = options.withGuest
+    ? await resetPassword(api, branchId, GUEST_ROLE)
+    : undefined;
 
   // Gabarit (hôte, base, options) seulement : son mot de passe n'est jamais réutilisé.
   const query = new URLSearchParams({
@@ -198,6 +204,8 @@ export async function createBranch(api, options) {
     appPassword,
     ownerUrl: withRole(templateUrl, options.ownerRole, ownerPassword),
     appUrl: withRole(templateUrl, appRole, appPassword),
+    guestPassword,
+    guestUrl: guestPassword ? withRole(templateUrl, GUEST_ROLE, guestPassword) : undefined,
   };
 }
 
@@ -308,6 +316,9 @@ function secretsOf(/** @type {Awaited<ReturnType<typeof createBranch>>} */ resul
     result.templateUrl,
     result.ownerUrl,
     result.appUrl,
+    ...(result.guestPassword && result.guestUrl
+      ? [result.guestPassword, encodeURIComponent(result.guestPassword), result.guestUrl]
+      : []),
   ];
 }
 
@@ -370,9 +381,10 @@ export async function run(argv, env, io) {
 
   const ownerEnv = option(args, "--owner-env");
   const appEnv = option(args, "--app-env");
+  const guestEnv = option(args, "--guest-env");
   const withAuth = args.includes("--auth-env");
-  if (!ownerEnv && !appEnv && !withAuth) {
-    throw new Error("create : --owner-env, --app-env ou --auth-env attendu (sinon rien n'est publié).");
+  if (!ownerEnv && !appEnv && !guestEnv && !withAuth) {
+    throw new Error("create : --owner-env, --app-env, --guest-env ou --auth-env attendu (sinon rien n'est publié).");
   }
   const ttlHours = Number(option(args, "--ttl-hours") ?? 0);
   const githubEnv = required("GITHUB_ENV", env.GITHUB_ENV);
@@ -382,6 +394,7 @@ export async function run(argv, env, io) {
     parent: env.NEON_PARENT_BRANCH || "test",
     database: env.NEON_DATABASE || "neondb",
     ownerRole: env.NEON_OWNER_ROLE || "neondb_owner",
+    withGuest: Boolean(guestEnv),
     // Filet de sécurité : Neon supprime seule la branche si personne ne l'a fait avant.
     expiresAt:
       ttlHours > 0
@@ -394,12 +407,16 @@ export async function run(argv, env, io) {
 
   // Masques d'abord : aucune valeur ne doit atteindre le journal avant eux.
   const secrets = [...secretsOf(result), ...(auth ? authSecretsOf(auth) : [])];
-  for (const value of new Set(secrets)) if (value) io.log(`::add-mask::${value}`);
+  // Seulement sous GitHub Actions : ailleurs, la ligne imprimerait le secret en clair (gotcha).
+  if (env.GITHUB_ACTIONS) {
+    for (const value of new Set(secrets)) if (value) io.log(`::add-mask::${value}`);
+  }
 
   appendFileSync(
     githubEnv,
     (ownerEnv ? line(ownerEnv, result.ownerUrl) : "") +
       (appEnv ? line(appEnv, result.appUrl) : "") +
+      (guestEnv && result.guestUrl ? line(guestEnv, result.guestUrl) : "") +
       (auth
         ? line("NEON_AUTH_BASE_URL", auth.baseUrl) +
           line("NEON_AUTH_JWKS_URL", auth.jwksUrl) +
@@ -409,7 +426,7 @@ export async function run(argv, env, io) {
   );
   if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, line("branch_id", result.branchId));
   io.log(
-    `Branche ${name} ${result.created ? "créée" : "réutilisée"} ; mots de passe réinitialisés ; ${[ownerEnv, appEnv, auth && "NEON_AUTH_*"].filter(Boolean).join(" et ")} posées.`,
+    `Branche ${name} ${result.created ? "créée" : "réutilisée"} ; mots de passe réinitialisés ; ${[ownerEnv, appEnv, guestEnv, auth && "NEON_AUTH_*"].filter(Boolean).join(" et ")} posées.`,
   );
 }
 

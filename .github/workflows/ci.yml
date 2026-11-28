@@ -90,6 +90,17 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # Migrations de la PR appliquées par-dessus celles déjà journalisées sur `test`.
       - run: pnpm db:migrate:test
+      # app_guest n'existe qu'après la migration 0013 et naît sans mot de passe : mot de passe aléatoire posé par
+      # ALTER ROLE avec l'URL propriétaire déjà présente (aucune clé d'API après l'install), masqué avant
+      # d'être écrit dans DATABASE_TEST_GUEST_URL (lue par tests/factories/guest-db.ts).
+      - name: Poser le mot de passe d'app_guest sur la branche du run
+        env:
+          NODE_OPTIONS: ""
+          BASH_ENV: ""
+        run: >
+          node scripts/ci/guest-password.mjs
+          --owner-env DATABASE_TEST_URL
+          --guest-env DATABASE_TEST_GUEST_URL
       - run: pnpm test
 
   delete-ci-branch:
