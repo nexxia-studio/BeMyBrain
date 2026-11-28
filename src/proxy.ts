@@ -7,6 +7,7 @@ import {
   createNonce,
   CSP_NONCE_MARKER_HEADER,
   GUEST_PAGE_HEADERS,
+  isShoppingPath,
 } from "@/lib/security-headers";
 import { sentryDsnOrigin } from "@/lib/sentry-options";
 
@@ -47,6 +48,8 @@ export default async function proxy(request: NextRequest) {
     // Origine du DSN seulement (https, URL valide), rien si SENTRY_DSN est absente.
     sentryOrigin: sentryDsnOrigin(process.env.SENTRY_DSN),
     guestPage,
+    // Origines Ably : seulement les pages qui ouvrent le canal temps réel.
+    realtime: guestPage || isShoppingPath(request.nextUrl.pathname),
   });
   const headers = new Headers(request.headers);
   headers.set("content-security-policy", policy);

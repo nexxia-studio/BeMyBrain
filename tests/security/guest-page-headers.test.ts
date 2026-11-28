@@ -132,10 +132,11 @@ describe("page invitée /l/*, en-têtes du proxy", () => {
     );
     expect(directive(csp, "style-src")).not.toContain("'unsafe-inline'");
     expect(directive(csp, "img-src")).toEqual(["'self'"]);
-    expect(csp).not.toMatch(/\bhttps:/);
+    // https: générique interdit ; les origines Ably (https://main…) de connect-src sont voulues (tâche 32).
+    expect(csp).not.toMatch(/\bhttps:(\s|;|$)/);
   });
 
-  it("aucune ressource externe : la CSP n'ouvre aucune origine hors 'self' (Sentry absent ici)", async () => {
+  it("aucune ressource externe : hors connect-src, la CSP n'ouvre aucune origine ; connect-src n'ouvre qu'Ably", async () => {
     const csp = (await proxy(request(GUEST_PATH))).headers.get(
       "content-security-policy",
     )!;
@@ -149,7 +150,11 @@ describe("page invitée /l/*, en-têtes du proxy", () => {
       "connect-src",
     ])
       for (const source of directive(csp, name))
-        expect(source).not.toMatch(/^(https?:|wss?:|\*)/);
+        expect(source).not.toMatch(
+          name === "connect-src"
+            ? /^(?!(https|wss):\/\/main\.[a-z.-]*ably[a-z.-]*$)(https?:|wss?:|\*)/
+            : /^(https?:|wss?:|\*)/,
+        );
     expect(directive(csp, "frame-ancestors")).toEqual(["'none'"]);
   });
 

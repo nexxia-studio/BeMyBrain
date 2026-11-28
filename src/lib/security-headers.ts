@@ -11,7 +11,35 @@ type CspOptions = {
   sentryOrigin?: string;
   /** Page invitée `/l/*` : aucune image, même pas `data:` ni `blob:`, jamais `https:` (spec listes, Q7). */
   guestPage?: boolean;
+  /** Page qui ouvre le canal temps réel (`/lists/shopping`, `/l/<jeton>`) : connect-src ajoute les origines Ably. */
+  realtime?: boolean;
 };
+
+/**
+ * Origines contactées par le SDK navigateur ably 2.30.0 (point d'entrée par défaut, endpoint « main ») :
+ * HTTPS (REST : jeton, historique) et WSS (connexion), hôte principal `main.realtime.ably.net` et cinq
+ * hôtes de repli `main.{a-e}.fallback.ably-realtime.com`. Source : node_modules/ably/src/common/lib/util/
+ * defaults.ts (`getPrimaryDomainFromEndpoint`, `getEndpointFallbackHosts`). Aucun joker : les hôtes
+ * `rest.ably.io` / `realtime.ably.io` ne servent qu'aux options historiques `restHost`/`realtimeHost`,
+ * que nous ne posons pas. Les mêmes pour tous les canaux : le préfixe d'environnement n'y change rien.
+ * À revoir à toute montée de version d'ably (tests/security/csp-routes.test.ts).
+ */
+const ABLY_HOSTS = [
+  "main.realtime.ably.net",
+  ...["a", "b", "c", "d", "e"].map(
+    (id) => `main.${id}.fallback.ably-realtime.com`,
+  ),
+];
+export const ABLY_ORIGINS: string[] = ABLY_HOSTS.flatMap((host) => [
+  `https://${host}`,
+  `wss://${host}`,
+]);
+
+const SHOPPING_PATH = /^\/lists\/shopping\/?$/;
+/** `/lists/shopping` exactement : la seule page connectée qui ouvre le canal (aucun sous-chemin n'existe). */
+export function isShoppingPath(pathname: string) {
+  return SHOPPING_PATH.test(pathname);
+}
 
 /**
  * En-tête de requête interne posé par src/proxy.ts (toujours écrasé, jamais repris du client) : copie du
@@ -29,6 +57,7 @@ export function contentSecurityPolicy({
   isDevelopment,
   sentryOrigin,
   guestPage = false,
+  realtime = false,
 }: CspOptions): string {
   const directives: string[][] = [
     ["default-src", "'self'"],
@@ -51,7 +80,12 @@ export function contentSecurityPolicy({
     ["style-src-attr", "'unsafe-inline'"],
     ["img-src", ...(guestPage ? ["'self'"] : ["'self'", "blob:", "data:"])],
     ["font-src", "'self'"],
-    ["connect-src", "'self'", ...(sentryOrigin ? [sentryOrigin] : [])],
+    [
+      "connect-src",
+      "'self'",
+      ...(sentryOrigin ? [sentryOrigin] : []),
+      ...(realtime ? ABLY_ORIGINS : []),
+    ],
     ["object-src", "'none'"],
     ["base-uri", "'self'"],
     ["form-action", "'self'"],
