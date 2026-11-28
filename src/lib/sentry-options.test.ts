@@ -1387,6 +1387,32 @@ describe("jeton de partage /l/<jeton>", () => {
     expect(event.breadcrumbs?.[0]?.data?.url).toBe("/l/[token]");
   });
 
+  it("nom de clé d'objet nettoyé aussi (tags, contexte), sans perdre la valeur", () => {
+    const event = scrubEvent({
+      type: undefined,
+      tags: { [`/l/${GUEST_TOKEN}`]: "visite" },
+      contexts: { trace: { [`GET /l/${GUEST_TOKEN}`]: 1 } },
+    } as unknown as ErrorEvent);
+
+    expect(JSON.stringify(event)).not.toContain(GUEST_TOKEN);
+    expect(event.tags).toEqual({ "/l/[token]": "visite" });
+  });
+
+  it("forme JSON échappée (\\/l\\/<jeton>), avec ou sans hôte : nettoyée", () => {
+    const escaped = `{"u":"https:\\/\\/app.example.test\\/l\\/${GUEST_TOKEN}","p":"\\/l\\/${GUEST_TOKEN}"}`;
+    const event = scrubEvent({
+      type: undefined,
+      message: escaped,
+      transaction: escaped,
+    } as ErrorEvent);
+
+    expect(JSON.stringify(event)).not.toContain(GUEST_TOKEN);
+    expect(event.transaction).toBe(
+      '{"u":"https:\\/\\/app.example.test/l/[token]","p":"/l/[token]"}',
+    );
+    expect(scrubEvent(event as ErrorEvent)).toEqual(event);
+  });
+
   it("beforeSend et beforeBreadcrumb nettoient le jeton, un second passage ne change rien", () => {
     const options = activeOptions();
     const once = options.beforeSend(guestEvent());

@@ -239,9 +239,11 @@ const SENTRY_HOST_SUFFIX = ".sentry.io";
 // remplacé par « [token] ». Règle inversée : le préfixe est tout sauf un caractère de chemin (lettre, chiffre, `_`,
 // `%`, `.`, `~`, `-`), ou un hôte absolu (« https://hôte/l/… ») ; « /lists/… », « /l » seul et « /app/l/x » restent
 // intacts. `[` exclu du segment : « /l/[token] » ne correspond plus (idempotent). Forme encodée `%2Fl%2F<jeton>` aussi.
-const GUEST_SEGMENT = "[^/?#\\s\"'`()\\[\\]{}<>;|,]+";
+// Séparateurs `\\?/` : forme JSON échappée (`\/l\/<jeton>`, `https:\/\/hôte\/l\/<jeton>`) ; la barre inverse est
+// exclue du segment et de l'hôte, le jeton (base64url) n'en contient pas.
+const GUEST_SEGMENT = "[^/\\\\?#\\s\"'`()\\[\\]{}<>;|,]+";
 const GUEST_PATH = new RegExp(
-  `(:\\/\\/[^/\\s?#]+|(?<![\\w%.~-]))\\/l\\/${GUEST_SEGMENT}`,
+  `(:\\\\?\\/\\\\?\\/[^/\\\\\\s?#]+|(?<![\\w%.~-]))\\\\?\\/l\\\\?\\/${GUEST_SEGMENT}`,
   "gu",
 );
 const GUEST_PATH_ENCODED = new RegExp(
@@ -267,9 +269,10 @@ function maskGuestTokens(value: unknown, depth = 0): unknown {
   if (depth >= MAX_SCRUB_DEPTH) return "[Filtered]";
   if (Array.isArray(value))
     return value.map((item) => maskGuestTokens(item, depth + 1));
+  // Les noms de clés aussi : un objet peut être indexé par le chemin (`{ "/l/<jeton>": … }`).
   return Object.fromEntries(
     Object.entries(value).map(([key, item]) => [
-      key,
+      maskGuestToken(key),
       maskGuestTokens(item, depth + 1),
     ]),
   );
