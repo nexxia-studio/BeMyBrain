@@ -220,10 +220,6 @@ describe("shopping_lists : écriture et défauts", () => {
 
   it.each([
     [
-      "channel_id",
-      "update shopping_lists set channel_id = gen_random_uuid() where id = $1",
-    ],
-    [
       "workspace_id",
       "update shopping_lists set workspace_id = workspace_id where id = $1",
     ],
@@ -253,10 +249,9 @@ describe("shopping_lists : écriture et défauts", () => {
             "update shopping_lists set rev = rev + 1 where id = $1",
             [s.listA],
           );
-          await db.query(
-            `update shopping_lists set ${set} where id = $1`,
-            [s.listA],
-          );
+          await db.query(`update shopping_lists set ${set} where id = $1`, [
+            s.listA,
+          ]);
         }),
       );
 

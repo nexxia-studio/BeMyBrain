@@ -85,6 +85,13 @@
       "when": 1795823764671,
       "tag": "0011_shopping_lists",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1795900423936,
+      "tag": "0012_shopping_share_links",
+      "breakpoints": true
     }
   ]
 }
