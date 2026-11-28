@@ -26,6 +26,7 @@ vi.mock("@/components/shell/PageHeader", () => ({
 vi.mock("@/components/shopping/QuickAddField", () => ({
   QuickAddField: () => <div data-testid="quick-add" />,
 }));
+vi.mock("@/components/shopping/ShareSheet", () => ({ ShareSheet: () => null }));
 vi.mock("./realtime-token", () => ({ getShoppingRealtimeToken }));
 vi.mock("@/components/shopping/ShoppingSyncProvider", () => ({
   ShoppingSyncProvider: (props: { children: React.ReactNode }) => {
@@ -69,7 +70,10 @@ describe("page /lists/shopping", () => {
     expect(loadShoppingList).toHaveBeenCalledWith("jeton", SESSION.workspaceId);
     expect(screen.getByRole("heading", { name: "Courses" })).toBeTruthy();
     expect(headerProps).toHaveBeenCalledWith(
-      expect.objectContaining({ contextFilter: false }),
+      expect.objectContaining({
+        contextFilter: false,
+        actions: expect.anything(),
+      }),
     );
     expect(syncProps).toHaveBeenCalledWith(
       expect.objectContaining({ rev: 12, getToken: getShoppingRealtimeToken }),

@@ -5,6 +5,7 @@
 import { getTranslations } from "next-intl/server";
 
 import { QuickAddField } from "@/components/shopping/QuickAddField";
+import { ShareSheet } from "@/components/shopping/ShareSheet";
 import { ShoppingList } from "@/components/shopping/ShoppingList";
 import { ShoppingSyncProvider } from "@/components/shopping/ShoppingSyncProvider";
 import { PageHeader } from "@/components/shell/PageHeader";
@@ -22,7 +23,11 @@ export default async function ShoppingPage() {
 
   return (
     <main className="flex flex-1 flex-col gap-grid">
-      <PageHeader title={t("title")} contextFilter={false} />
+      <PageHeader
+        title={t("title")}
+        contextFilter={false}
+        actions={<ShareSheet />}
+      />
       <ShoppingSyncProvider rev={list.rev} getToken={getShoppingRealtimeToken}>
         <ShoppingList
           aisles={list.aisles}

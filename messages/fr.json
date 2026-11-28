@@ -535,6 +535,31 @@
       "description": "{count, plural, =1 {Cet article coché sera supprimé définitivement.} other {Ces # articles cochés seront supprimés définitivement.}}",
       "confirm": "Supprimer",
       "cancel": "Annuler"
+    },
+    "share": {
+      "trigger": "Partager",
+      "title": "Partager la liste",
+      "description": "Crée un lien : toute personne qui l'a voit la liste, ajoute des articles et les coche, sans compte.",
+      "loading": "Chargement du lien…",
+      "loadFailed": "Le lien n'a pas pu être chargé.",
+      "retry": "Réessayer",
+      "create": "Créer un lien",
+      "linkLabel": "Lien de partage",
+      "qrAlt": "QR code du lien de partage, à scanner avec un autre téléphone",
+      "copy": "Copier",
+      "copied": "Lien copié.",
+      "copyFailed": "Copie impossible : sélectionne le lien pour le copier.",
+      "send": "Envoyer le lien",
+      "sendFailed": "Le partage n'a pas abouti, réessaie.",
+      "shownOnce": "Ce lien ne pourra pas être réaffiché ici : copie-le maintenant.",
+      "hidden": "Lien actif — régénérer pour l'afficher ici",
+      "regenerate": "Régénérer",
+      "revoke": "Révoquer",
+      "regenerateTitle": "Régénérer le lien ?",
+      "regenerateDescription": "L'ancien lien cessera de fonctionner tout de suite, et un nouveau lien sera créé.",
+      "revokeTitle": "Révoquer le lien ?",
+      "revokeDescription": "Plus personne ne pourra ouvrir la liste avec ce lien. Tu pourras en créer un autre.",
+      "cancel": "Annuler"
     }
   },
   "guest": {

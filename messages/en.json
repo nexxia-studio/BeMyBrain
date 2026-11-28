@@ -535,6 +535,31 @@
       "description": "{count, plural, =1 {This checked item will be permanently deleted.} other {These # checked items will be permanently deleted.}}",
       "confirm": "Delete",
       "cancel": "Cancel"
+    },
+    "share": {
+      "trigger": "Share",
+      "title": "Share the list",
+      "description": "Create a link: anyone who has it can see the list, add items and check them off, no account needed.",
+      "loading": "Loading the link…",
+      "loadFailed": "The link could not be loaded.",
+      "retry": "Try again",
+      "create": "Create a link",
+      "linkLabel": "Share link",
+      "qrAlt": "QR code of the share link, to scan with another phone",
+      "copy": "Copy",
+      "copied": "Link copied.",
+      "copyFailed": "Could not copy: select the link to copy it.",
+      "send": "Send the link",
+      "sendFailed": "Sharing did not go through, try again.",
+      "shownOnce": "This link cannot be shown again here: copy it now.",
+      "hidden": "Link active — regenerate it to show it here",
+      "regenerate": "Regenerate",
+      "revoke": "Revoke",
+      "regenerateTitle": "Regenerate the link?",
+      "regenerateDescription": "The old link stops working right away, and a new link is created.",
+      "revokeTitle": "Revoke the link?",
+      "revokeDescription": "Nobody will be able to open the list with this link anymore. You can create another one.",
+      "cancel": "Cancel"
     }
   },
   "guest": {
