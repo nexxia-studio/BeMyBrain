@@ -335,6 +335,7 @@
 - Vérifier à la tâche 34 : origine des Server Actions invitées contrôlée, et rien au-delà de `id`, `label`, `aisleKey`, `checkedAt`, `addedByGuest` ne passe dans les props du composant client.
 - Vérifier à la tâche 33 que le jeton ne passe dans aucun log ni aucune URL.
 - Piège à noter au handoff (gotchas) : le `notFound()` d'un `layout.tsx` n'est pas attrapé par un `not-found.tsx` voisin dans cette app (shell d'erreur vide, mesuré sur `next start`) → garde 404 dans la page, sans `loading.tsx` sur la route (verrou : `src/app/l/[token]/no-loading.test.ts`).
+- Piège à noter au handoff (gotchas, tâche 35, 2026-11-29) : `pnpm db:migrate` sur `dev` échoue à 0013 (transaction annulée, 0012 et 0014 non appliquées) → `ALTER ROLE app_guest NOSUPERUSER …` est refusé « permission denied to alter role » au propriétaire Neon (non superuser), même sur un rôle qu'il vient de créer ; les autres attributs (NOBYPASSRLS, NOCREATEDB, NOCREATEROLE, NOINHERIT, NOREPLICATION) passent (sondé en transaction annulée). drizzle-kit n'affiche aucune erreur (sortie exit 1 seule). Migrations 0012-0014 NON appliquées sur dev ; décision à prendre sur 0013 avant la fusion (la CI de production échouerait de même).
 
 ## Terminé
 
