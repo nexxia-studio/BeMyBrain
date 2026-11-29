@@ -57,20 +57,38 @@ describe("balayage des fixtures : ancienneté", () => {
 describe("balayage des fixtures : filtre réel en JavaScript", () => {
   const old = new Date(Date.now() - 3 * 60 * 60 * 1000);
 
-  // Faux pool dont le pré-filtre SQL laisse passer tout : seul le filtre JS protège.
+  // Faux pool dont le pré-filtre SQL laisse passer tout : seul le filtre JS protège. Chaque requête de
+  // suppression passe par un client emprunté (une transaction par workspace) ; `log` note tout, dans l'ordre.
   function fakePool(
     rows: { id: string; name: string; created_at: Date }[],
     deletedFrom: { workspaceIds: string[][] },
+    options: { failOn?: (sql: string, params: unknown[]) => boolean } = {},
+    log: string[] = [],
   ): Pool {
-    return {
-      query: async (sql: string, params: unknown[]) => {
-        if (sql.startsWith("select")) return { rows };
+    const client = {
+      query: async (sql: string, params: unknown[] = []) => {
+        const head = sql.split(" ")[0];
+        if (sql === "BEGIN" || sql === "COMMIT" || sql === "ROLLBACK") {
+          log.push(sql);
+          return { rows: [], rowCount: 0 };
+        }
+        if (options.failOn?.(sql, params)) throw new Error("échec simulé");
         if (sql.startsWith("delete from workspaces")) {
           deletedFrom.workspaceIds.push(params[0] as string[]);
+          log.push(`${head} workspaces ${String(params[0])}`);
           return { rowCount: (params[0] as string[]).length };
         }
+        log.push(`${head} ${sql.split(" ")[2]} ${String(params[0])}`);
         return { rows: [], rowCount: 0 };
       },
+      release: () => log.push("release"),
+    };
+    return {
+      query: async (sql: string) => {
+        if (sql.startsWith("select")) return { rows };
+        throw new Error("suppression hors transaction");
+      },
+      connect: async () => client,
     } as unknown as Pool;
   }
 
@@ -100,5 +118,66 @@ describe("balayage des fixtures : filtre réel en JavaScript", () => {
 
     expect(await sweepOrphanFixtures(pool)).toBe(0);
     expect(seen.workspaceIds).toEqual([]);
+  });
+
+  const two = [
+    { id: "w1", name: "test-A-1a2b3c4d", created_at: old },
+    { id: "w2", name: "test-B-1a2b3c4d", created_at: old },
+  ];
+
+  it("supprime chaque workspace dans sa propre transaction, connexion rendue", async () => {
+    const log: string[] = [];
+    const pool = fakePool(two, { workspaceIds: [] }, {}, log);
+
+    expect(await sweepOrphanFixtures(pool)).toBe(2);
+
+    const begins = log.filter((l) => l === "BEGIN").length;
+    expect(begins).toBe(2);
+    expect(log.filter((l) => l === "COMMIT")).toHaveLength(2);
+    expect(log.filter((l) => l === "ROLLBACK")).toHaveLength(0);
+    const firstCommit = log.indexOf("COMMIT");
+    expect(log.slice(0, firstCommit).some((l) => l.includes("w2"))).toBe(false);
+    expect(log.at(-1)).toBe("release");
+  });
+
+  it("annule la transaction du workspace en échec, rend la connexion et relance l'erreur", async () => {
+    const log: string[] = [];
+    const pool = fakePool(
+      two,
+      { workspaceIds: [] },
+      { failOn: (sql) => sql.startsWith("delete from tasks ") },
+      log,
+    );
+
+    await expect(sweepOrphanFixtures(pool)).rejects.toThrow("échec simulé");
+
+    expect(log).toContain("ROLLBACK");
+    expect(log).not.toContain("COMMIT");
+    expect(log.at(-1)).toBe("release");
+  });
+
+  it("s'arrête entre deux workspaces quand le signal d'abandon est levé", async () => {
+    const log: string[] = [];
+    const signal = { aborted: false };
+    const seen = { workspaceIds: [] as string[][] };
+    const pool = fakePool(two, seen, {}, log);
+    const base = pool.connect as unknown as () => Promise<{
+      query: (sql: string, p?: unknown[]) => Promise<unknown>;
+    }>;
+    (pool as unknown as { connect: unknown }).connect = async () => {
+      const client = await base();
+      const query = client.query;
+      client.query = async (sql, p) => {
+        const r = await query(sql, p);
+        if (sql === "COMMIT") signal.aborted = true;
+        return r;
+      };
+      return client;
+    };
+
+    expect(await sweepOrphanFixtures(pool, { signal })).toBe(1);
+
+    expect(seen.workspaceIds).toEqual([["w1"]]);
+    expect(log.filter((l) => l === "BEGIN")).toHaveLength(1);
   });
 });

@@ -11,15 +11,17 @@ export default async function setup(): Promise<void> {
   if (!ownerUrl) return;
   const pool = createOwnerPool(ownerUrl);
   let timer: NodeJS.Timeout | undefined;
+  // Levé au délai : le balayage s'arrête entre deux workspaces (chacun dans sa transaction).
+  const signal = { aborted: false };
   try {
     // Au mieux et borné : une base lente ou en veille ne retarde jamais la suite de plus de ce délai.
     const count = await Promise.race([
-      sweepOrphanFixtures(pool),
+      sweepOrphanFixtures(pool, { signal }),
       new Promise<never>((_, reject) => {
-        timer = setTimeout(
-          () => reject(Object.assign(new Error("délai"), { code: "délai" })),
-          SWEEP_TIMEOUT_MS,
-        );
+        timer = setTimeout(() => {
+          signal.aborted = true;
+          reject(Object.assign(new Error("délai"), { code: "délai" }));
+        }, SWEEP_TIMEOUT_MS);
       }),
     ]);
     if (count > 0)
@@ -33,6 +35,7 @@ export default async function setup(): Promise<void> {
     );
   } finally {
     clearTimeout(timer);
+    signal.aborted = true;
     // Pas d'attente sur un pool bloqué : fermeture au mieux, bornée aussi.
     await Promise.race([
       pool.end().catch(() => undefined),

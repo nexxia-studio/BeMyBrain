@@ -28,7 +28,7 @@ export function isOlderThan(
 
 // Aucune FK en cascade (toutes `no action`) : enfants avant parents. `shopping_items` et
 // `shopping_share_links` ont une FK composite vers `shopping_lists`, `tasks` vers `contexts`.
-const DELETE_ORDER = [
+export const DELETE_ORDER = [
   "shopping_share_links",
   "shopping_items",
   "shopping_aisle_order",
@@ -45,11 +45,17 @@ const DELETE_ORDER = [
 /**
  * Supprime les workspaces de fixture (nom conforme au motif ET créés avant `olderThanMs`) et leurs lignes.
  * Un workspace dont le nom diffère, même d'un caractère, n'est jamais touché. Rend le nombre supprimé.
+ * Une transaction par workspace (un client, BEGIN…COMMIT, ROLLBACK en cas d'échec, erreur relancée) : un
+ * abandon ne laisse jamais un workspace à moitié vidé. `signal.aborted` est lu entre deux workspaces
+ * seulement (jamais au milieu d'une transaction).
  * `ownerPool` : pool propriétaire de la branche de test (createOwnerPool, erreurs étiquetées).
  */
 export async function sweepOrphanFixtures(
   ownerPool: Pool,
-  { olderThanMs = DEFAULT_OLDER_THAN_MS }: { olderThanMs?: number } = {},
+  {
+    olderThanMs = DEFAULT_OLDER_THAN_MS,
+    signal,
+  }: { olderThanMs?: number; signal?: { aborted: boolean } } = {},
 ): Promise<number> {
   const cutoff = new Date(Date.now() - olderThanMs);
   // Le SQL n'est qu'un pré-filtre ; le filtre réel est celui, testé, de isFixtureName et isOlderThan.
@@ -69,15 +75,33 @@ export async function sweepOrphanFixtures(
     )
     .map((row) => row.id);
   if (ids.length === 0) return 0;
-  for (const table of DELETE_ORDER) {
-    await ownerPool.query(`delete from ${table} where workspace_id = any($1)`, [
-      ids,
-    ]);
+  let swept = 0;
+  const client = await ownerPool.connect();
+  try {
+    for (const id of ids) {
+      if (signal?.aborted) break;
+      try {
+        await client.query("BEGIN");
+        for (const table of DELETE_ORDER) {
+          await client.query(
+            `delete from ${table} where workspace_id = any($1)`,
+            [[id]],
+          );
+        }
+        // Nom revérifié à la suppression (même motif, côté SQL) : un workspace renommé entre-temps reste.
+        const deleted = await client.query(
+          "delete from workspaces where id = any($1) and name ~ $2",
+          [[id], FIXTURE_NAME_SQL],
+        );
+        await client.query("COMMIT");
+        swept += deleted.rowCount ?? 0;
+      } catch (error) {
+        await client.query("ROLLBACK").catch(() => undefined);
+        throw error;
+      }
+    }
+  } finally {
+    client.release();
   }
-  // Nom revérifié à la suppression (même motif, côté SQL) : un workspace renommé entre-temps reste.
-  const deleted = await ownerPool.query(
-    "delete from workspaces where id = any($1) and name ~ $2",
-    [ids, FIXTURE_NAME_SQL],
-  );
-  return deleted.rowCount ?? 0;
+  return swept;
 }

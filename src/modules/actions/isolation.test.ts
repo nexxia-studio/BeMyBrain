@@ -16,7 +16,10 @@ import {
   insertTasksFixture,
   newTasksFixture,
 } from "../../../tests/factories/tasks";
-import { errorTag } from "../../../tests/factories/error-tag";
+import {
+  errorTag,
+  rejectionTag,
+} from "../../../tests/factories/error-tag";
 import {
   deleteShoppingFixture,
   insertShoppingFixture,
@@ -789,10 +792,11 @@ describe("registre d'actions : tableau, parente et relations, session de B d'un 
   ) {
     for (const [name, params, key] of attempts) {
       for (const variant of [params, { ...params, [key]: randomUUID() }]) {
-        await expect(
-          run(f.userAB, f.workspaceB, name, variant),
+        // Étiquette (code de TaskError) : jamais l'erreur brute vers expect.
+        expect(
+          await rejectionTag(run(f.userAB, f.workspaceB, name, variant)),
           `${name} ${key}`,
-        ).rejects.toMatchObject(NOT_FOUND);
+        ).toBe(NOT_FOUND.code);
       }
     }
   }
