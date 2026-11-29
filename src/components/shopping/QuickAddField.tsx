@@ -25,7 +25,7 @@
 // du propriétaire). `reserveTabBar` : faux sur la page invitée, qui n'a pas de barre d'onglets.
 import { Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useId, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
 
 import { useMediaQuery } from "@/lib/use-media-query";
 import { useKeyboardInset } from "@/lib/use-keyboard-inset";
@@ -51,11 +51,18 @@ type QuickAddFieldProps = {
   onSubmit: (label: string) => Promise<string | null>;
   /** Réserve la place de la barre d'onglets sous 1024 px (défaut : oui). */
   reserveTabBar?: boolean;
+  /**
+   * Mode « saisie ouverte par le bouton rond » (BRAIN-83) : le formulaire est fixe au-dessus du clavier, prend le
+   * focus à l'ouverture, affiche « Fermer » et appelle `onClose` sur « Fermer », Échap ou focus qui le quitte
+   * avec un champ vide (champ rempli : rien n'est perdu, la saisie reste ouverte). Sans `onClose` : champ collant.
+   */
+  onClose?: () => void;
 };
 
 export function QuickAddField({
   onSubmit,
   reserveTabBar = true,
+  onClose,
 }: QuickAddFieldProps) {
   const t = useTranslations("shopping");
   const errorId = useId();
@@ -69,6 +76,12 @@ export function QuickAddField({
   const [pending, startTransition] = useTransition();
   const [label, setLabel] = useState("");
   const [error, setError] = useState<string | null>(null);
+
+  // Ouverture par le bouton rond : focus au montage (le relais du lanceur tient le clavier d'iOS entre-temps).
+  const opensFocused = onClose !== undefined;
+  useEffect(() => {
+    if (opensFocused) inputRef.current?.focus({ preventScroll: true });
+  }, [opensFocused]);
 
   function add(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -90,8 +103,15 @@ export function QuickAddField({
       onSubmit={add}
       onFocus={() => setFocused(true)}
       onBlur={(event) => {
-        if (leavesForm(event.currentTarget, event.relatedTarget))
-          setFocused(false);
+        if (!leavesForm(event.currentTarget, event.relatedTarget)) return;
+        setFocused(false);
+        if (onClose && label.trim() === "" && !pending) onClose();
+      }}
+      onKeyDown={(event) => {
+        if (onClose && event.key === "Escape") {
+          event.stopPropagation();
+          onClose();
+        }
       }}
       style={
         keyboardInset > 0
@@ -99,7 +119,11 @@ export function QuickAddField({
           : undefined
       }
       data-quick-add=""
-      className={`glass sticky bottom-page z-(--z-sticky) mt-auto flex flex-col gap-1.5 rounded-tile p-3${reserveTabBar ? " max-lg:bottom-tabbar-reserve" : ""}`}
+      className={`glass z-(--z-sticky) flex flex-col gap-1.5 rounded-tile p-3 ${
+        onClose
+          ? "fixed inset-x-page bottom-page"
+          : "sticky bottom-page mt-auto"
+      }${reserveTabBar ? " max-lg:bottom-tabbar-reserve" : ""}`}
     >
       <div className="flex min-h-5 items-baseline justify-between gap-2">
         <label
@@ -133,6 +157,15 @@ export function QuickAddField({
           onChange={(event) => setLabel(event.target.value)}
           className="min-h-11 min-w-0 flex-1 bg-transparent text-base text-foreground outline-none placeholder:text-muted-foreground"
         />
+        {onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            className="min-h-11 shrink-0 rounded-lg px-3 text-body text-muted-foreground outline-none focus-visible:outline-2 focus-visible:outline-ring"
+          >
+            {t("quickAdd.close")}
+          </button>
+        )}
         <button
           type="submit"
           className="min-h-11 shrink-0 rounded-lg px-4 text-body font-medium text-link outline-none focus-visible:outline-2 focus-visible:outline-ring"
