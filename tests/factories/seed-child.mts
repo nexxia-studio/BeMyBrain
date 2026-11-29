@@ -76,7 +76,7 @@ async function lockIsFree(probe: AppPool): Promise<boolean> {
 
 async function main(): Promise<Record<string, unknown>> {
   if (mode === "naive-backends") {
-    const pool = createPool(getMigrationEnv().DATABASE_URL, "témoin");
+    const pool = createPool(getMigrationEnv().DATABASE_URL, "propriétaire");
     try {
       const db = drizzle({ client: pool });
       const naive: SeedTransaction = (fn) =>
@@ -88,7 +88,7 @@ async function main(): Promise<Record<string, unknown>> {
   }
   try {
     if (mode === "lock") {
-      const probe = createPool(getMigrationEnv().DATABASE_URL, "sonde");
+      const probe = createPool(getMigrationEnv().DATABASE_URL, "propriétaire");
       try {
         let duringTransaction: boolean | undefined;
         // fn de seedWorkspace terminée (verrou pris en tête), COMMIT pas encore envoyé.

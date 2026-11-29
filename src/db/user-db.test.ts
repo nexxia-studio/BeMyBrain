@@ -215,3 +215,26 @@ describe("withUserDb : nouvelle tentative (BRAIN-50)", () => {
     },
   );
 });
+
+describe("withUserDb : délai de connexion du pool (BRAIN-51)", () => {
+  it("« timeout exceeded when trying to connect » : DatabaseError au message fixe, sans hôte ni mot de passe, sans nouvelle tentative", async () => {
+    // Message de pg-pool (saturation ou base injoignable), avec le client du pilote en propriété.
+    const timeout = Object.assign(
+      new Error("timeout exceeded when trying to connect"),
+      { client: "postgres://u:motdepasse-secret@ep-secret-host.example/db" },
+    );
+    const { db, transaction } = fakeDb([{ failAtBegin: timeout }]);
+
+    const error = await build(db)("jeton", async () => "x").catch(
+      (e: unknown) => e,
+    );
+
+    expect(error).toBeInstanceOf(DatabaseError);
+    expect((error as Error).message).toBe("Erreur de base de données");
+    expect(String(error) + JSON.stringify(error)).not.toMatch(
+      /secret|ep-|postgres/,
+    );
+    // Une saturation n'est pas une connexion perdue : rejouer doublerait l'attente.
+    expect(transaction).toHaveBeenCalledTimes(1);
+  });
+});
