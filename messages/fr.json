@@ -585,5 +585,39 @@
       "isolation": "Action impossible pour le moment. Réessaie.",
       "unavailable": "Liste momentanément indisponible. Réessaie dans un instant."
     }
+  },
+  "categories": {
+    "base": {
+      "wishlist": {
+        "tech": "Tech",
+        "home": "Maison",
+        "kitchen": "Cuisine",
+        "clothing": "Vêtements",
+        "beautyHealth": "Beauté et santé",
+        "sport": "Sport",
+        "leisureCulture": "Loisirs et culture",
+        "travel": "Voyage",
+        "gifts": "Cadeaux",
+        "other": "Autre"
+      },
+      "bucket": {
+        "travel": "Voyages",
+        "adventureSport": "Aventure et sport",
+        "cultureDiscovery": "Culture et découvertes",
+        "gastronomy": "Gastronomie",
+        "learning": "Apprendre",
+        "familyFriends": "Famille et amis",
+        "personalProjects": "Projets perso",
+        "other": "Autre"
+      }
+    },
+    "errors": {
+      "invalid_params": "Nom invalide.",
+      "label_too_long": "Le nom est limité à 40 caractères.",
+      "category_not_found": "Cette catégorie n'existe plus.",
+      "other_protected": "« Autre » ne se supprime pas.",
+      "label_required": "Une catégorie que tu as créée doit garder un nom.",
+      "category_in_use": "Un élément vient d'être ajouté à cette catégorie. Réessaie."
+    }
   }
 }

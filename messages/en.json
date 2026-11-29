@@ -585,5 +585,39 @@
       "isolation": "Not possible right now. Try again.",
       "unavailable": "List temporarily unavailable. Try again in a moment."
     }
+  },
+  "categories": {
+    "base": {
+      "wishlist": {
+        "tech": "Tech",
+        "home": "Home",
+        "kitchen": "Kitchen",
+        "clothing": "Clothing",
+        "beautyHealth": "Beauty and health",
+        "sport": "Sport",
+        "leisureCulture": "Leisure and culture",
+        "travel": "Travel",
+        "gifts": "Gifts",
+        "other": "Other"
+      },
+      "bucket": {
+        "travel": "Travel",
+        "adventureSport": "Adventure and sport",
+        "cultureDiscovery": "Culture and discoveries",
+        "gastronomy": "Food and drink",
+        "learning": "Learning",
+        "familyFriends": "Family and friends",
+        "personalProjects": "Personal projects",
+        "other": "Other"
+      }
+    },
+    "errors": {
+      "invalid_params": "Invalid name.",
+      "label_too_long": "The name is limited to 40 characters.",
+      "category_not_found": "This category no longer exists.",
+      "other_protected": "\"Other\" cannot be deleted.",
+      "label_required": "A category you created must keep a name.",
+      "category_in_use": "An item was just added to this category. Try again."
+    }
   }
 }
