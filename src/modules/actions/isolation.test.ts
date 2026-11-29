@@ -1022,4 +1022,58 @@ describe("registre d'actions : isolation des actions wishlist.*, bucket.* et cat
 
     expect(await listsStateOf(f.workspaceB)).toEqual(before);
   });
+
+  it("saveCategory en création sur B, addItem sans catégorie sur B : refusés, B inchangé", async () => {
+    const before = await listsStateOf(f.workspaceB);
+    const cases: [string, Record<string, unknown>][] = [
+      ["wishlist.saveCategory", { name: "intruse" }],
+      ["bucket.saveCategory", { name: "intruse" }],
+      ["wishlist.addItem", { title: "intrus" }],
+      ["bucket.addItem", { title: "intrus" }],
+    ];
+
+    for (const [name, params] of cases) {
+      const code = await run(f.userA, f.workspaceB, name, params).then(
+        () => "ok",
+        (e: unknown) => errorTag(e),
+      );
+
+      expect(code, name).not.toBe("ok");
+      expect(REFUSALS, `${name} : ${code}`).toContain(code);
+    }
+
+    expect(await listsStateOf(f.workspaceB)).toEqual(before);
+  });
+
+  it("updateItem d'un élément de A avec la catégorie de B : category_not_found, élément de A inchangé", async () => {
+    const stateA = async () =>
+      JSON.stringify(
+        (
+          await owner.query(
+            "select category_id from wishlist_items where id = $1 union all select category_id from bucket_items where id = $2",
+            [l.wishItemA, l.bucketItemA],
+          )
+        ).rows,
+      );
+    const before = await stateA();
+
+    const wish = await run(f.userA, f.workspaceA, "wishlist.updateItem", {
+      itemId: l.wishItemA,
+      categoryId: l.wishCategoryB,
+    }).then(
+      () => "ok",
+      (e: unknown) => errorTag(e),
+    );
+    const bucket = await run(f.userA, f.workspaceA, "bucket.updateItem", {
+      itemId: l.bucketItemA,
+      categoryId: l.bucketCategoryB,
+    }).then(
+      () => "ok",
+      (e: unknown) => errorTag(e),
+    );
+
+    expect(wish).toBe("category_not_found");
+    expect(bucket).toBe("category_not_found");
+    expect(await stateA()).toBe(before);
+  });
 });

@@ -62,3 +62,28 @@ export async function getWishlistItem(
     );
   return typed(rows)[0] ?? null;
 }
+
+/**
+ * Comme getWishlistItem, mais la ligne est verrouillée (`FOR UPDATE`) jusqu'à la fin de la transaction :
+ * `updateItem` qui suit relit alors un état d'avant exact, même si une autre modification arrive en même
+ * temps (le lien d'avant dit si l'aperçu doit être relancé). Réservée à `wishlist.updateItem`.
+ */
+export async function getWishlistItemForUpdate(
+  workspaceId: string,
+  id: string,
+  tx: UserTx,
+): Promise<WishlistItem | null> {
+  const workspace = parseWorkspace(workspaceId);
+  const itemId = parseItemId(id);
+  const rows = await tx
+    .select(columns)
+    .from(wishlistItems)
+    .where(
+      and(
+        eq(wishlistItems.workspaceId, workspace),
+        eq(wishlistItems.id, itemId),
+      ),
+    )
+    .for("update");
+  return typed(rows)[0] ?? null;
+}

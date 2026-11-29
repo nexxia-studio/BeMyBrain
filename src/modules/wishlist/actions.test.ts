@@ -8,7 +8,7 @@ import fr from "../../../messages/fr.json";
 
 const m = vi.hoisted(() => ({
   listWishlistItems: vi.fn(),
-  getWishlistItem: vi.fn(),
+  getWishlistItemForUpdate: vi.fn(),
   addItem: vi.fn(),
   updateItem: vi.fn(),
   setItemPurchased: vi.fn(),
@@ -17,7 +17,7 @@ const m = vi.hoisted(() => ({
 
 vi.mock("./queries", () => ({
   listWishlistItems: m.listWishlistItems,
-  getWishlistItem: m.getWishlistItem,
+  getWishlistItemForUpdate: m.getWishlistItemForUpdate,
 }));
 vi.mock("./mutations", () => ({
   addItem: m.addItem,
@@ -261,13 +261,17 @@ describe("wishlist.updateItem : le lien a-t-il changé ?", () => {
 
   it("nouveau lien : linkChanged vrai et lien canonique rendu", async () => {
     const next = "https://boutique.example/vtt";
-    m.getWishlistItem.mockResolvedValue(wish());
+    m.getWishlistItemForUpdate.mockResolvedValue(wish());
     m.updateItem.mockResolvedValue(wish({ url: next }));
 
     const out = await update({ itemId: ITEM, url: next });
 
     expect(out).toMatchObject({ linkChanged: true, link: next });
-    expect(m.getWishlistItem.mock.calls[0]).toEqual([WORKSPACE, ITEM, tx]);
+    expect(m.getWishlistItemForUpdate.mock.calls[0]).toEqual([
+      WORKSPACE,
+      ITEM,
+      tx,
+    ]);
     expect(m.updateItem.mock.calls[0]).toEqual([
       WORKSPACE,
       ITEM,
@@ -277,7 +281,7 @@ describe("wishlist.updateItem : le lien a-t-il changé ?", () => {
   });
 
   it("même lien, ou lien retiré : linkChanged faux, aucun lien rendu", async () => {
-    m.getWishlistItem.mockResolvedValue(wish());
+    m.getWishlistItemForUpdate.mockResolvedValue(wish());
     m.updateItem.mockResolvedValue(wish({ title: "Autre" }));
     expect(await update({ itemId: ITEM, title: "Autre" })).toMatchObject({
       linkChanged: false,
@@ -292,7 +296,7 @@ describe("wishlist.updateItem : le lien a-t-il changé ?", () => {
   });
 
   it("le résultat n'offre aucun champ imageUrl à part de l'élément", async () => {
-    m.getWishlistItem.mockResolvedValue(wish());
+    m.getWishlistItemForUpdate.mockResolvedValue(wish());
     m.updateItem.mockResolvedValue(wish());
 
     const out = await update({ itemId: ITEM, title: "x" });

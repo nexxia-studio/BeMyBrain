@@ -295,14 +295,17 @@
 - [ ] **45. Écran Wishlist**
   - Fichiers : `src/app/(app)/lists/wishlist/page.tsx`, `loading.tsx`, `error.tsx`, `src/components/wishlist/WishlistList.tsx`, `WishlistRow.tsx`, `WishlistForm.tsx` (coller un lien → aperçu, titre, prix, priorité, catégorie), `WishlistImage.tsx` (`referrerpolicy="no-referrer"`, chargement différé, repli visuel)
   - Test à écrire d'abord : `WishlistForm.test.tsx`, `WishlistImage.test.tsx` — « le lien collé lance l'aperçu et pré-remplit le titre vide », « l'échec laisse le formulaire utilisable », « l'image en erreur affiche le repli », « acheté déplace dans la section repliée », « prix saisi en euros affiché en euros » ; `e2e/listes-envies.spec.ts` (scénario 8)
+  - Consigne (tâche 43) : la page appelle `bootstrapListCategories(token, workspaceId, "wishlist")` (`src/modules/categories/load.ts`, appelle `ensureBaseCategories` dans sa propre transaction d'écriture) AVANT de lister les catégories ; idempotent, sans effet si le jeu existe. La lecture `wishlist.listCategories` du registre n'écrit rien (liste vide sur un workspace neuf).
   - Fini quand : mobile d'abord, charte DESIGN.md, tests verts
 - [ ] **46. Gestion des catégories**
   - Fichiers : `src/components/lists/CategoryManager.tsx` (créer, renommer, supprimer ; partagé Wishlist et Bucket par le paramètre `kind`), actions web des catégories
   - Test à écrire d'abord : `CategoryManager.test.tsx` — « créer, renommer, supprimer reclasse en Autre », « « Autre » sans bouton de suppression », « libellés de base traduits tant qu'ils ne sont pas renommés » ; `e2e/listes-envies.spec.ts` (scénario 9)
+  - Consigne (tâche 43) : le gestionnaire s'appuie sur des catégories déjà posées par la page de sa liste (`bootstrapListCategories`, voir tâches 45 et 47) ; `saveCategory` et `removeCategory` restent au canal web.
   - Fini quand : tests verts
 - [ ] **47. Écran Bucket List**
   - Fichiers : `src/app/(app)/lists/bucket/page.tsx`, `loading.tsx`, `error.tsx`, `src/components/bucket/BucketList.tsx`, `BucketForm.tsx`
   - Test à écrire d'abord : `BucketList.test.tsx` — « un tap coche et range dans « Faits » », « tri par date, sans date en dernier », « date passée acceptée » ; `e2e/listes-envies.spec.ts` (scénario 10)
+  - Consigne (tâche 43) : la page appelle `bootstrapListCategories(token, workspaceId, "bucket")` (`src/modules/categories/load.ts`) dans sa propre transaction AVANT de lister ; idempotent, sans effet si le jeu existe.
   - Fini quand : tests verts, mobile d'abord
 - [ ] **48. Contrôle segmenté complet, tuile Wishlist, i18n**
   - Fichiers : `src/app/(app)/lists/layout.tsx` (Courses · Wishlist · Bucket List), `src/modules/dashboard/tiles.ts`, `src/components/bento/WishlistTile.tsx`, `messages/{fr,en}.json`
@@ -326,7 +329,8 @@
 - Aperçu de lien (audit tâche 41) : (a) résolution DNS par `dns.promises.Resolver({ timeout, tries: 1 })`, annulable (c-ares), au lieu de `dns.lookup` qui occupe un fil de travail jusqu'à 30 s ; (b) Sentry : `beforeBreadcrumb` qui retire les fils `http` dont l'hôte n'est ni l'app ni Neon (le domaine d'un souhait peut partir chez Sentry) ; (c) verrou de `deps` par export séparé (`fetchLinkPreview(url)` public + variante de test) plutôt que par expression régulière ; (d) proxy d'images côté serveur si le risque « GET aveugle vers le réseau local depuis le navigateur » devient un sujet ; (e) exception gitleaks sur `tests/fixtures/tls-test-cert.ts` si un scanner arrive, et mention dans la PR ; (f) revérifier `NODE_USE_ENV_PROXY` si Vercel passe cette variable.
 - `pnpm test:build` à jouer avant la PR B (`initial-bundle`, `share-qr-bundle`).
 - Rotation de `SHARE_TOKEN_KEY` avec outil de re-chiffrement (le format `v1.` le permet).
-- Plafond du nombre de catégories par liste (`list_categories`, création sans limite aujourd'hui) : à poser avant le registre d'actions et l'assistant, comme `MAX_ITEMS_PER_LIST` (compté sous verrou consultatif du workspace).
+- Plafond du nombre de catégories par liste (`list_categories`, création sans limite aujourd'hui) : à poser avant l'ouverture de `saveCategory` à l'assistant (aujourd'hui web seul, verrouillé par `registry.test.ts`), comme `MAX_ITEMS_PER_LIST` (compté sous verrou consultatif du workspace) ; pas de plafond maintenant.
+- `runWebAction` : réduire toute erreur brute du pilote au journal et à Sentry (étiquette SQLSTATE seule, comme `errorTag`) pour TOUTES les actions, pas seulement le partage, `wishlist.*` et `bucket.*` (`REDUCED_ACTION`, `src/app/(app)/web-action.ts`).
 - Jeton dans le fragment d'URL si l'usage s'étend à des tiers moins proches (spec Q13).
 - `list_categories.key` : CHECK limité aux clés de base connues.
 - `char_length(title) <= 120` en plus du `btrim` (déjà dans le CHECK de titre : à vérifier sur wishlist et bucket).

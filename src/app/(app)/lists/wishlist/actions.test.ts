@@ -10,7 +10,7 @@ const refresh = vi.hoisted(() => vi.fn());
 const captureException = vi.hoisted(() => vi.fn());
 const fetchLinkPreview = vi.hoisted(() => vi.fn());
 const addItem = vi.hoisted(() => vi.fn());
-const getWishlistItem = vi.hoisted(() => vi.fn());
+const getWishlistItemForUpdate = vi.hoisted(() => vi.fn());
 const updateItem = vi.hoisted(() => vi.fn());
 const setItemPurchased = vi.hoisted(() => vi.fn());
 const removeItem = vi.hoisted(() => vi.fn());
@@ -33,7 +33,7 @@ vi.mock("@/modules/wishlist/mutations", () => ({
   removeItem,
 }));
 vi.mock("@/modules/wishlist/queries", () => ({
-  getWishlistItem,
+  getWishlistItemForUpdate,
   listWishlistItems: vi.fn(),
 }));
 vi.mock("@/modules/wishlist/service", () => ({ attachImage }));
@@ -84,7 +84,7 @@ beforeEach(() => {
   addItem.mockImplementation(async (_w, input) =>
     wish({ title: input.title, url: input.url ?? null }),
   );
-  getWishlistItem.mockResolvedValue(wish());
+  getWishlistItemForUpdate.mockResolvedValue(wish());
   updateItem.mockImplementation(async (_w, _i, patch) =>
     wish({ url: patch.url === undefined ? LINK : patch.url }),
   );

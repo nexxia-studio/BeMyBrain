@@ -4,7 +4,7 @@ import { defineAction } from "@/modules/actions/define";
 import { wishlistCategoryActions } from "@/modules/categories/actions";
 
 import { addItem, removeItem, setItemPurchased, updateItem } from "./mutations";
-import { getWishlistItem, listWishlistItems } from "./queries";
+import { getWishlistItemForUpdate, listWishlistItems } from "./queries";
 import { PRIORITIES } from "./schemas";
 
 // Actions du module wishlist (ADR-009). Le workspace et l'utilisateur viennent du contexte, jamais des
@@ -84,7 +84,7 @@ export const wishlistActions = [
     channels: webAndAssistant,
     run: (ctx, params) => addItem(ctx.workspaceId, params, ctx.tx),
   }),
-  // Rend aussi si le lien a changé (le lien d'avant est lu dans la même transaction) : l'écran relance alors
+  // Rend aussi si le lien a changé (le lien d'avant est lu sous verrou de ligne, FOR UPDATE, dans la même transaction : exact même sous concurrence) : l'écran relance alors
   // l'aperçu du nouveau lien, hors transaction. Aucune image ici : `updateItem` efface celle de l'ancien lien.
   defineAction({
     name: "wishlist.updateItem",
@@ -93,7 +93,11 @@ export const wishlistActions = [
     access: "write",
     channels: web,
     run: async (ctx, { itemId: id, ...patch }) => {
-      const before = await getWishlistItem(ctx.workspaceId, id, ctx.tx);
+      const before = await getWishlistItemForUpdate(
+        ctx.workspaceId,
+        id,
+        ctx.tx,
+      );
       const item = await updateItem(ctx.workspaceId, id, patch, ctx.tx);
       const linkChanged = item.url !== null && item.url !== before?.url;
       return { item, linkChanged, link: linkChanged ? item.url : null };

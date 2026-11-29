@@ -357,6 +357,24 @@ describe("registre d'actions : déclaration", () => {
     ]);
   });
 
+  it("saveCategory et removeCategory (wishlist, bucket) restent au canal web seul, jamais assistant", () => {
+    const names = [
+      "wishlist.saveCategory",
+      "wishlist.removeCategory",
+      "bucket.saveCategory",
+      "bucket.removeCategory",
+    ];
+
+    for (const name of names) {
+      expect(registry.get(name)?.channels, name).toEqual(["web"]);
+    }
+    expect(
+      toToolDefinitions("assistant")
+        .map((t) => t.name)
+        .filter((n) => /\.(save|remove)Category$/.test(n)),
+    ).toEqual([]);
+  });
+
   it("wishlist.previewLink n'est pas au registre (appel réseau sortant), aucune action d'aperçu ni d'image", () => {
     expect(registry.has("wishlist.previewLink")).toBe(false);
     expect(

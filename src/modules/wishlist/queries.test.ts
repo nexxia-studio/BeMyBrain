@@ -45,7 +45,11 @@ afterAll(async () => {
 });
 
 import { addItem, setItemPurchased } from "./mutations";
-import { getWishlistItem, listWishlistItems } from "./queries";
+import {
+  getWishlistItem,
+  getWishlistItemForUpdate,
+  listWishlistItems,
+} from "./queries";
 
 // Lectures du module wishlist contre la branche test (migration 0016 requise : rouge en local avant fusion,
 // preuve par la CI éphémère).
@@ -98,5 +102,27 @@ describe("listWishlistItems", () => {
     );
 
     expect(item).toBeNull();
+  });
+});
+
+describe("getWishlistItemForUpdate", () => {
+  it("rend le souhait de son workspace (ligne verrouillée), null pour un id inconnu ou d'un autre workspace", async () => {
+    const item = await seed({ title: "verrou" });
+
+    const [own, unknown, other] = await db.asUser(f.userA, (tx) =>
+      Promise.all([
+        getWishlistItemForUpdate(f.workspaceA, item.id, tx),
+        getWishlistItemForUpdate(
+          f.workspaceA,
+          "00000000-0000-4000-8000-000000000000",
+          tx,
+        ),
+        getWishlistItemForUpdate(f.workspaceA, l.wishItemB, tx),
+      ]),
+    );
+
+    expect(own?.id).toBe(item.id);
+    expect(unknown).toBeNull();
+    expect(other).toBeNull();
   });
 });
