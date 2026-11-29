@@ -125,7 +125,13 @@ describe("écritures croisées", () => {
         ),
         await codeOf(
           db.asUser(f.userA, (tx) =>
-            setItemImage(ws, l.wishItemB, "https://exemple.com/x.png", tx),
+            setItemImage(
+              ws,
+              l.wishItemB,
+              "https://exemple.com/x.png",
+              "https://exemple.com/x",
+              tx,
+            ),
           ),
         ),
         await codeOf(

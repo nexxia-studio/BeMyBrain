@@ -237,7 +237,13 @@ describe("image d'aperçu (fonction réservée)", () => {
       url: "https://exemple.com/a",
     });
     await db.asUser(f.userA, (tx) =>
-      setItemImage(f.workspaceA, item.id, "https://exemple.com/a.png", tx),
+      setItemImage(
+        f.workspaceA,
+        item.id,
+        "https://exemple.com/a.png",
+        "https://exemple.com/a",
+        tx,
+      ),
     );
 
     const same = await db.asUser(f.userA, (tx) =>
@@ -257,7 +263,13 @@ describe("image d'aperçu (fonction réservée)", () => {
       url: "https://exemple.com/a",
     });
     await db.asUser(f.userA, (tx) =>
-      setItemImage(f.workspaceA, item.id, "https://exemple.com/a.png", tx),
+      setItemImage(
+        f.workspaceA,
+        item.id,
+        "https://exemple.com/a.png",
+        "https://exemple.com/a",
+        tx,
+      ),
     );
 
     const updated = await db.asUser(f.userA, (tx) =>
@@ -268,12 +280,70 @@ describe("image d'aperçu (fonction réservée)", () => {
     expect(updated.imageUrl).toBeNull();
   });
 
+  it("l'aperçu lent d'un ancien lien ne pose pas son image (course)", async () => {
+    const item = await add({
+      title: "Course",
+      url: "https://exemple.com/a",
+    });
+    await db.asUser(f.userA, (tx) =>
+      updateItem(f.workspaceA, item.id, { url: "https://exemple.com/b" }, tx),
+    );
+
+    const late = await db.asUser(f.userA, (tx) =>
+      setItemImage(
+        f.workspaceA,
+        item.id,
+        "https://exemple.com/a.png",
+        "https://exemple.com/a",
+        tx,
+      ),
+    );
+
+    const read = await db.asUser(f.userA, (tx) =>
+      getWishlistItem(f.workspaceA, item.id, tx),
+    );
+    expect(late).toEqual({ applied: false });
+    expect(read?.imageUrl).toBeNull();
+  });
+
+  it("l'aperçu d'un lien effacé ne laisse pas d'image sans lien", async () => {
+    const item = await add({
+      title: "Sans lien",
+      url: "https://exemple.com/a",
+    });
+    await db.asUser(f.userA, (tx) =>
+      updateItem(f.workspaceA, item.id, { url: null }, tx),
+    );
+
+    const late = await db.asUser(f.userA, (tx) =>
+      setItemImage(
+        f.workspaceA,
+        item.id,
+        "https://exemple.com/a.png",
+        "https://exemple.com/a",
+        tx,
+      ),
+    );
+
+    const read = await db.asUser(f.userA, (tx) =>
+      getWishlistItem(f.workspaceA, item.id, tx),
+    );
+    expect(late).toEqual({ applied: false });
+    expect(read?.imageUrl).toBeNull();
+  });
+
   it("setItemImage refuse une image http://", async () => {
     const item = await add({ title: "Image http" });
 
     const code = await codeOf(
       db.asUser(f.userA, (tx) =>
-        setItemImage(f.workspaceA, item.id, "http://exemple.com/a.png", tx),
+        setItemImage(
+          f.workspaceA,
+          item.id,
+          "http://exemple.com/a.png",
+          "https://exemple.com/a",
+          tx,
+        ),
       ),
     );
 

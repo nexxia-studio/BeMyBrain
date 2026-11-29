@@ -71,6 +71,10 @@ describe("verrous du module wishlist", () => {
     for (const w of writes) expect(w).toMatch(/case when/);
   });
 
+  it("setItemImage filtre aussi sur le lien d'origine (forUrl)", () => {
+    expect(text("image.ts")).toMatch(/eq\(wishlistItems\.url, link\)/);
+  });
+
   it("chaque requête sur wishlistItems filtre sur workspaceId", () => {
     for (const name of ["queries.ts", "mutations.ts", "image.ts"]) {
       const code = text(name);

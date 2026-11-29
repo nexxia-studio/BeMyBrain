@@ -268,19 +268,23 @@
 - [ ] **41. Récupération de l'aperçu d'un lien** [security]
   - Fichiers : `src/modules/wishlist/link-preview.ts` (`https` et port 443 seulement, pas d'identifiants dans l'URL ; résolution DNS de toutes les adresses (A et AAAA) puis refus si l'une est interdite ; **connexion à l'adresse vérifiée** avec SNI du nom d'hôte, sans seconde résolution ; redirections à la main, 3 au plus, chaque saut revérifié ; délai total 4 s ; lecture limitée à 512 Kio ; `Content-Type` `text/html` seulement ; aucun cookie ni en-tête de l'utilisateur ; `og:image`/`twitter:image` et `og:title` lus dans les balises `<meta>` du début de la page ; URL d'image revérifiée https ≤ 2048 ; titre nettoyé et tronqué ; erreurs génériques), module Node seulement (pas de runtime edge)
   - Test à écrire d'abord : `link-preview.test.ts` (serveur HTTPS local factice et résolveur factice, aucune requête réelle) — un test par refus de la spec : `http://`, port ≠ 443, `https://user:pass@…`, `localhost`, nom qui résout vers une adresse privée, nom à deux adresses dont une privée, redirection vers une adresse privée, 4 redirections, réponse de plus de 512 Kio, délai de plus de 4 s, contenu non HTML ; « la connexion part vers l'adresse vérifiée, pas vers une seconde résolution (DNS qui change entre deux appels) » ; « un lien public renvoie titre et image » ; aucun message d'erreur ne cite l'adresse ni le réseau
+  - Consignes (audit tâche 39) : l'URL d'image est revérifiée https ≤ 2048 ET l'hôte littéral IP privée ou `localhost` est refusé avec le garde de la tâche 40.
   - Fini quand : tests verts ; aucune nouvelle dépendance ; `// @vitest-environment node`
 - [ ] **42. Server Action d'aperçu et intégration à l'ajout** [security]
   - Fichiers : `src/app/(app)/lists/wishlist/actions.ts` (`previewLink`, `addWishlistItem`, `updateWishlistItem`, `markPurchased`, `removeWishlistItem`), `src/modules/wishlist/mutations.ts`
   - Test à écrire d'abord : `actions.test.ts` — « l'échec de l'aperçu crée le souhait sans image et sans erreur bloquante », « le titre n'est pré-rempli que si le champ est vide », « refuse sans session », « l'URL d'image stockée est une URL https revérifiée »
   - Consignes (relecture tâche 39) : `updateWishlistItem` doit relancer l'aperçu quand le lien change (`updateItem` efface `image_url`) ; l'action et l'écran retirent les espaces autour du prix avant `parsePriceCents` (le module les refuse).
+  - Consignes (audit tâche 39) : appeler `setItemImage(workspaceId, itemId, imageUrl, forUrl, tx)` avec `forUrl` = le lien canonique dont l'aperçu vient ; `{ applied: false }` (lien changé pendant l'aperçu) n'est pas une erreur, l'action l'ignore.
   - Fini quand : tests verts, `unstable_rethrow` en tête des `catch`, `settleAction` côté client
 - [ ] **43. Actions du registre : souhaits, bucket, catégories** [security]
   - Fichiers : `src/modules/wishlist/actions.ts`, `src/modules/bucket/actions.ts`, `src/modules/categories/actions.ts`, `src/modules/actions/registry.ts`, descriptions FR/EN
   - Test à écrire d'abord : `actions.test.ts` de chaque module, `registry.test.ts` — « le canal `assistant` ajoute exactement `wishlist.addItem`, `bucket.addItem` et les lectures de la spec », « `previewLink` n'est pas au registre (appel réseau sortant) », « chaque action refuse un `ctx` incomplet », « isolation »
+  - Consignes (audit tâche 39) : test d'architecture : seuls `link-preview.ts` et l'action d'aperçu importent `wishlist/image`.
   - Fini quand : noms de la spec déclarés, tests verts
 - [ ] **44. CSP `img-src https:` sur `/lists/wishlist` seulement** [security]
   - Fichiers : `src/lib/security-headers.ts`, `src/proxy.ts`
   - Test à écrire d'abord : `tests/security/csp-routes.test.ts` (étendu) — « `https:` figure dans `img-src` de `/lists/wishlist` et de ses sous-chemins, et nulle part ailleurs : `/l/[token]`, `/lists/shopping`, `/lists/bucket`, `/dashboard`, `/login`, `/settings` », « les autres directives de `/lists/wishlist` sont inchangées »
+  - Consignes (audit tâche 39) : ne pas ouvrir `img-src` à `https:` sans la revérification de l'hôte d'image (tâche 41).
   - Fini quand : tests verts ; vérifié sur `next start` avec une vraie image distante
 - [ ] **45. Écran Wishlist**
   - Fichiers : `src/app/(app)/lists/wishlist/page.tsx`, `loading.tsx`, `error.tsx`, `src/components/wishlist/WishlistList.tsx`, `WishlistRow.tsx`, `WishlistForm.tsx` (coller un lien → aperçu, titre, prix, priorité, catégorie), `WishlistImage.tsx` (`referrerpolicy="no-referrer"`, chargement différé, repli visuel)
