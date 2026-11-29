@@ -82,6 +82,13 @@
         "title": "Maison et contrats",
         "body": "Les assurances, le mobilier et la maison connectée s'afficheront ici."
       },
+      "wishlist": {
+        "eyebrow": "Listes",
+        "title": "Wishlist",
+        "body": "Rien dans la liste.",
+        "toBuy": "{count, plural, one {envie à acheter} other {envies à acheter}}",
+        "error": "Wishlist indisponible. Recharge la page dans un instant."
+      },
       "proTodo": {
         "eyebrow": "To-do",
         "title": "Tâches pro",
@@ -135,6 +142,12 @@
     "tasks": "To-do",
     "lists": "Listes",
     "settings": "Réglages"
+  },
+  "listsNav": {
+    "label": "Listes",
+    "shopping": "Courses",
+    "wishlist": "Wishlist",
+    "bucket": "Bucket List"
   },
   "settings": {
     "title": "Réglages",

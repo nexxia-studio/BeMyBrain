@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, count, eq, isNull } from "drizzle-orm";
 
 import type { UserTx } from "@/db/client";
 import { wishlistItems } from "@/db/schema/lists";
@@ -41,6 +41,24 @@ export async function listWishlistItems(
     .from(wishlistItems)
     .where(eq(wishlistItems.workspaceId, workspace));
   return splitAndSort(typed(rows));
+}
+
+/** Nombre de souhaits non achetés du workspace (tuile du tableau de bord) ; une liste vide donne 0. */
+export async function countUnpurchased(
+  workspaceId: string,
+  tx: UserTx,
+): Promise<number> {
+  const workspace = parseWorkspace(workspaceId);
+  const [row] = await tx
+    .select({ value: count() })
+    .from(wishlistItems)
+    .where(
+      and(
+        eq(wishlistItems.workspaceId, workspace),
+        isNull(wishlistItems.purchasedAt),
+      ),
+    );
+  return row?.value ?? 0;
 }
 
 /** Un souhait du workspace, ou null (autre workspace ou inconnu). */

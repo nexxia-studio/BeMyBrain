@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { createTranslator, NextIntlClientProvider } from "next-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -13,6 +13,7 @@ const loadCurrentScope = vi.hoisted(() => vi.fn());
 const loadDueToday = vi.hoisted(() => vi.fn());
 const loadUpcomingTasks = vi.hoisted(() => vi.fn());
 const loadShoppingSummary = vi.hoisted(() => vi.fn());
+const loadWishlistCount = vi.hoisted(() => vi.fn());
 const captureException = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/session", () => ({
@@ -22,6 +23,7 @@ vi.mock("@/lib/session", () => ({
 vi.mock("@/lib/context-filter", () => ({ loadSideSpaces, loadCurrentScope }));
 vi.mock("@/modules/tasks/load", () => ({ loadDueToday, loadUpcomingTasks }));
 vi.mock("@/modules/shopping/load", () => ({ loadShoppingSummary }));
+vi.mock("@/modules/wishlist/load", () => ({ loadWishlistCount }));
 vi.mock("@sentry/nextjs", () => ({ captureException }));
 vi.mock("@/app/(app)/tasks/actions", () => ({ runAppAction: vi.fn() }));
 vi.mock("next-intl/server", () => ({
@@ -122,6 +124,7 @@ beforeEach(() => {
   loadDueToday.mockResolvedValue([]);
   loadUpcomingTasks.mockResolvedValue([]);
   loadShoppingSummary.mockResolvedValue({ count: 0, first: [] });
+  loadWishlistCount.mockResolvedValue(0);
 });
 
 /** Côté et filtre d'espace courants, comme les rend context-filter (lecture partagée). */
@@ -177,6 +180,25 @@ describe("tableau de bord", () => {
     useSide(PRO_SIDE);
     await renderPage();
     expect(loadShoppingSummary).not.toHaveBeenCalled();
+  });
+
+  it("côté Privé, la tuile Wishlist lit le nombre de souhaits du workspace de la session ; côté Pro, aucune lecture", async () => {
+    loadWishlistCount.mockResolvedValue(3);
+
+    await renderPage();
+
+    expect(loadWishlistCount).toHaveBeenCalledWith(
+      "jeton",
+      SESSION.workspaceId,
+    );
+    expect(screen.getByTestId("wishlist-count").textContent).toBe("3");
+
+    cleanup();
+    loadWishlistCount.mockClear();
+    useSide(PRO_SIDE);
+    await renderPage();
+    expect(loadWishlistCount).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("tile-wishlist")).toBeNull();
   });
 
   it("côté Privé, aucune tuile Pro n'est rendue", async () => {

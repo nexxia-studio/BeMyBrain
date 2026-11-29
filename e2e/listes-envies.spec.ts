@@ -391,3 +391,63 @@ test("une envie de vie avec catégorie et date : cochée, elle passe dans « Fai
   ).toHaveAttribute("aria-checked", "true");
   expect(violations).toEqual([]);
 });
+
+// Navigation (tâche 48) : les liens qui entrent dans `/lists/wishlist` sont des `<a>` simples, donc un
+// rechargement complet (CSP par document). Preuve : un repère posé sur `window` avant le clic disparaît.
+// L'image affichée (serveur d'image local) est prévue à la tâche 49, avec un accès de test à la base.
+test("/lists/shopping → contrôle segmenté → Wishlist, par rechargement complet, sans violation de CSP", async ({
+  page,
+}) => {
+  const violations = await watchCspViolations(page);
+  await signIn(page);
+  await page.goto("/lists/shopping");
+  const nav = page.getByRole("navigation", { name: fr.listsNav.label });
+  await expect(
+    nav.getByRole("link", { name: fr.listsNav.shopping }),
+  ).toHaveAttribute("aria-current", "page");
+  await page.evaluate(() => {
+    (window as unknown as { __marker?: number }).__marker = 1;
+  });
+
+  await nav.getByRole("link", { name: fr.listsNav.wishlist }).click();
+
+  await expect(page).toHaveURL(/\/lists\/wishlist$/);
+  await expect(
+    page.getByRole("heading", { level: 1, name: fr.wishlist.title }),
+  ).toBeVisible();
+  await expect(
+    page
+      .getByRole("navigation", { name: fr.listsNav.label })
+      .getByRole("link", { name: fr.listsNav.wishlist }),
+  ).toHaveAttribute("aria-current", "page");
+  expect(
+    await page.evaluate(
+      () => (window as unknown as { __marker?: number }).__marker,
+    ),
+  ).toBeUndefined();
+  expect(violations).toEqual([]);
+});
+
+test("tuile Wishlist du tableau de bord → Wishlist, par rechargement complet", async ({
+  page,
+}) => {
+  await signIn(page);
+  await page.goto("/dashboard");
+  const tile = page.getByTestId("tile-wishlist");
+  await expect(tile).toBeVisible();
+  await page.evaluate(() => {
+    (window as unknown as { __marker?: number }).__marker = 1;
+  });
+
+  await tile.getByRole("link").click();
+
+  await expect(page).toHaveURL(/\/lists\/wishlist$/);
+  await expect(
+    page.getByRole("heading", { level: 1, name: fr.wishlist.title }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => (window as unknown as { __marker?: number }).__marker,
+    ),
+  ).toBeUndefined();
+});

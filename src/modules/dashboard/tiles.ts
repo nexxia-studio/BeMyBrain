@@ -13,10 +13,10 @@ import type { Side } from "@/modules/core/schemas";
 export type TileSize = "wide" | "standard" | "figure";
 
 /**
- * Contenu d'une tuile : les tâches du côté (module tasks), les articles à acheter (module shopping), ou vide
- * tant que son module n'existe pas.
+ * Contenu d'une tuile : les tâches du côté (module tasks), les articles à acheter (module shopping), les
+ * souhaits non achetés (module wishlist), ou vide tant que son module n'existe pas.
  */
-export type TileContent = "tasks" | "shopping" | "empty";
+export type TileContent = "tasks" | "shopping" | "wishlist" | "empty";
 
 // `mixesSpaces` : la tuile mêle les éléments de plusieurs espaces (la To-do, une pastille par ligne dans
 // la référence) ; elle les nomme quand le côté en a plusieurs. Les autres se lisent par le filtre seul.
@@ -56,6 +56,14 @@ const CATALOG = [
     size: "standard",
     mixesSpaces: false,
     content: "empty",
+  },
+  // Après « home » : la paire de tuiles chiffre (shopping, budget) reste côte à côte.
+  {
+    id: "wishlist",
+    side: "private",
+    size: "standard",
+    mixesSpaces: false,
+    content: "wishlist",
   },
   {
     id: "proTodo",

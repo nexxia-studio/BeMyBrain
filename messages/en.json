@@ -82,6 +82,13 @@
         "title": "Home and contracts",
         "body": "Insurance, furniture and smart home will show up here."
       },
+      "wishlist": {
+        "eyebrow": "Lists",
+        "title": "Wishlist",
+        "body": "Nothing on the list.",
+        "toBuy": "{count, plural, one {wish to buy} other {wishes to buy}}",
+        "error": "Wishlist unavailable. Reload the page in a moment."
+      },
       "proTodo": {
         "eyebrow": "To-do",
         "title": "Work tasks",
@@ -135,6 +142,12 @@
     "tasks": "To-do",
     "lists": "Lists",
     "settings": "Settings"
+  },
+  "listsNav": {
+    "label": "Lists",
+    "shopping": "Groceries",
+    "wishlist": "Wishlist",
+    "bucket": "Bucket List"
   },
   "settings": {
     "title": "Settings",

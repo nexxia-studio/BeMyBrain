@@ -4,7 +4,11 @@ import "server-only";
 import { withUserDb } from "@/db/client";
 import { type Category, listCategoriesOf } from "@/modules/categories/queries";
 
-import { listWishlistItems, type WishlistItem } from "./queries";
+import {
+  countUnpurchased,
+  listWishlistItems,
+  type WishlistItem,
+} from "./queries";
 
 export type WishlistScreen = {
   open: WishlistItem[];
@@ -26,4 +30,12 @@ export function loadWishlist(
     const categories = await listCategoriesOf(workspaceId, "wishlist", tx);
     return { ...items, categories };
   });
+}
+
+/** Nombre de souhaits non achetés pour la tuile du tableau de bord (même contrat que `loadWishlist`). */
+export function loadWishlistCount(
+  token: string,
+  workspaceId: string,
+): Promise<number> {
+  return withUserDb(token, (tx) => countUnpurchased(workspaceId, tx));
 }
