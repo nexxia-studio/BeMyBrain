@@ -50,13 +50,16 @@ export type ImageProbe = {
  * La requête est interceptée (`page.route`) et reçoit un PNG minuscule : on observe la CSP du document, pas
  * le réseau. Une page dont `img-src` n'admet pas `https:` refuse l'image avant toute requête.
  */
-export async function probeRemoteImage(page: Page): Promise<ImageProbe> {
+export async function probeRemoteImage(
+  page: Page,
+  options: { referrerPolicy?: ReferrerPolicy } = {},
+): Promise<ImageProbe> {
   const referers: string[] = [];
   let requests = 0;
   await page.route(FAKE_IMAGE_URL, async (route) => {
     requests += 1;
-    const referer = route.request().headers()["referer"];
-    if (referer !== undefined) referers.push(referer);
+    const referer = await route.request().headerValue("referer");
+    if (referer !== null) referers.push(referer);
     await route.fulfill({
       status: 200,
       contentType: "image/png",
@@ -64,26 +67,40 @@ export async function probeRemoteImage(page: Page): Promise<ImageProbe> {
     });
   });
   try {
-    const result = await page.evaluate(async (url) => {
-      let violated = false;
-      const onViolation = (event: SecurityPolicyViolationEvent) => {
-        if (event.violatedDirective.startsWith("img-src")) violated = true;
-      };
-      document.addEventListener("securitypolicyviolation", onViolation);
-      const img = document.createElement("img");
-      img.alt = "";
-      await new Promise<void>((resolve) => {
-        img.onload = () => resolve();
-        img.onerror = () => resolve();
-        img.src = url;
-        document.body.appendChild(img);
-      });
-      // L'événement de violation part de façon asynchrone : laisser passer une tâche.
-      await new Promise((resolve) => setTimeout(resolve, 0));
-      document.removeEventListener("securitypolicyviolation", onViolation);
-      img.remove();
-      return { loaded: img.naturalWidth > 0, violated };
-    }, FAKE_IMAGE_URL);
+    const result = await page.evaluate(
+      async ({ url, referrerPolicy }) => {
+        let violated = false;
+        let onViolated: () => void = () => {};
+        const violationSeen = new Promise<void>((resolve) => {
+          onViolated = resolve;
+        });
+        const onViolation = (event: SecurityPolicyViolationEvent) => {
+          if (event.violatedDirective.startsWith("img-src")) {
+            violated = true;
+            onViolated();
+          }
+        };
+        document.addEventListener("securitypolicyviolation", onViolation);
+        const img = document.createElement("img");
+        img.alt = "";
+        if (referrerPolicy) img.referrerPolicy = referrerPolicy;
+        await new Promise<void>((resolve) => {
+          img.onload = () => resolve();
+          img.onerror = () => resolve();
+          img.src = url;
+          document.body.appendChild(img);
+        });
+        // `error` peut précéder `securitypolicyviolation` : attendre l'événement, borné à 250 ms.
+        await Promise.race([
+          violationSeen,
+          new Promise((resolve) => setTimeout(resolve, 250)),
+        ]);
+        document.removeEventListener("securitypolicyviolation", onViolation);
+        img.remove();
+        return { loaded: img.naturalWidth > 0, violated };
+      },
+      { url: FAKE_IMAGE_URL, referrerPolicy: options.referrerPolicy },
+    );
     return { ...result, requests, referers };
   } finally {
     await page.unroute(FAKE_IMAGE_URL);

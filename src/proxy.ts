@@ -72,9 +72,10 @@ export default async function proxy(request: NextRequest) {
     for (const { key, value } of GUEST_PAGE_HEADERS)
       response.headers.set(key, value);
   }
-  // Wishlist : les images distantes ne reçoivent aucun référent (l'URL de la page ne part pas chez des tiers).
-  // Les autres routes gardent l'en-tête commun de next.config.ts.
-  if (wishlistPage) response.headers.set("referrer-policy", "no-referrer");
+  // Wishlist : aucun référent vers les tiers (l'URL de la page ne part pas chez eux), mais `same-origin` et non
+  // `no-referrer` : le fetch d'une Server Action doit porter son Referer, d'où `redirectToLogin` tire le `next`
+  // (QA-1). Chaque image garde `referrerPolicy="no-referrer"` (WishlistImage). Autres routes : en-tête commun.
+  if (wishlistPage) response.headers.set("referrer-policy", "same-origin");
   return response;
 }
 

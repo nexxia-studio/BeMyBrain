@@ -28,6 +28,15 @@ async function expectRemoteImageAllowed(page: Page) {
   expect(probe.referers).toEqual([]);
 }
 
+// Témoin positif : la même sonde avec `referrerPolicy = "unsafe-url"` fait apparaître un Referer, donc
+// « aucun Referer » ci-dessus ne peut pas être vert par accident (interception qui ne lirait pas l'en-tête).
+async function expectRefererWitness(page: Page) {
+  const probe = await probeRemoteImage(page, { referrerPolicy: "unsafe-url" });
+  expect(probe.loaded).toBe(true);
+  expect(probe.referers).toHaveLength(1);
+  expect(probe.referers[0]).toContain("/lists/wishlist");
+}
+
 async function expectRemoteImageRefused(page: Page) {
   const probe = await probeRemoteImage(page);
   expect(probe.loaded).toBe(false);
@@ -483,6 +492,7 @@ test("une image https s'affiche sur /lists/wishlist, sans Referer, et reste refu
   await page.goto("/lists/wishlist");
   await expect(page.getByTestId("wishlist-frost")).toHaveCount(0);
   await expectRemoteImageAllowed(page);
+  await expectRefererWitness(page);
 
   await page.goto("/lists/bucket");
   await expect(page.getByTestId("bucket-frost")).toHaveCount(0);
@@ -553,6 +563,11 @@ test("côté Pro : pas de tuile Wishlist", async ({ page }) => {
       .toBe("pro");
     await page.reload();
     await expect(page.getByTestId("tile-wishlist")).toHaveCount(0);
+    // Les écrans eux-mêmes ne sont pas du côté Pro : renvoi vers l'accueil.
+    for (const path of ["/lists/wishlist", "/lists/bucket"]) {
+      await page.goto(path);
+      await expect(page).toHaveURL(/\/dashboard$/);
+    }
   } finally {
     await page.goto("/dashboard");
     await switchSide(page, "private");

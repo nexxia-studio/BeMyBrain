@@ -43,15 +43,24 @@ export function LoginForm({ next }: LoginFormProps) {
     null,
   );
   const errorId = "login-error";
-  const error = state && "error" in state ? state.error : undefined;
+  const rawReload = state && "reload" in state ? state.reload : undefined;
+  // Garde du client : un chemin de ce site seulement (l'action en rend déjà un, revalidé côté serveur).
+  const reload =
+    rawReload && /^\/(?![/\\])[^\s\\]*$/.test(rawReload)
+      ? rawReload
+      : undefined;
+  // Chemin refusé par la garde : message générique, bouton réactivé.
+  const error =
+    state && "error" in state
+      ? state.error
+      : rawReload && !reload
+        ? "submitFailed"
+        : undefined;
   const email = state && "email" in state ? state.email : undefined;
-  const reload = state && "reload" in state ? state.reload : undefined;
 
   // Rechargement complet : la CSP du document suivant (Wishlist) ne se prend qu'à un vrai chargement.
   useEffect(() => {
-    // Garde du client : un chemin de ce site seulement (l'action en rend déjà un, revalidé côté serveur).
-    if (reload && /^\/(?![/\\])[^\s\\]*$/.test(reload))
-      window.location.assign(reload);
+    if (reload) window.location.assign(reload);
   }, [reload]);
 
   return (

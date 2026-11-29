@@ -147,6 +147,21 @@ describe("connexion", () => {
     expect(state).toEqual({ reload: "/lists/wishlist/abc" });
   });
 
+  it("une URL complète du même site est ramenée à son chemin", async () => {
+    fakeAuth.signIn.email.mockResolvedValue({ data: {}, error: null });
+
+    const state = await signIn(
+      null,
+      form({
+        email: EMAIL,
+        password: "motdepasse",
+        next: "https://bemybrain.test/lists/wishlist",
+      }),
+    );
+
+    expect(state).toEqual({ reload: "/lists/wishlist" });
+  });
+
   it("recopie la langue avant de renvoyer le chemin à recharger", async () => {
     fakeAuth.signIn.email.mockResolvedValue({ data: {}, error: null });
 
@@ -198,12 +213,8 @@ describe("connexion", () => {
       if (typeof outcome === "string") {
         expect(outcome).toMatch(/^Error: REDIRECT:\/(?!\/)[^\\]*$/);
       } else {
-        // Seul un chemin interne de la Wishlist peut être rendu au client.
-        const reload = (outcome as { reload?: string }).reload;
-        expect(
-          reload === undefined || /^\/lists\/wishlist(\/[\w-]+)*$/.test(reload),
-        ).toBe(true);
-        expect(reload).toBeUndefined();
+        // Jamais de rechargement vers un chemin hostile.
+        expect(outcome).not.toHaveProperty("reload");
       }
     },
   );

@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { redirect } from "next/navigation";
 import { NextIntlClientProvider } from "next-intl";
 import { Component, type ReactNode } from "react";
@@ -139,7 +145,9 @@ describe("formulaire de connexion", () => {
       submit("a@example.test");
 
       await waitFor(() => expect(signIn).toHaveBeenCalled());
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      // Garde du client : message générique affiché, bouton réactivé, rien n'est ouvert.
+      await screen.findByRole("alert");
+      await act(async () => {});
       expect(assign).not.toHaveBeenCalled();
     });
   });

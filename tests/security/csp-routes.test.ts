@@ -187,9 +187,7 @@ describe("CSP par route : images distantes de la Wishlist", () => {
   it.each(NO_HTTPS_ROUTES)("%s : aucun https: dans img-src", async (path) => {
     const policy = await csp(path);
 
-    expect(directives(policy).get("img-src")!.join(" ")).not.toMatch(
-      HTTPS_IMG,
-    );
+    expect(directives(policy).get("img-src")!.join(" ")).not.toMatch(HTTPS_IMG);
     expect(policy).not.toMatch(/\bhttps:(\s|;|$)/);
   });
 
@@ -267,8 +265,10 @@ describe("Referrer-Policy de la Wishlist", () => {
     return response.headers.get("referrer-policy");
   }
 
-  it.each(WISHLIST_ROUTES)("%s : no-referrer", async (path) => {
-    expect(await referrerPolicy(path)).toBe("no-referrer");
+  // same-origin et non no-referrer : une Server Action de la Wishlist doit envoyer son Referer au serveur, qui en tire
+  // le `next` du renvoi vers /login (QA-1, redirectToLogin). Aucun Referer ne part vers un tiers.
+  it.each(WISHLIST_ROUTES)("%s : same-origin", async (path) => {
+    expect(await referrerPolicy(path)).toBe("same-origin");
   });
 
   it.each(NO_HTTPS_ROUTES.filter((path) => !path.startsWith("/l/")))(
