@@ -7,12 +7,13 @@ import messages from "../../../messages/fr.json";
 const addShoppingItem = vi.hoisted(() => vi.fn());
 vi.mock("@/app/(app)/lists/shopping/actions", () => ({ addShoppingItem }));
 
-import { leavesForm, QuickAddField } from "./QuickAddField";
+import { leavesForm } from "./QuickAddField";
+import { ShoppingQuickAdd } from "./ShoppingQuickAdd";
 
 function renderField() {
   return render(
     <NextIntlClientProvider locale="fr" messages={messages}>
-      <QuickAddField />
+      <ShoppingQuickAdd />
     </NextIntlClientProvider>,
   );
 }
@@ -192,7 +193,7 @@ describe("QuickAddField collant", () => {
     const before = field();
     view.rerender(
       <NextIntlClientProvider locale="fr" messages={messages}>
-        <QuickAddField />
+        <ShoppingQuickAdd />
       </NextIntlClientProvider>,
     );
     expect(field()).toBe(before);

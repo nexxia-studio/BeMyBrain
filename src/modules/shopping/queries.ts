@@ -1,4 +1,4 @@
-import { and, asc, count, eq, isNull } from "drizzle-orm";
+import { and, asc, count, desc, eq, isNull } from "drizzle-orm";
 
 import type { UserTx } from "@/db/client";
 import {
@@ -6,11 +6,14 @@ import {
   shoppingAisleOverrides,
   shoppingItems,
   shoppingLists,
+  shoppingShareLinks,
 } from "@/db/schema/shopping";
-import { uuidSchema } from "@/modules/core/schemas";
+import { getShareTokenKey } from "@/env";
 
 import type { AisleKey } from "./aisles";
-import { ShoppingError } from "./errors";
+import { parseWorkspace } from "./errors";
+import { reportShareKeyRejected } from "./share-key-report";
+import { decryptToken } from "./share-token-crypto";
 import {
   groupByAisle,
   resolveAisleOrder,
@@ -35,12 +38,6 @@ export type ShoppingList = {
   /** Rayons non vides, dans l'ordre de l'utilisateur ; cochés en bas de leur rayon. */
   aisles: AisleGroup[];
 };
-
-function parseWorkspace(workspaceId: unknown): string {
-  const result = uuidSchema.safeParse(workspaceId);
-  if (!result.success) throw new ShoppingError("invalid_params");
-  return result.data;
-}
 
 /** Corrections de rayon mémorisées par l'utilisateur : libellé normalisé complet → rayon. */
 export async function getAisleOverrides(
@@ -113,6 +110,22 @@ export async function getShoppingList(
   return { ...list, order, aisles: groupByAisle(items, order) };
 }
 
+/**
+ * Canal temps réel et `rev` courants de la liste du workspace, null sans liste. Lu APRÈS le commit d'une
+ * écriture pour publier `{ rev }` (la donnée du signal vient de la base, jamais du client).
+ */
+export async function getShoppingChannel(
+  workspaceId: string,
+  tx: UserTx,
+): Promise<{ channelId: string; rev: number } | null> {
+  const workspace = parseWorkspace(workspaceId);
+  const [row] = await tx
+    .select({ channelId: shoppingLists.channelId, rev: shoppingLists.rev })
+    .from(shoppingLists)
+    .where(eq(shoppingLists.workspaceId, workspace));
+  return row ?? null;
+}
+
 /** Nombre d'articles montrés par la tuile du tableau de bord. */
 export const SUMMARY_ITEM_LIMIT = 3;
 
@@ -144,4 +157,70 @@ export async function getShoppingSummary(
     .orderBy(asc(shoppingItems.createdAt), asc(shoppingItems.id))
     .limit(SUMMARY_ITEM_LIMIT);
   return { count: total?.value ?? 0, first: rows.map((r) => r.label) };
+}
+
+// Partage (tâche 25). SEULE lecture de token_ciphertext du module : readActiveShareLink, appelée par
+// revealShareLink (qui déchiffre) et par getShareStatus (qui n'en tire qu'un booléen, jamais renvoyé).
+// token_hash n'est jamais lisible (aucun droit) : toujours des colonnes explicites.
+
+export type ShareStatus = {
+  active: boolean;
+  /** Date de création du lien actif, null sans lien actif. */
+  createdAt: Date | null;
+  /** Le jeton est stocké chiffré : la feuille peut le réafficher. */
+  revealable: boolean;
+};
+
+async function readActiveShareLink(workspace: string, tx: UserTx) {
+  const [row] = await tx
+    .select({
+      id: shoppingShareLinks.id,
+      createdAt: shoppingShareLinks.createdAt,
+      tokenCiphertext: shoppingShareLinks.tokenCiphertext,
+    })
+    .from(shoppingShareLinks)
+    .where(
+      and(
+        eq(shoppingShareLinks.workspaceId, workspace),
+        isNull(shoppingShareLinks.revokedAt),
+      ),
+    )
+    .orderBy(desc(shoppingShareLinks.createdAt))
+    .limit(1);
+  return row;
+}
+
+/** État du lien : ni jeton, ni hachage, ni chiffré. */
+export async function getShareStatus(
+  workspaceId: string,
+  tx: UserTx,
+): Promise<ShareStatus> {
+  const workspace = parseWorkspace(workspaceId);
+  const row = await readActiveShareLink(workspace, tx);
+  if (!row) return { active: false, createdAt: null, revealable: false };
+  return {
+    active: true,
+    createdAt: row.createdAt,
+    revealable: row.tokenCiphertext !== null,
+  };
+}
+
+export type RevealResult =
+  | { revealable: true; token: string }
+  /** keyRejected : SHARE_TOKEN_KEY posée mais le déchiffrement échoue (clé changée ou illisible). */
+  | { revealable: false; keyRejected: boolean };
+
+/** Réaffiche le jeton du lien ACTIF seulement (un lien révoqué ne se révèle jamais). */
+export async function revealShareLink(
+  workspaceId: string,
+  tx: UserTx,
+): Promise<RevealResult> {
+  const workspace = parseWorkspace(workspaceId);
+  const row = await readActiveShareLink(workspace, tx);
+  if (!row?.tokenCiphertext) return { revealable: false, keyRejected: false };
+  const opened = decryptToken(row.tokenCiphertext, row.id);
+  if (opened.ok) return { revealable: true, token: opened.token };
+  const keyRejected = getShareTokenKey() !== undefined;
+  if (keyRejected) reportShareKeyRejected("decrypt");
+  return { revealable: false, keyRejected };
 }

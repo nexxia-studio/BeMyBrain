@@ -11,7 +11,7 @@ import { uuidSchema } from "@/modules/core/schemas";
 
 import { AISLE_KEYS, type AisleKey } from "./aisles";
 import { classifyAisle } from "./classify";
-import { ShoppingError } from "./errors";
+import { parseWorkspace, ShoppingError } from "./errors";
 import { SHOPPING_LABEL_MAX } from "./limits";
 import { normalizeLabel } from "./normalize";
 import { DEFAULT_LIST_NAME, getAisleOverrides } from "./queries";
@@ -36,12 +36,6 @@ export const MAX_LABEL_LENGTH = SHOPPING_LABEL_MAX;
 export const MAX_AISLE_OVERRIDES = 500;
 
 export type ListRef = { id: string; name: string; rev: number };
-
-function parseWorkspace(workspaceId: unknown): string {
-  const result = uuidSchema.safeParse(workspaceId);
-  if (!result.success) throw new ShoppingError("invalid_params");
-  return result.data;
-}
 
 /**
  * Normalisé en NFC, espaces internes réduits, bords retirés. Refus (invalid_params) : caractère de contrôle
@@ -72,16 +66,19 @@ export function cleanLabel(label: unknown): string {
   return clean;
 }
 
-/** Verrou de transaction propre à la liste. Une collision de hachage ne fait qu'une attente de plus. */
-async function lockList(listId: string, tx: UserTx): Promise<void> {
-  const name = `shopping.list:${listId.toLowerCase()}`;
+/**
+ * Verrou de transaction propre à la liste. La clé vient de app.shopping_list_lock_key (0012), UNE définition
+ * partagée avec guest.add_item et guest.set_checked (0014) : l'app et l'invité se sérialisent. Une collision
+ * de hachage ne fait qu'une attente de plus.
+ */
+export async function lockList(listId: string, tx: UserTx): Promise<void> {
   await tx.execute(
-    sql`select pg_advisory_xact_lock(hashtextextended(${name}, 0))`,
+    sql`select pg_advisory_xact_lock(app.shopping_list_lock_key(${listId}::uuid))`,
   );
 }
 
 /** Incrémente `rev` de la liste ; appelé en dernier d'une écriture, sous lockList. */
-async function bumpRev(
+export async function bumpRev(
   workspace: string,
   listId: string,
   tx: UserTx,
@@ -98,6 +95,21 @@ async function bumpRev(
     .returning({ rev: shoppingLists.rev });
   if (!row) throw new ShoppingError("invalid_params");
   return row.rev;
+}
+
+/**
+ * Rayon d'un article ajouté par un invité : corrections du propriétaire (lignes brutes lues par la fonction
+ * invitée, clés inconnues ignorées) puis dictionnaire. Seul décideur hors classify.ts avec ce fichier.
+ */
+export function classifyGuestItem(
+  cleanLabel: string,
+  rows: readonly { keyword: string; aisle_key: string }[],
+): AisleKey {
+  const overrides = new Map<string, AisleKey>();
+  for (const { keyword, aisle_key } of rows)
+    if ((AISLE_KEYS as readonly string[]).includes(aisle_key))
+      overrides.set(keyword, aisle_key as AisleKey);
+  return classifyAisle(cleanLabel, { overrides }).aisle;
 }
 
 /** La liste du workspace, créée au premier accès (une par workspace, contrainte unique). */

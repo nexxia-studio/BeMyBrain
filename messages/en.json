@@ -181,6 +181,13 @@
       "clearChecked": "Delete every checked item of the shopping list. Use it to tidy the list after shopping. Returns the number of removed items and the list rev.",
       "moveItemToAisle": "Move an item to another aisle and remember that choice for the next additions. Use it when an item is filed in the wrong aisle. Returns the item id, its aisleKey and the list rev, or the error invalid_params when the item does not exist.",
       "setAisleOrder": "Set the display order of the 12 aisles for the current user. Use it when the user wants the aisles in the order of their store. Returns the saved order."
+    },
+    "shoppingShare": {
+      "createShareLink": "Create the shopping list share link; the link is only handed to the screen, never to the assistant",
+      "regenerateShareLink": "Replace the shopping list share link: the old link stops working",
+      "revokeShareLink": "Turn off the shopping list share link",
+      "getShareStatus": "Tell whether the shopping list is shared by a link, and since when",
+      "revealShareLink": "Show the active shopping list share link again"
     }
   },
   "palette": {
@@ -528,6 +535,55 @@
       "description": "{count, plural, =1 {This checked item will be permanently deleted.} other {These # checked items will be permanently deleted.}}",
       "confirm": "Delete",
       "cancel": "Cancel"
+    },
+    "share": {
+      "trigger": "Share",
+      "title": "Share the list",
+      "description": "Create a link: anyone who has it can see the list, add items and check them off, no account needed.",
+      "loading": "Loading the link…",
+      "loadFailed": "The link could not be loaded.",
+      "retry": "Try again",
+      "create": "Create a link",
+      "linkLabel": "Share link",
+      "qrAlt": "QR code of the share link, to scan with another phone",
+      "copy": "Copy",
+      "copied": "Link copied.",
+      "copyFailed": "Could not copy: select the link to copy it.",
+      "send": "Send the link",
+      "sendFailed": "Sharing did not go through, try again.",
+      "shownOnce": "This link cannot be shown again here: copy it now.",
+      "hidden": "Link active — regenerate it to show it here",
+      "regenerate": "Regenerate",
+      "revoke": "Revoke",
+      "regenerateTitle": "Regenerate the link?",
+      "regenerateDescription": "The old link stops working right away, and a new link is created.",
+      "revokeTitle": "Revoke the link?",
+      "revokeDescription": "Nobody will be able to open the list with this link anymore. You can create another one.",
+      "cancel": "Cancel"
+    }
+  },
+  "guest": {
+    "invalid": {
+      "title": "This link is no longer valid",
+      "body": "Ask the person who shared the list for a new link."
+    },
+    "unavailable": {
+      "title": "List temporarily unavailable",
+      "body": "Try again in a moment."
+    },
+    "empty": "This list is empty for now.",
+    "checked": "checked",
+    "badge": "guest",
+    "errors": {
+      "invalid-link": "This link is no longer valid.",
+      "label-too-long": "This item is too long (80 characters maximum).",
+      "list-full": "The list is full (300 items maximum).",
+      "rate-limited": "Too many actions at once. Try again in a minute.",
+      "invalid-input": "This item is not valid.",
+      "item-not-found": "This item was removed from the list.",
+      "busy": "The list is busy, try again.",
+      "isolation": "Not possible right now. Try again.",
+      "unavailable": "List temporarily unavailable. Try again in a moment."
     }
   }
 }

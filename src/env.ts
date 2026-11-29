@@ -57,6 +57,74 @@ export function getAppEnv(): AppEnv {
   return appEnv;
 }
 
+// Rôle app_guest (page invitée, BRAIN-9) : hors du schéma de l'app exprès. Absente ou invalide, seul l'accès
+// invité est indisponible (src/db/guest-db.ts) ; l'app, elle, démarre. Valeur jamais citée dans une erreur.
+const guestEnvSchema = z.object({
+  DATABASE_GUEST_URL: z.url().optional().catch(undefined),
+});
+
+/**
+ * URL du rôle app_guest, lue à chaque appel (jamais à l'import) ; undefined si absente, vide, invalide ou refusée
+ * par les garde-fous d'hôte de l'app (production en local, autre branche que DATABASE_AUTHENTICATED_URL).
+ * Le refus reste « indisponible » : l'app tourne sans la variable, aucune valeur ni hôte n'est cité.
+ */
+export function getGuestDatabaseUrl(): string | undefined {
+  const raw = process.env.DATABASE_GUEST_URL;
+  const url = guestEnvSchema.parse({
+    DATABASE_GUEST_URL: raw || undefined,
+  }).DATABASE_GUEST_URL;
+  if (!url) return undefined;
+  // Le rôle de l'invité est app_guest, et lui seul (drizzle/0013) : toute autre identité est refusée.
+  try {
+    if (decodeURIComponent(new URL(url).username) !== "app_guest")
+      return undefined;
+  } catch {
+    return undefined;
+  }
+  try {
+    // Mêmes règles que DATABASE_AUTHENTICATED_URL (parseAppEnv) ; les messages d'erreur sont écartés.
+    assertAppNotOnProduction({
+      NODE_ENV: process.env.NODE_ENV,
+      VERCEL: process.env.VERCEL,
+      NEON_PRODUCTION_HOST: process.env.NEON_PRODUCTION_HOST,
+      DATABASE_AUTHENTICATED_URL: url,
+    });
+    assertSameHost(
+      {
+        DATABASE_GUEST_URL: url,
+        DATABASE_AUTHENTICATED_URL: process.env.DATABASE_AUTHENTICATED_URL,
+      },
+      "DATABASE_GUEST_URL",
+      "DATABASE_AUTHENTICATED_URL",
+    );
+  } catch {
+    return undefined;
+  }
+  return url;
+}
+
+/**
+ * Clé de chiffrement des jetons de partage (base64, 32 octets), lue à chaque appel, jamais à l'import ; undefined si
+ * absente ou vide. N'échoue jamais au démarrage ; la validité (longueur) est jugée par le module de chiffrement des listes.
+ */
+export function getShareTokenKey(): string | undefined {
+  return process.env.SHARE_TOKEN_KEY || undefined;
+}
+
+/**
+ * Clé d'API Ably du serveur (`appId.keyId:secret`), lue à chaque appel, jamais à l'import ; undefined si absente
+ * ou vide. Optionnelle : sans elle, aucune publication temps réel et aucun jeton (rattrapage par relecture
+ * seulement). Valeur jamais citée dans une erreur, un journal ni un résultat.
+ */
+export function getAblyApiKey(): string | undefined {
+  return process.env.ABLY_API_KEY || undefined;
+}
+
+/** Environnement Vercel (`production`, `preview`, `development`), lu à chaque appel ; undefined hors Vercel. */
+export function getVercelEnv(): string | undefined {
+  return process.env.VERCEL_ENV || undefined;
+}
+
 // Variables du SDK Neon Auth (connexion, session, proxy). Sans connexion à la base :
 // l'écran de connexion et le proxy n'en ont pas besoin.
 const authEnvSchema = z.object({

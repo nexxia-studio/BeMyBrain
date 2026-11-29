@@ -14,6 +14,7 @@ import { clearCheckedShoppingItems } from "@/app/(app)/lists/shopping/actions";
 import { settleAction } from "@/lib/settle-action";
 
 import { ListSheet } from "./ListSheet";
+import { useTrackWrite } from "./ShoppingSyncProvider";
 
 type ClearCheckedButtonProps = {
   /** Nombre d'articles cochés de la liste affichée. */
@@ -22,6 +23,7 @@ type ClearCheckedButtonProps = {
 
 export function ClearCheckedButton({ count }: ClearCheckedButtonProps) {
   const t = useTranslations("shopping");
+  const trackWrite = useTrackWrite();
   const [open, setOpen] = useState(false);
   const [failed, setFailed] = useState(false);
   const [pending, startTransition] = useTransition();
@@ -30,7 +32,9 @@ export function ClearCheckedButton({ count }: ClearCheckedButtonProps) {
     if (pending) return;
     setFailed(false);
     startTransition(async () => {
-      const outcome = await settleAction(() => clearCheckedShoppingItems());
+      const outcome = await settleAction(() =>
+        trackWrite(() => clearCheckedShoppingItems()),
+      );
       // Après un `await`, une mise à jour sort de la transition : remise dedans (gotchas).
       startTransition(() => {
         if (outcome.ok && outcome.value.ok) setOpen(false);

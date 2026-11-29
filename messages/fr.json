@@ -181,6 +181,13 @@
       "clearChecked": "Supprimer tous les articles cochés de la liste de courses",
       "moveItemToAisle": "Ranger un article dans un autre rayon, et mémoriser ce choix pour les prochains ajouts",
       "setAisleOrder": "Changer l'ordre d'affichage des rayons de la liste de courses"
+    },
+    "shoppingShare": {
+      "createShareLink": "Créer le lien de partage de la liste de courses ; le lien n'est donné qu'à l'écran, jamais à l'assistant",
+      "regenerateShareLink": "Remplacer le lien de partage de la liste de courses : l'ancien lien cesse de fonctionner",
+      "revokeShareLink": "Désactiver le lien de partage de la liste de courses",
+      "getShareStatus": "Dire si la liste de courses est partagée par un lien, et depuis quand",
+      "revealShareLink": "Réafficher le lien de partage actif de la liste de courses"
     }
   },
   "palette": {
@@ -528,6 +535,55 @@
       "description": "{count, plural, =1 {Cet article coché sera supprimé définitivement.} other {Ces # articles cochés seront supprimés définitivement.}}",
       "confirm": "Supprimer",
       "cancel": "Annuler"
+    },
+    "share": {
+      "trigger": "Partager",
+      "title": "Partager la liste",
+      "description": "Crée un lien : toute personne qui l'a voit la liste, ajoute des articles et les coche, sans compte.",
+      "loading": "Chargement du lien…",
+      "loadFailed": "Le lien n'a pas pu être chargé.",
+      "retry": "Réessayer",
+      "create": "Créer un lien",
+      "linkLabel": "Lien de partage",
+      "qrAlt": "QR code du lien de partage, à scanner avec un autre téléphone",
+      "copy": "Copier",
+      "copied": "Lien copié.",
+      "copyFailed": "Copie impossible : sélectionne le lien pour le copier.",
+      "send": "Envoyer le lien",
+      "sendFailed": "Le partage n'a pas abouti, réessaie.",
+      "shownOnce": "Ce lien ne pourra pas être réaffiché ici : copie-le maintenant.",
+      "hidden": "Lien actif — régénérer pour l'afficher ici",
+      "regenerate": "Régénérer",
+      "revoke": "Révoquer",
+      "regenerateTitle": "Régénérer le lien ?",
+      "regenerateDescription": "L'ancien lien cessera de fonctionner tout de suite, et un nouveau lien sera créé.",
+      "revokeTitle": "Révoquer le lien ?",
+      "revokeDescription": "Plus personne ne pourra ouvrir la liste avec ce lien. Tu pourras en créer un autre.",
+      "cancel": "Annuler"
+    }
+  },
+  "guest": {
+    "invalid": {
+      "title": "Ce lien n'est plus valide",
+      "body": "Demande un nouveau lien à la personne qui t'a partagé la liste."
+    },
+    "unavailable": {
+      "title": "Liste momentanément indisponible",
+      "body": "Réessaie dans un instant."
+    },
+    "empty": "Cette liste est vide pour l'instant.",
+    "checked": "coché",
+    "badge": "invité",
+    "errors": {
+      "invalid-link": "Ce lien n'est plus valide.",
+      "label-too-long": "Cet article est trop long (80 caractères maximum).",
+      "list-full": "La liste est pleine (300 articles maximum).",
+      "rate-limited": "Trop d'actions d'un coup. Réessaie dans une minute.",
+      "invalid-input": "Cet article n'est pas valide.",
+      "item-not-found": "Cet article a été retiré de la liste.",
+      "busy": "La liste est occupée, réessaie.",
+      "isolation": "Action impossible pour le moment. Réessaie.",
+      "unavailable": "Liste momentanément indisponible. Réessaie dans un instant."
     }
   }
 }

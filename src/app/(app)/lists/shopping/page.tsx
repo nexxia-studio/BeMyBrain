@@ -4,11 +4,15 @@
 // de `/lists`. Courses ne dépend pas du filtre d'espace : pas de pastille (comme `loading.tsx`).
 import { getTranslations } from "next-intl/server";
 
-import { QuickAddField } from "@/components/shopping/QuickAddField";
+import { ShoppingQuickAdd } from "@/components/shopping/ShoppingQuickAdd";
+import { ShareSheet } from "@/components/shopping/ShareSheet";
 import { ShoppingList } from "@/components/shopping/ShoppingList";
+import { ShoppingSyncProvider } from "@/components/shopping/ShoppingSyncProvider";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { requireSessionWithToken } from "@/lib/session";
 import { loadShoppingList } from "@/modules/shopping/load";
+
+import { getShoppingRealtimeToken } from "./realtime-token";
 
 export default async function ShoppingPage() {
   const [{ session, token }, t] = await Promise.all([
@@ -19,12 +23,18 @@ export default async function ShoppingPage() {
 
   return (
     <main className="flex flex-1 flex-col gap-grid">
-      <PageHeader title={t("title")} contextFilter={false} />
-      <ShoppingList
-        aisles={list.aisles}
-        order={list.order}
-        quickAdd={<QuickAddField />}
+      <PageHeader
+        title={t("title")}
+        contextFilter={false}
+        actions={<ShareSheet />}
       />
+      <ShoppingSyncProvider rev={list.rev} getToken={getShoppingRealtimeToken}>
+        <ShoppingList
+          aisles={list.aisles}
+          order={list.order}
+          quickAdd={<ShoppingQuickAdd />}
+        />
+      </ShoppingSyncProvider>
     </main>
   );
 }

@@ -4,7 +4,10 @@ import createNextIntlPlugin from "next-intl/plugin";
 
 // Import relatif : next.config.ts est chargé hors des alias tsconfig.
 import { assertSentryDsnAtBuild } from "./src/lib/sentry-build-guard";
-import { securityHeaders } from "./src/lib/security-headers";
+import {
+  GUEST_PAGE_HEADERS,
+  securityHeaders,
+} from "./src/lib/security-headers";
 
 // next-intl sans routage i18n (ADR-007) : la locale vient de src/i18n/request.ts.
 const withNextIntl = createNextIntlPlugin("./src/i18n/request.ts");
@@ -50,6 +53,8 @@ const nextConfig: NextConfig = {
           isProduction: process.env.NODE_ENV === "production",
         }),
       },
+      // Page invitée : après la règle commune, qui sinon imposerait son Referrer-Policy.
+      { source: "/l/:path*", headers: GUEST_PAGE_HEADERS },
     ];
   },
   turbopack: {

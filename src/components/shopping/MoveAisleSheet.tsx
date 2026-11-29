@@ -18,6 +18,7 @@ import type { ShoppingItem } from "@/modules/shopping/list-view";
 
 import { ListSheet } from "./ListSheet";
 import { SavingStatus } from "./SavingStatus";
+import { useTrackWrite } from "./ShoppingSyncProvider";
 
 type MoveAisleSheetProps = {
   item: ShoppingItem;
@@ -34,6 +35,7 @@ export function MoveAisleSheet({
   returnFocusRef,
 }: MoveAisleSheetProps) {
   const t = useTranslations("shopping");
+  const trackWrite = useTrackWrite();
   const tAisles = useTranslations("shopping.aisles");
   const [pending, startTransition] = useTransition();
   const [failed, setFailed] = useState(false);
@@ -53,7 +55,7 @@ export function MoveAisleSheet({
     setFailed(false);
     startTransition(async () => {
       const outcome = await settleAction(() =>
-        moveShoppingItemToAisle(item.id, aisleKey),
+        trackWrite(() => moveShoppingItemToAisle(item.id, aisleKey)),
       );
       // Après un `await`, une mise à jour sort de la transition : remise dedans (gotchas).
       startTransition(() => {

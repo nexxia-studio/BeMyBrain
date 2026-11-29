@@ -762,3 +762,186 @@ describe("verrou d'import de dnd-kit", () => {
     expect(errors).toHaveLength(1);
   });
 });
+
+describe("frontière du pool invité (BRAIN-9, tâche 23)", () => {
+  const code =
+    'import { guestReadList } from "@/db/guest-db";\nexport const x = guestReadList;\n';
+
+  it.each([
+    "src/modules/shopping/queries.ts",
+    "src/components/shopping/probe.tsx",
+    "src/lib/probe.ts",
+    "src/app/(app)/lists/probe.ts",
+  ])("eslint refuse @/db/guest-db dans %s", async (filePath) => {
+    expect(
+      (await restrictedImportRules(code, filePath)).length,
+    ).toBeGreaterThan(0);
+  });
+
+  it("eslint refuse un import relatif de guest-db hors de la page invitée", async () => {
+    const relative =
+      'import { guestReadList } from "../db/guest-db";\nexport const x = guestReadList;\n';
+    expect(
+      (await restrictedImportRules(relative, "src/components/probe.tsx"))
+        .length,
+    ).toBeGreaterThan(0);
+  });
+
+  it.each(["src/app/l/[token]/actions.ts", "src/app/l/[token]/page.tsx"])(
+    "eslint autorise @/db/guest-db dans %s",
+    async (filePath) => {
+      const messages = await restrictedImportRules(code, filePath);
+      expect(messages).toEqual([]);
+    },
+  );
+
+  it("la page invitée n'a pas accès au reste de src/db", async () => {
+    for (const mod of [
+      "@/db/client",
+      "@/db/admin",
+      "@/db/pool",
+      "@/db/user-db",
+    ]) {
+      const probe = `import * as m from "${mod}";\nexport const x = m;\n`;
+      expect(
+        (await restrictedImportRules(probe, "src/app/l/[token]/actions.ts"))
+          .length,
+      ).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe("page invitée : frontière complète (BRAIN-9, tâche 23, correctif)", () => {
+  const PAGE = "src/app/l/[token]/actions.ts";
+
+  it.each([
+    "@/../src/db/client",
+    "@/../src/db/schema",
+    "@/../src/db/guest-db",
+    "@/db/client",
+    "@/db/schema",
+    "src/db/client",
+    "../../../db/client",
+  ])("la page invitée refuse l'import de %s", async (mod) => {
+    const probe = `import * as m from "${mod}";\nexport const x = m;\n`;
+    expect((await restrictedImportRules(probe, PAGE)).length).toBeGreaterThan(
+      0,
+    );
+  });
+
+  it("la page invitée refuse le type importé de @/db/client", async () => {
+    const probe = 'export type T = typeof import("@/db/client");\n';
+    expect((await restrictedImportRules(probe, PAGE)).length).toBeGreaterThan(
+      0,
+    );
+  });
+
+  it("la page invitée accepte le type importé de @/db/guest-db", async () => {
+    const probe = 'export type T = typeof import("@/db/guest-db");\n';
+    expect(await restrictedImportRules(probe, PAGE)).toEqual([]);
+  });
+
+  it.each([
+    'import { x } from "@/app/l/[token]/reexport";\nexport const y = x;\n',
+    'export { x } from "@/app/l/[token]/reexport";\n',
+    'export * from "@/app/l/[token]/reexport";\n',
+    'export const y = import("@/app/l/[token]/reexport");\n',
+  ])("src/modules refuse d'importer la page invitée : %s", async (code) => {
+    expect(
+      (await restrictedImportRules(code, "src/modules/shopping/queries.ts"))
+        .length,
+    ).toBeGreaterThan(0);
+  });
+
+  it.each(["src/components/probe.tsx", "src/lib/probe.ts", "src/db/probe.ts"])(
+    "%s refuse d'importer la page invitée",
+    async (file) => {
+      const code =
+        'import { x } from "@/app/l/[token]/reexport";\nexport { x };\n';
+      expect((await restrictedImportRules(code, file)).length).toBeGreaterThan(
+        0,
+      );
+    },
+  );
+
+  it("la page invitée peut s'importer elle-même par l'alias", async () => {
+    const code = 'import { x } from "@/app/l/[token]/helper";\nexport { x };\n';
+    expect(await restrictedImportRules(code, PAGE)).toEqual([]);
+  });
+});
+
+describe("lecture réservée de DATABASE_GUEST_URL (BRAIN-9, tâche 23, correctif)", () => {
+  it.each([
+    "export const a = process.env.DATABASE_GUEST_URL;\n",
+    'export const a = process.env["DATABASE_GUEST_URL"];\n',
+    "export const { DATABASE_GUEST_URL: a } = process.env;\n",
+  ])("refuse la lecture hors env.ts : %s", async (code) => {
+    for (const file of [
+      "src/lib/probe.ts",
+      "src/modules/shopping/probe.ts",
+      "src/db/probe.ts",
+      "src/app/l/[token]/probe.ts",
+    ]) {
+      expect((await restrictedImportRules(code, file)).length).toBeGreaterThan(
+        0,
+      );
+    }
+  });
+
+  it("autorise la lecture dans src/env.ts", async () => {
+    const code = "export const a = process.env.DATABASE_GUEST_URL;\n";
+    expect(await restrictedImportRules(code, "src/env.ts")).toEqual([]);
+  });
+
+  it.each([
+    'import { getGuestDatabaseUrl } from "@/env";\nexport const a = getGuestDatabaseUrl;\n',
+    'export { getGuestDatabaseUrl } from "@/env";\n',
+    'import * as e from "@/env";\nexport const a = e.getGuestDatabaseUrl;\n',
+  ])("refuse getGuestDatabaseUrl hors guest-db.ts : %s", async (code) => {
+    expect(
+      (await restrictedImportRules(code, "src/lib/probe.ts")).length,
+    ).toBeGreaterThan(0);
+  });
+
+  it("autorise getGuestDatabaseUrl dans src/db/guest-db.ts", async () => {
+    const code =
+      'import { getGuestDatabaseUrl } from "@/env";\nexport const a = getGuestDatabaseUrl;\n';
+    expect(await restrictedImportRules(code, "src/db/guest-db.ts")).toEqual([]);
+  });
+
+  it.each([
+    [
+      "src/components/shopping/GuestList.tsx",
+      "@/app/(app)/lists/shopping/actions",
+    ],
+    [
+      "src/components/shopping/GuestList.tsx",
+      "../../app/(app)/lists/shopping/actions",
+    ],
+    [
+      "src/components/shopping/QuickAddField.tsx",
+      "@/app/(app)/lists/shopping/actions",
+    ],
+    ["src/app/l/[token]/probe.ts", "@/app/(app)/lists/shopping/actions"],
+    ["src/app/l/[token]/probe.ts", "../../(app)/lists/shopping/actions"],
+  ])(
+    "refuse l'import des actions du propriétaire depuis %s (%s)",
+    async (file, source) => {
+      const code = `import { a } from "${source}";\nexport const x = a;\n`;
+      expect((await restrictedImportRules(code, file)).length).toBeGreaterThan(
+        0,
+      );
+    },
+  );
+
+  it("autorise l'import de src/app/(app) depuis le champ propriétaire (ShoppingQuickAdd)", async () => {
+    const code =
+      'import { a } from "@/app/(app)/lists/shopping/actions";\nexport const x = a;\n';
+    expect(
+      await restrictedImportRules(
+        code,
+        "src/components/shopping/ShoppingQuickAdd.tsx",
+      ),
+    ).toEqual([]);
+  });
+});

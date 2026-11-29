@@ -1,6 +1,6 @@
 // Branches Neon de la CI (ADR-010) : crée ou retrouve une branche `ci/…` ou `preview/…`, réinitialise sur
 // CETTE branche les mots de passe du rôle propriétaire et d'app_backend (jamais ceux hérités du parent),
-// publie les deux URL dans $GITHUB_ENV après les avoir masquées, ou supprime la branche.
+// publie les URL demandées dans $GITHUB_ENV après les avoir masquées, ou supprime la branche.
 // Avec --auth-env, publie aussi les NEON_AUTH_* de l'instance Neon Auth propre à la branche
 // (GET …/branches/{id}/auth, doc Neon « Manage Managed Better Auth via the API »). La commande trust
 // ajoute une origine aux domaines de confiance Neon Auth de la branche (doc Neon « Configure trusted domains »).
@@ -8,8 +8,9 @@
 // (URL, hôte) ne sont pas masquées et s'afficheraient dans le bloc `env:` des étapes suivantes.
 //
 // Usage :
-//   node scripts/ci/neon-branch.mjs create <nom> [--owner-env <VAR>] [--app-env <VAR>] [--ttl-hours <n>] [--auth-env]
-//   (au moins une des trois sorties ; les deux mots de passe sont toujours réinitialisés, seule l'URL
+//   node scripts/ci/neon-branch.mjs create <nom> [--owner-env <VAR>] [--app-env <VAR>] [--guest-env <VAR>] [--ttl-hours <n>] [--auth-env]
+//   (au moins une des sorties ; le propriétaire et app_backend sont toujours réinitialisés, app_guest seulement
+//   avec --guest-env (rôle créé par la migration 0013 : branche déjà migrée), seule l'URL
 //   demandée est écrite. Branche du même nom retrouvée : réutilisée, mots de passe réinitialisés.)
 //   node scripts/ci/neon-branch.mjs trust <nom>      (origine lue dans TRUSTED_ORIGIN)
 //   node scripts/ci/neon-branch.mjs delete <nom>
@@ -17,11 +18,13 @@
 // NEON_PARENT_BRANCH (défaut test), NEON_DATABASE (défaut neondb), NEON_OWNER_ROLE (défaut neondb_owner) ;
 // DEFAULT_GIT_BRANCH (branche par défaut du dépôt), exigée pour une branche preview/ : sa preview est refusée.
 // Messages : jamais d'hôte, d'URL, de mot de passe ni de corps de réponse de l'API.
+import { randomBytes } from "node:crypto";
 import { appendFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 const API = "https://console.neon.tech/api/v2";
 const APP_ROLE = "app_backend";
+const GUEST_ROLE = "app_guest";
 const MANAGED_NAME = /^(ci|preview)\/(?!.*\.\.)[A-Za-z0-9._/-]+$/;
 // Doc Neon « Operations » : succès = finished ou skipped ; échec = failed, error, cancelled.
 const DONE = new Set(["finished", "skipped"]);
@@ -31,7 +34,7 @@ const POLL_LIMIT = 90; // 3 min
 const LOCKED_RETRIES = 5;
 
 /**
- * @typedef {{ apiKey: string, projectId: string, fetch: typeof fetch, sleep?: (ms: number) => Promise<void> }} Api
+ * @typedef {{ apiKey: string, projectId: string, fetch: typeof fetch, sleep?: (ms: number) => Promise<void>, randomPassword?: () => string }} Api
  * @typedef {{ id: string, name: string, default?: boolean, protected?: boolean }} Branch
  * @typedef {{ id: string, status: string }} Operation
  */
@@ -77,14 +80,17 @@ export function redactPath(path) {
 async function call(api, path, init = {}, options = {}) {
   const sleep = api.sleep ?? defaultSleep;
   for (let attempt = 0; ; attempt++) {
-    const response = await api.fetch(`${API}/projects/${api.projectId}${path}`, {
-      ...init,
-      headers: {
-        Accept: "application/json",
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${api.apiKey}`,
+    const response = await api.fetch(
+      `${API}/projects/${api.projectId}${path}`,
+      {
+        ...init,
+        headers: {
+          Accept: "application/json",
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${api.apiKey}`,
+        },
       },
-    });
+    );
     // 423 : projet verrouillé par une opération en cours (doc Neon « Operations ») → réessai.
     if (response.status === 423 && attempt < LOCKED_RETRIES) {
       await sleep(POLL_MS * 2 ** attempt);
@@ -93,7 +99,9 @@ async function call(api, path, init = {}, options = {}) {
     if (response.status === 404 && options.allowNotFound) return null;
     if (!response.ok) {
       // Corps de la réponse jamais affiché : il peut citer un hôte.
-      throw new Error(`API Neon : HTTP ${response.status} sur ${init.method ?? "GET"} ${redactPath(path)}.`);
+      throw new Error(
+        `API Neon : HTTP ${response.status} sur ${init.method ?? "GET"} ${redactPath(path)}.`,
+      );
     }
     // Certaines écritures (ajout d'un domaine de confiance) répondent sans corps : null plutôt qu'une erreur.
     const text = await response.text();
@@ -107,8 +115,10 @@ async function waitForOperations(api, operations = []) {
   for (const { id, status: initial } of operations) {
     let status = initial;
     for (let poll = 0; !DONE.has(status); poll++) {
-      if (FAILED.has(status)) throw new Error(`Une opération Neon en échec (${status}).`);
-      if (poll >= POLL_LIMIT) throw new Error("Opération Neon trop longue : abandon.");
+      if (FAILED.has(status))
+        throw new Error(`Une opération Neon en échec (${status}).`);
+      if (poll >= POLL_LIMIT)
+        throw new Error("Opération Neon trop longue : abandon.");
       await sleep(POLL_MS);
       ({
         operation: { status },
@@ -119,7 +129,10 @@ async function waitForOperations(api, operations = []) {
 
 /** @param {Api} api @param {string} name @returns {Promise<Branch | undefined>} */
 async function findBranch(api, name) {
-  const { branches } = await call(api, `/branches?search=${encodeURIComponent(name)}`);
+  const { branches } = await call(
+    api,
+    `/branches?search=${encodeURIComponent(name)}`,
+  );
   return branches.find((/** @type {Branch} */ b) => b.name === name);
 }
 
@@ -138,10 +151,43 @@ async function resetPassword(api, branchId, role) {
 }
 
 /**
+ * Mot de passe d'app_guest : posé par ALTER ROLE (SQL sur HTTP de Neon, sans dépendance) avec l'URL propriétaire.
+ * L'API Neon refuse reset_password (HTTP 422) pour un rôle créé sans mot de passe : il y est « no_login ».
+ * Hexadécimal seulement : ALTER ROLE n'accepte pas de paramètre, le littéral ne doit rien contenir d'autre.
+ * @param {Api} api @param {string} ownerUrl
+ */
+async function setGuestPassword(api, ownerUrl) {
+  const password = (
+    api.randomPassword ?? (() => randomBytes(24).toString("hex"))
+  )();
+  if (!/^[0-9a-f]{32,}$/.test(password))
+    throw new Error("Mot de passe généré refusé.");
+  const response = await api.fetch(`https://${new URL(ownerUrl).host}/sql`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "Neon-Connection-String": ownerUrl,
+    },
+    body: JSON.stringify({
+      query: `ALTER ROLE ${GUEST_ROLE} WITH PASSWORD '${password}'`,
+      params: [],
+    }),
+  });
+  // Corps jamais affiché : il peut citer un hôte.
+  if (!response.ok) {
+    throw new Error(
+      `Pose du mot de passe d'${GUEST_ROLE} en échec (HTTP ${response.status}) : migration 0013 appliquée ?`,
+    );
+  }
+  return password;
+}
+
+/**
  * Crée la branche depuis `parent` (ou retrouve celle du même nom et repousse son expiration),
  * réinitialise les mots de passe du propriétaire et d'app_backend sur cette branche, renvoie les URL.
  * @param {Api} api
- * @param {{ name: string, parent: string, database: string, ownerRole: string, appRole?: string, expiresAt?: string }} options
+ * Avec `withGuest`, pose aussi le mot de passe d'app_guest (créé par la migration 0013 : la branche doit déjà être migrée).
+ * @param {{ name: string, parent: string, database: string, ownerRole: string, appRole?: string, expiresAt?: string, withGuest?: boolean }} options
  */
 export async function createBranch(api, options) {
   assertManagedBranchName(options.name);
@@ -182,7 +228,6 @@ export async function createBranch(api, options) {
   // Une branche fille hérite des mots de passe de son parent : on les remplace avant tout usage.
   const ownerPassword = await resetPassword(api, branchId, options.ownerRole);
   const appPassword = await resetPassword(api, branchId, appRole);
-
   // Gabarit (hôte, base, options) seulement : son mot de passe n'est jamais réutilisé.
   const query = new URLSearchParams({
     branch_id: branchId,
@@ -190,6 +235,12 @@ export async function createBranch(api, options) {
     role_name: options.ownerRole,
   });
   const { uri: templateUrl } = await call(api, `/connection_uri?${query}`);
+  const guestPassword = options.withGuest
+    ? await setGuestPassword(
+        api,
+        withRole(templateUrl, options.ownerRole, ownerPassword),
+      )
+    : undefined;
   return {
     branchId,
     created: !existing,
@@ -198,6 +249,10 @@ export async function createBranch(api, options) {
     appPassword,
     ownerUrl: withRole(templateUrl, options.ownerRole, ownerPassword),
     appUrl: withRole(templateUrl, appRole, appPassword),
+    guestPassword,
+    guestUrl: guestPassword
+      ? withRole(templateUrl, GUEST_ROLE, guestPassword)
+      : undefined,
   };
 }
 
@@ -219,7 +274,12 @@ export async function deleteBranch(api, name) {
  * @param {Api} api @param {string} branchId
  */
 export async function getAuthConfig(api, branchId) {
-  const auth = await call(api, `/branches/${branchId}/auth`, {}, { allowNotFound: true });
+  const auth = await call(
+    api,
+    `/branches/${branchId}/auth`,
+    {},
+    { allowNotFound: true },
+  );
   if (!auth) {
     throw new Error(
       "Neon Auth absent de la branche : l'activer sur la branche parente, puis recréer la branche de preview.",
@@ -238,7 +298,9 @@ export async function getAuthConfig(api, branchId) {
   const jwks = https(auth.jwks_url);
   if (!base || !jwks || jwks.origin !== base.origin) {
     // Valeurs jamais citées : elles portent l'hôte de la branche.
-    throw new Error("Neon Auth : configuration Neon Auth inattendue (base_url ou jwks_url).");
+    throw new Error(
+      "Neon Auth : configuration Neon Auth inattendue (base_url ou jwks_url).",
+    );
   }
   return {
     baseUrl: /** @type {string} */ (auth.base_url),
@@ -253,11 +315,17 @@ function assertOrigin(origin) {
   let ok = false;
   try {
     const url = new URL(origin);
-    ok = url.protocol === "https:" && url.origin === origin && !origin.includes("*");
+    ok =
+      url.protocol === "https:" &&
+      url.origin === origin &&
+      !origin.includes("*");
   } catch {
     ok = false;
   }
-  if (!ok) throw new Error("Domaine de confiance refusé : origine https exacte attendue.");
+  if (!ok)
+    throw new Error(
+      "Domaine de confiance refusé : origine https exacte attendue.",
+    );
 }
 
 /**
@@ -270,11 +338,16 @@ export async function trustOrigin(api, name, origin) {
   const branch = await findBranch(api, name);
   if (!branch) throw new Error("Branche introuvable.");
   if (branch.default || branch.protected) {
-    throw new Error("Branche protégée ou par défaut : domaine de confiance refusé.");
+    throw new Error(
+      "Branche protégée ou par défaut : domaine de confiance refusé.",
+    );
   }
   const path = `/branches/${branch.id}/auth/domains`;
   const { domains = [] } = (await call(api, path)) ?? {};
-  if (domains.some((/** @type {{ domain: string }} */ d) => d.domain === origin)) return false;
+  if (
+    domains.some((/** @type {{ domain: string }} */ d) => d.domain === origin)
+  )
+    return false;
   await call(api, path, {
     method: "POST",
     body: JSON.stringify({ domain: origin, auth_provider: "better_auth" }),
@@ -283,13 +356,17 @@ export async function trustOrigin(api, name, origin) {
 }
 
 /** Valeurs à masquer d'une configuration Neon Auth : hôte, son premier segment, origine, URL. */
-function authSecretsOf(/** @type {Awaited<ReturnType<typeof getAuthConfig>>} */ auth) {
+function authSecretsOf(
+  /** @type {Awaited<ReturnType<typeof getAuthConfig>>} */ auth,
+) {
   const host = new URL(auth.baseUrl).hostname;
   return [host.split(".")[0], host, auth.issuer, auth.baseUrl, auth.jwksUrl];
 }
 
 /** Valeurs à masquer : hôte direct et pooler, leur premier segment (endpoint), mots de passe, URL. */
-function secretsOf(/** @type {Awaited<ReturnType<typeof createBranch>>} */ result) {
+function secretsOf(
+  /** @type {Awaited<ReturnType<typeof createBranch>>} */ result,
+) {
   const template = new URL(result.templateUrl);
   const host = template.hostname;
   const endpoint = host.split(".")[0].replace(/-pooler$/, "");
@@ -308,6 +385,13 @@ function secretsOf(/** @type {Awaited<ReturnType<typeof createBranch>>} */ resul
     result.templateUrl,
     result.ownerUrl,
     result.appUrl,
+    ...(result.guestPassword && result.guestUrl
+      ? [
+          result.guestPassword,
+          encodeURIComponent(result.guestPassword),
+          result.guestUrl,
+        ]
+      : []),
   ];
 }
 
@@ -325,7 +409,8 @@ function required(name, value) {
 
 /** Ligne KEY=valeur pour $GITHUB_ENV / $GITHUB_OUTPUT ; refuse un retour à la ligne (injection). */
 function line(/** @type {string} */ key, /** @type {string} */ value) {
-  if (/[\r\n]/.test(key + value)) throw new Error(`${key} : valeur multiligne refusée.`);
+  if (/[\r\n]/.test(key + value))
+    throw new Error(`${key} : valeur multiligne refusée.`);
   return `${key}=${value}\n`;
 }
 
@@ -342,7 +427,9 @@ export async function run(argv, env, io) {
     name.startsWith("preview/") &&
     name === `preview/${required("DEFAULT_GIT_BRANCH", env.DEFAULT_GIT_BRANCH)}`
   ) {
-    throw new Error("Nom de branche refusé : preview de la branche par défaut du dépôt.");
+    throw new Error(
+      "Nom de branche refusé : preview de la branche par défaut du dépôt.",
+    );
   }
   /** @type {Api} */
   const api = {
@@ -350,10 +437,15 @@ export async function run(argv, env, io) {
     projectId: required("NEON_PROJECT_ID", env.NEON_PROJECT_ID),
     fetch: io.fetch,
     sleep: io.sleep,
+    randomPassword: io.randomPassword,
   };
 
   if (command === "trust") {
-    const added = await trustOrigin(api, name, required("TRUSTED_ORIGIN", env.TRUSTED_ORIGIN));
+    const added = await trustOrigin(
+      api,
+      name,
+      required("TRUSTED_ORIGIN", env.TRUSTED_ORIGIN),
+    );
     io.log(
       added
         ? `Domaine de confiance ajouté à Neon Auth de ${name}.`
@@ -363,16 +455,24 @@ export async function run(argv, env, io) {
   }
   if (command === "delete") {
     const deleted = await deleteBranch(api, name);
-    io.log(deleted ? `Branche ${name} supprimée.` : `Branche ${name} absente : rien à supprimer.`);
+    io.log(
+      deleted
+        ? `Branche ${name} supprimée.`
+        : `Branche ${name} absente : rien à supprimer.`,
+    );
     return;
   }
-  if (command !== "create") throw new Error("Commande inconnue : create, trust ou delete.");
+  if (command !== "create")
+    throw new Error("Commande inconnue : create, trust ou delete.");
 
   const ownerEnv = option(args, "--owner-env");
   const appEnv = option(args, "--app-env");
+  const guestEnv = option(args, "--guest-env");
   const withAuth = args.includes("--auth-env");
-  if (!ownerEnv && !appEnv && !withAuth) {
-    throw new Error("create : --owner-env, --app-env ou --auth-env attendu (sinon rien n'est publié).");
+  if (!ownerEnv && !appEnv && !guestEnv && !withAuth) {
+    throw new Error(
+      "create : --owner-env, --app-env, --guest-env ou --auth-env attendu (sinon rien n'est publié).",
+    );
   }
   const ttlHours = Number(option(args, "--ttl-hours") ?? 0);
   const githubEnv = required("GITHUB_ENV", env.GITHUB_ENV);
@@ -382,10 +482,13 @@ export async function run(argv, env, io) {
     parent: env.NEON_PARENT_BRANCH || "test",
     database: env.NEON_DATABASE || "neondb",
     ownerRole: env.NEON_OWNER_ROLE || "neondb_owner",
+    withGuest: Boolean(guestEnv),
     // Filet de sécurité : Neon supprime seule la branche si personne ne l'a fait avant.
     expiresAt:
       ttlHours > 0
-        ? new Date(Date.now() + ttlHours * 3_600_000).toISOString().replace(/\.\d{3}Z$/, "Z")
+        ? new Date(Date.now() + ttlHours * 3_600_000)
+            .toISOString()
+            .replace(/\.\d{3}Z$/, "Z")
         : undefined,
   });
 
@@ -394,12 +497,17 @@ export async function run(argv, env, io) {
 
   // Masques d'abord : aucune valeur ne doit atteindre le journal avant eux.
   const secrets = [...secretsOf(result), ...(auth ? authSecretsOf(auth) : [])];
-  for (const value of new Set(secrets)) if (value) io.log(`::add-mask::${value}`);
+  // Seulement sous GitHub Actions : ailleurs, la ligne imprimerait le secret en clair (gotcha).
+  if (env.GITHUB_ACTIONS) {
+    for (const value of new Set(secrets))
+      if (value) io.log(`::add-mask::${value}`);
+  }
 
   appendFileSync(
     githubEnv,
     (ownerEnv ? line(ownerEnv, result.ownerUrl) : "") +
       (appEnv ? line(appEnv, result.appUrl) : "") +
+      (guestEnv && result.guestUrl ? line(guestEnv, result.guestUrl) : "") +
       (auth
         ? line("NEON_AUTH_BASE_URL", auth.baseUrl) +
           line("NEON_AUTH_JWKS_URL", auth.jwksUrl) +
@@ -407,17 +515,21 @@ export async function run(argv, env, io) {
           line("NEON_AUTH_AUDIENCE", auth.audience)
         : ""),
   );
-  if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, line("branch_id", result.branchId));
+  if (env.GITHUB_OUTPUT)
+    appendFileSync(env.GITHUB_OUTPUT, line("branch_id", result.branchId));
   io.log(
-    `Branche ${name} ${result.created ? "créée" : "réutilisée"} ; mots de passe réinitialisés ; ${[ownerEnv, appEnv, auth && "NEON_AUTH_*"].filter(Boolean).join(" et ")} posées.`,
+    `Branche ${name} ${result.created ? "créée" : "réutilisée"} ; mots de passe réinitialisés ; ${[ownerEnv, appEnv, guestEnv, auth && "NEON_AUTH_*"].filter(Boolean).join(" et ")} posées.`,
   );
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
-  run(process.argv.slice(2), process.env, { fetch, log: (l) => console.log(l) }).catch(
-    (/** @type {unknown} */ error) => {
-      console.error(error instanceof Error ? error.message : "neon-branch en échec.");
-      process.exitCode = 1;
-    },
-  );
+  run(process.argv.slice(2), process.env, {
+    fetch,
+    log: (l) => console.log(l),
+  }).catch((/** @type {unknown} */ error) => {
+    console.error(
+      error instanceof Error ? error.message : "neon-branch en échec.",
+    );
+    process.exitCode = 1;
+  });
 }

@@ -8,6 +8,8 @@ const requireSessionWithToken = vi.hoisted(() => vi.fn());
 const loadShoppingList = vi.hoisted(() => vi.fn());
 const listProps = vi.hoisted(() => vi.fn());
 const headerProps = vi.hoisted(() => vi.fn());
+const syncProps = vi.hoisted(() => vi.fn());
+const getShoppingRealtimeToken = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/session", () => ({ requireSessionWithToken }));
 vi.mock("@/modules/shopping/load", () => ({ loadShoppingList }));
@@ -21,8 +23,16 @@ vi.mock("@/components/shell/PageHeader", () => ({
     return <h1>{props.title}</h1>;
   },
 }));
-vi.mock("@/components/shopping/QuickAddField", () => ({
-  QuickAddField: () => <div data-testid="quick-add" />,
+vi.mock("@/components/shopping/ShoppingQuickAdd", () => ({
+  ShoppingQuickAdd: () => <div data-testid="quick-add" />,
+}));
+vi.mock("@/components/shopping/ShareSheet", () => ({ ShareSheet: () => null }));
+vi.mock("./realtime-token", () => ({ getShoppingRealtimeToken }));
+vi.mock("@/components/shopping/ShoppingSyncProvider", () => ({
+  ShoppingSyncProvider: (props: { children: React.ReactNode }) => {
+    syncProps(props);
+    return props.children;
+  },
 }));
 vi.mock("@/components/shopping/ShoppingList", () => ({
   ShoppingList: (props: unknown) => {
@@ -50,7 +60,7 @@ describe("page /lists/shopping", () => {
     loadShoppingList.mockResolvedValue({
       id: null,
       name: "Courses",
-      rev: 0,
+      rev: 12,
       order,
       aisles,
     });
@@ -60,7 +70,13 @@ describe("page /lists/shopping", () => {
     expect(loadShoppingList).toHaveBeenCalledWith("jeton", SESSION.workspaceId);
     expect(screen.getByRole("heading", { name: "Courses" })).toBeTruthy();
     expect(headerProps).toHaveBeenCalledWith(
-      expect.objectContaining({ contextFilter: false }),
+      expect.objectContaining({
+        contextFilter: false,
+        actions: expect.anything(),
+      }),
+    );
+    expect(syncProps).toHaveBeenCalledWith(
+      expect.objectContaining({ rev: 12, getToken: getShoppingRealtimeToken }),
     );
     expect(listProps).toHaveBeenCalledWith({
       aisles,

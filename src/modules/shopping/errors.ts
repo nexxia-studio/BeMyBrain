@@ -1,4 +1,5 @@
 import { DomainError, INVALID_PARAMS_MESSAGE } from "@/lib/errors";
+import { uuidSchema } from "@/modules/core/schemas";
 
 export type ShoppingErrorCode =
   /** Paramètre refusé : aucune requête n'est envoyée (libellé vide, workspace qui n'est pas un uuid). */
@@ -23,3 +24,10 @@ export const SHOPPING_ERROR_MESSAGES: Record<ShoppingErrorCode, string> = {
   label_too_long: "The item label is limited to 80 characters.",
   list_full: "The shopping list is full (300 items maximum).",
 };
+
+/** Workspace de la session : un uuid, sinon invalid_params avant toute requête. */
+export function parseWorkspace(workspaceId: unknown): string {
+  const result = uuidSchema.safeParse(workspaceId);
+  if (!result.success) throw new ShoppingError("invalid_params");
+  return result.data;
+}

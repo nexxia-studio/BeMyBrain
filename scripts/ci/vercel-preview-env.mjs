@@ -1,5 +1,5 @@
 // Variables de runtime des previews Vercel (ADR-010, option A) : la CI pose sur Vercel, limitées à la
-// branche git de la PR, l'URL app_backend et les NEON_AUTH_* de la branche Neon `preview/<branche>`,
+// branche git de la PR, les URL app_backend et app_guest et les NEON_AUTH_* de la branche Neon `preview/<branche>`,
 // redéploie la branche, puis publie l'origine stable de la preview (alias de branche). À la fermeture
 // de la PR, supprime ces variables. Jamais DATABASE_URL (l'app la refuse au runtime Vercel).
 // Sans dépendance (Node 24 : fetch global). API REST Vercel, doc « Vercel REST API » :
@@ -27,6 +27,7 @@ const API = "https://api.vercel.com";
 /** Variables posées sur chaque preview. DATABASE_URL n'y figure jamais (ADR-010). */
 export const PREVIEW_KEYS = Object.freeze([
   "DATABASE_AUTHENTICATED_URL",
+  "DATABASE_GUEST_URL",
   "NEON_AUTH_BASE_URL",
   "NEON_AUTH_JWKS_URL",
   "NEON_AUTH_ISSUER",

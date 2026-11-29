@@ -26,6 +26,47 @@ describe("workflow CI", () => {
   });
 });
 
+describe("app_guest en CI", () => {
+  const ci = workflow("ci.yml");
+  const tests = job(ci, "tests");
+
+  it("le mot de passe d'app_guest est posé après la migration, avant les tests, sans clé d'API", () => {
+    const migrate = tests.indexOf("pnpm db:migrate:test");
+    const guest = tests.indexOf("scripts/ci/guest-password.mjs");
+    const suite = tests.indexOf("- run: pnpm test");
+
+    expect(migrate).toBeGreaterThan(-1);
+    expect(guest).toBeGreaterThan(migrate);
+    expect(suite).toBeGreaterThan(guest);
+    const step = tests.slice(tests.indexOf("- name: Poser le mot de passe d'app_guest"), suite);
+    expect(step).toContain("--guest-env DATABASE_TEST_GUEST_URL");
+    expect(step).toContain('NODE_OPTIONS: ""');
+    expect(step).toContain('BASH_ENV: ""');
+    expect(step).not.toMatch(/secrets\./);
+  });
+
+  it("NEON_API_KEY reste avant pnpm install dans le job Tests", () => {
+    expect(tests.lastIndexOf("secrets.NEON_API_KEY")).toBeLessThan(
+      tests.indexOf("- run: pnpm install"),
+    );
+  });
+
+  it("la preview reçoit DATABASE_GUEST_URL dans le job de publication, jamais dans le job de migration", () => {
+    const preview = workflow("preview-database.yml");
+
+    expect(job(preview, "publish-preview")).toContain("--guest-env DATABASE_GUEST_URL");
+    expect(job(preview, "migrate-preview")).not.toContain("--guest-env");
+  });
+
+  it("aucune URL ni mot de passe d'app_guest en vars.* ou en clair dans un workflow", () => {
+    for (const name of readdirSync(join(process.cwd(), ".github/workflows"))) {
+      const text = workflow(name);
+      expect(text, name).not.toMatch(/vars\.\w*GUEST/);
+      expect(text, name).not.toMatch(/GUEST_(URL|PASSWORD): /);
+    }
+  });
+});
+
 describe("workflow des previews", () => {
   const source = workflow("preview-database.yml");
 
@@ -171,6 +212,56 @@ describe("workflow de production", () => {
     expect(source).not.toMatch(
       /actions: read|contents: write|id-token|pull-requests|deployments|write-all/,
     );
+  });
+});
+
+describe("workflow du mot de passe app_guest en production", () => {
+  const source = workflow("guest-password-production.yml");
+
+  it("à la main seulement, sur main, dans l'environnement production, permissions minimales", () => {
+    expect(source).toMatch(/\non:\n {2}workflow_dispatch:\n\npermissions:\n {2}contents: read\n/);
+    expect(source).not.toMatch(/pull_request|push:|schedule:|workflow_run/);
+    expect(source).toContain("if: github.ref == 'refs/heads/main'");
+    expect(source.match(/\n {4}environment: production\n/g)).toHaveLength(1);
+    expect(source).not.toMatch(/write-all|contents: write|id-token|statuses/);
+  });
+
+  it("aucune installation, toute action épinglée par SHA, aucune persistance d'identifiants", () => {
+    expect(source).not.toMatch(/pnpm|npm |npx|corepack|cache:/);
+    const uses = [...source.matchAll(/^\s*- uses: (.+)$/gm)].map((m) => m[1]);
+    expect(uses.length).toBeGreaterThan(0);
+    for (const use of uses) expect(use).toMatch(/@[0-9a-f]{40} # v[\d.]+$/);
+    expect(source).toContain("persist-credentials: false");
+  });
+
+  it("la base et le jeton Vercel vont à l'étape qui en a besoin, jamais au niveau du job, rien dans GITHUB_ENV", () => {
+    const [first, second] = source.split("- name: Redéployer la production");
+    expect(first).toContain("DATABASE_URL: ${{ secrets.DATABASE_URL }}");
+    expect(first).toContain("VERCEL_TOKEN: ${{ secrets.VERCEL_PRODUCTION_TOKEN }}");
+    expect(second).not.toContain("DATABASE_URL");
+    expect(second).toContain("VERCEL_TOKEN: ${{ secrets.VERCEL_PRODUCTION_TOKEN }}");
+    expect(source).not.toMatch(/\n {4}env:/);
+    expect(source).not.toMatch(/GITHUB_ENV|GITHUB_OUTPUT|::set-output/);
+    expect(source).not.toContain("secrets.VERCEL_TOKEN");
+    expect(source.indexOf("guest-password-production.mjs")).toBeLessThan(
+      source.indexOf("vercel-production-deploy.mjs"),
+    );
+  });
+
+  it("redéploie avec les variables que le script de déploiement lit, NODE_OPTIONS et BASH_ENV vidés", () => {
+    for (const line of [
+      "SHA: ${{ github.sha }}",
+      "GITHUB_REPOSITORY_ID: ${{ github.repository_id }}",
+      "GH_TOKEN: ${{ github.token }}",
+      "DEFAULT_GIT_BRANCH: ${{ github.event.repository.default_branch }}",
+    ])
+      expect(source).toContain(line);
+    expect(source.match(/NODE_OPTIONS: ""/g)).toHaveLength(2);
+    expect(source.match(/BASH_ENV: ""/g)).toHaveLength(2);
+  });
+
+  it("partage le groupe de concurrence de la migration, sans annulation", () => {
+    expect(source).toMatch(/group: migrate-production\n {2}cancel-in-progress: false/);
   });
 });
 

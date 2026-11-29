@@ -20,6 +20,13 @@ const ZOD_FINGERPRINT = "jitless";
 const SENTRY_FINGERPRINT = "__SENTRY__";
 // Message console de src/lib/sentry-client.ts : repère le morceau qui porte loadSentry et son chargeur.
 const SENTRY_CLIENT_FINGERPRINT = "Sentry indisponible, erreur non envoyée";
+// Chaîne présente dans tout morceau qui embarque le SDK Ably (en-tête de version de l'API), chargé à la demande par
+// src/components/shopping/useShoppingSync.ts (import("./ably-connection"), tâche 31 de listes).
+const ABLY_FINGERPRINT = "X-Ably-Version";
+// Code d'erreur fixe de useShoppingSync : repère le morceau du hook, d'où part le chargement du SDK.
+const SYNC_HOOK_FINGERPRINT = "token-unavailable";
+const SHOPPING_ROUTE = "/(app)/lists/shopping/page";
+const SHOPPING_ENTRY = "[project]/src/app/(app)/lists/shopping/page";
 
 type BuildManifest = { rootMainFiles: string[]; polyfillFiles: string[] };
 type ClientReferenceManifest = { entryJSFiles: Record<string, string[]> };
@@ -28,16 +35,18 @@ function readJson<T>(file: string): T {
   return JSON.parse(readFileSync(join(NEXT_DIR, file), "utf8")) as T;
 }
 
-function readClientReferenceManifest(): ClientReferenceManifest {
+function readClientReferenceManifest(
+  route: string = ROUTE,
+): ClientReferenceManifest {
   const file = join(
     NEXT_DIR,
-    "server/app/(app)/dashboard/page_client-reference-manifest.js",
+    `server/app${route}_client-reference-manifest.js`,
   );
   const sandbox: { __RSC_MANIFEST?: Record<string, ClientReferenceManifest> } =
     {};
   new Function("globalThis", readFileSync(file, "utf8"))(sandbox);
-  const manifest = sandbox.__RSC_MANIFEST?.[ROUTE];
-  if (!manifest) throw new Error(`manifeste client de ${ROUTE} introuvable`);
+  const manifest = sandbox.__RSC_MANIFEST?.[route];
+  if (!manifest) throw new Error(`manifeste client de ${route} introuvable`);
   return manifest;
 }
 
@@ -93,10 +102,10 @@ function chunksLoadedFrom(start: string, chunks: string[]): string[] {
   return [...loaded];
 }
 
-function initialFiles(): string[] {
+function initialFiles(route: string = ROUTE, entry: string = ENTRY): string[] {
   const build = readJson<BuildManifest>("build-manifest.json");
-  const entries = readClientReferenceManifest().entryJSFiles[ENTRY] ?? [];
-  if (entries.length === 0) throw new Error(`aucune entrée JS pour ${ENTRY}`);
+  const entries = readClientReferenceManifest(route).entryJSFiles[entry] ?? [];
+  if (entries.length === 0) throw new Error(`aucune entrée JS pour ${entry}`);
   return [
     ...new Set([...build.polyfillFiles, ...build.rootMainFiles, ...entries]),
   ];
@@ -135,6 +144,27 @@ describe("bundle initial de /dashboard", () => {
 
     expect(loaded, "aucun morceau chargé par sentry-client").not.toEqual([]);
     expect(loaded.filter(contains(SENTRY_FINGERPRINT))).not.toEqual([]);
+  });
+
+  it("le SDK Ably n'est pas dans le bundle initial de /lists/shopping ni de /dashboard (chargement différé)", () => {
+    expect(
+      initialFiles(SHOPPING_ROUTE, SHOPPING_ENTRY).filter(
+        contains(ABLY_FINGERPRINT),
+      ),
+    ).toEqual([]);
+    expect(initialFiles().filter(contains(ABLY_FINGERPRINT))).toEqual([]);
+  });
+
+  it("témoin : le SDK Ably est dans un morceau chargé à la demande par useShoppingSync", () => {
+    const chunks = readdirSync(join(NEXT_DIR, "static/chunks"))
+      .filter((name) => name.endsWith(".js"))
+      .map((name) => `static/chunks/${name}`);
+    const hook = chunks.filter(contains(SYNC_HOOK_FINGERPRINT));
+    expect(hook, "morceau de useShoppingSync introuvable").not.toEqual([]);
+    const loaded = hook.flatMap((chunk) => chunksLoadedFrom(chunk, chunks));
+
+    expect(loaded, "aucun morceau chargé par useShoppingSync").not.toEqual([]);
+    expect(loaded.filter(contains(ABLY_FINGERPRINT))).not.toEqual([]);
   });
 
   it("témoin : gsap est bien dans un morceau chargé à la demande", () => {

@@ -11,6 +11,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 
@@ -236,6 +237,66 @@ export const shoppingAisleOrder = pgTable(
       to: appBackend,
       using: isMemberAndSelf(t.workspaceId, t.userId),
       withCheck: isMemberAndSelf(t.workspaceId, t.userId),
+    }),
+  ],
+).enableRLS();
+
+// Liens de partage (spec § Partage sans compte, migration drizzle/0012). Un lien actif au plus par liste
+// (index unique partiel). Droits d'app_backend posés à la main dans 0012 : token_hash n'a AUCUN droit de
+// lecture (écrit à la création, comparé seulement par les fonctions guest.*, migration 0013) ;
+// token_ciphertext n'est lu que par revealShareLink ; seul revoked_at se modifie (trigger : une fois, valeur
+// posée par la base) ; pas de DELETE (ni GRANT ni policy). Un lien révoqué reste en base (trace).
+export const shoppingShareLinks = pgTable(
+  "shopping_share_links",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id),
+    listId: uuid("list_id").notNull(),
+    // sha256 hex du jeton (64 caractères minuscules). Jamais lisible par app_backend.
+    tokenHash: text("token_hash").notNull(),
+    // Jeton chiffré (AES-256-GCM, format v1.<base64url>), NULL si SHARE_TOKEN_KEY absente à la création.
+    tokenCiphertext: text("token_ciphertext"),
+    // Posé par la base (utilisateur connecté), hors GRANT : personne n'écrit pour un autre.
+    createdByUserId: uuid("created_by_user_id")
+      .notNull()
+      .default(sql`app.current_user_id()`),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    ...timestamps,
+  },
+  (t) => [
+    foreignKey({
+      name: "shopping_share_links_list_fk",
+      columns: [t.workspaceId, t.listId],
+      foreignColumns: [shoppingLists.workspaceId, shoppingLists.id],
+    }),
+    unique("shopping_share_links_token_hash_unique").on(t.tokenHash),
+    // Un seul lien actif par liste ; sert aussi d'index à la FK composite, à la FK workspace_id et à la
+    // lecture du lien actif. Porte workspace_id : un membre de A visant la liste de B reçoit 23503 (FK
+    // composite), jamais 23505 (pas d'oracle sur les liens d'un autre workspace).
+    uniqueIndex("shopping_share_links_active_list_idx")
+      .on(t.workspaceId, t.listId)
+      .where(sql`${t.revokedAt} is null`),
+    check(
+      "shopping_share_links_token_hash_check",
+      sql`${t.tokenHash} ~ '^[0-9a-f]{64}$'`,
+    ),
+    pgPolicy("shopping_share_links_select", {
+      for: "select",
+      to: appBackend,
+      using: isMember(t.workspaceId),
+    }),
+    pgPolicy("shopping_share_links_insert", {
+      for: "insert",
+      to: appBackend,
+      withCheck: isMember(t.workspaceId),
+    }),
+    pgPolicy("shopping_share_links_update", {
+      for: "update",
+      to: appBackend,
+      using: isMember(t.workspaceId),
+      withCheck: isMember(t.workspaceId),
     }),
   ],
 ).enableRLS();

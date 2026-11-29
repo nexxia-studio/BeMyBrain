@@ -1,18 +1,20 @@
 # Plan — Listes : Courses, Wishlist, Bucket List (BRAIN-9, BRAIN-10)
 
-**Spec** : `spec.md` (validée le 2026-11-28) · **Branche** : `feat/listes` · **Créé le** : 2026-11-28 · **Statut** : à relire par Antoine, rien d'exécuté
+**Spec** : `spec.md` (validée le 2026-11-28) · **Branche** : `feat/listes` · **Créé le** : 2026-11-28 · **Statut** : PR A livrée (#19) ; PR B codée sur `feat/listes-partage` (2026-11-29), non fusionnée
 
 <!-- Une tâche = 1–2 h max, un seul implementer, un seul commit. Si une tâche dépasse, découpe-la. -->
 <!-- [security] = relue seule, puis security-auditor après le reviewer. Toute migration et toute fonction ou action qui écrit est [security]. -->
 
 ## Livraison en trois PR (spec, Q10)
+
 - **PR A — tâches 1 à 17** : base commune + Courses sans partage. Aucune route publique. Branche `feat/listes` (la PR est ouverte sur accord d'Antoine, après la suite complète).
 - **PR B — tâches 18 à 35** : partage par lien + temps réel. Branche `feat/listes-partage`, partie de `main` après la fusion de A. À relire attentivement et à fusionner seule : dépendances, rôle Postgres, secrets Vercel, règle de pare-feu. **Bloquée tant que les gestes d'Antoine de la tâche 18 ne sont pas faits** ; si c'est le cas, passer à la PR C sans rien changer.
 - **PR C — tâches 36 à 49** : Wishlist + Bucket List. Branche `feat/listes-envies`, partie de `main`. Indépendante de B (permutation possible), sauf la tâche 48 qui complète le contrôle segmenté.
-Ordre : A → B → C, permutation B ↔ C permise.
-Numérotation des migrations : 0011 (A), 0012 et 0013 (B), 0014 (C) ; si B et C se permutent, renuméroter par `pnpm db:generate` au moment de la seconde.
+  Ordre : A → B → C, permutation B ↔ C permise.
+  Numérotation des migrations : 0011 (A), 0012 et 0013 (B), 0014 (C) ; si B et C se permutent, renuméroter par `pnpm db:generate` au moment de la seconde.
 
 ## Règles communes à toutes les tâches
+
 - TDD : le test d'abord, rouge, puis le code (skill `test-driven-development`). Tests ciblés pendant une tâche (`pnpm vitest run <fichier>`, e2e du fichier concerné) ; suite complète (`pnpm test`, `pnpm lint`, `pnpm typecheck`, `pnpm e2e`) une seule fois, avant chaque PR. `pnpm lint` est rouge à cause de `qa-screenshots/` (gotcha) : le supprimer avant, le dire dans le rapport.
 - **Migrations** : additives et rétrocompatibles (l'ancien code tourne sur le nouveau schéma, `.claude/rules/neon.md`), générées par `pnpm db:generate` (fichier SQL écrit à la main avec `--custom` pour rôle et fonctions), jamais appliquées à la main. **Aucun `pnpm db:migrate:test` ni `pnpm db:migrate` avant la fusion de la PR qui porte la migration** (gotcha et décision d'Antoine) : la migration se prouve sur la base éphémère du job « Tests » de la CI. En local, les tests de base restent rouges jusqu'à la CI, et le rapport de la tâche le dit. Les tests purs (sans base) se jouent en local.
 - RLS : `ENABLE ROW LEVEL SECURITY` dans la migration qui crée la table, une policy par verbe, GRANT par colonne, index sur chaque FK et sur `(workspace_id, …)`, ordre des migrations tables → fonctions → policies (gotchas). Test d'isolation à deux workspaces par module, helpers dans `tests/factories/`.
@@ -27,20 +29,27 @@ Numérotation des migrations : 0011 (A), 0012 et 0013 (B), 0014 (C) ; si B et C 
 - Clavier iOS, glisser, CSP, `cn` et autres pièges d'UI : relire `docs/gotchas.md` avant chaque tâche d'écran ; l'iPhone juge (la jsdom et Playwright ne voient ni le clavier ni le toucher).
 
 ## Gestes d'Antoine (hors code, à faire avant la tâche indiquée)
+
 - **Avant la tâche 18 (PR B)** :
   1. Créer le compte Ably et **deux applications** : une pour la production, une pour les previews et le local ; créer une clé d'API serveur par application ; les ranger dans 1Password ; poser la clé de l'application « production » dans Vercel en **Production seulement**, celle de l'application « previews et local » en **Preview seulement** (et dans `.env` pour le local), toutes deux sous `ABLY_API_KEY`, sensible. Jamais dans un fichier du dépôt.
   2. **Créer `SHARE_TOKEN_KEY`** (jamais affichée) :
      - Terminal : `openssl rand -base64 32 | tr -d '\n' | pbcopy` → la clé (32 octets en base64, 44 caractères, sans retour à la ligne) est dans le presse-papiers, rien n'est imprimé.
      - 1Password : nouvel élément « BeMyBrain — SHARE_TOKEN_KEY (production) », coller dans le champ mot de passe.
-     - Vercel → projet `bemybrain` → Settings → Environment Variables → Add : nom `SHARE_TOKEN_KEY`, valeur collée, environnement **Production seulement** (décocher Preview et Development), **Sensitive** activé → Save.
+     - Vercel → projet `bemybrain` → Settings → Environment Variables → Add : nom `SHARE_TOKEN_KEY`, valeur collée sans retour à la ligne final (le contrôle est strict : un retour à la ligne rend la clé inutilisable et la feuille affiche « régénérer pour l'afficher ici »), environnement **Production seulement** (décocher Preview et Development), **Sensitive** activé → Save.
      - Vider le presse-papiers : `pbcopy < /dev/null`.
      - Vérifier par `vercel env ls production` (nom seulement) ; ne jamais lancer `vercel env pull`. Aucune clé dans les previews ni dans la CI : voulu (spec).
      - Local (base `dev`) : clé jetable, sans l'afficher : `printf 'SHARE_TOKEN_KEY=%s\n' "$(openssl rand -base64 32 | tr -d '\n')" >> .env`.
      - Perdue ou changée : les liens existants deviennent illisibles, la feuille « Partager » affiche « Lien actif — régénérer pour l'afficher ici » ; rien ne casse.
-  3. Autoriser la pose de `DATABASE_GUEST_URL` (production et previews) quand la tâche 22 l'aura décrite.
-- **À la tâche 35** : règle de pare-feu Vercel sur les POST de `/l/*` (forme de `limite-connexion`, groupes ET/OU : gotcha), à régler au tableau de bord ; en formule gratuite la réponse est 403.
+  3. **Mot de passe d'`app_guest` en production** (après la fusion de la PR B ; aucune valeur n'est écrite ici ni affichée) :
+     - La CI applique 0013 en production : le rôle `app_guest` est créé **sans mot de passe**.
+     - Actions → « Poser le mot de passe app_guest » → Run workflow sur `main` : mot de passe aléatoire, `DATABASE_GUEST_URL` (Production, Sensitive) et redéploiement, sans geste manuel (Neon refuse le reset d'un rôle `no_login` et un mot de passe déjà haché ; `docs/runbooks/partage-liste.md`).
+     - Vercel → Settings → Environment Variables → `DATABASE_GUEST_URL`, **Production seulement**, **Sensitive**. Jamais `vercel env pull`.
+     - Redéployer après la pose (« Re-run failed jobs » ne suffit pas : la variable est lue au démarrage du déploiement). Tant qu'elle manque, seule la page invitée renvoie sa page d'erreur neutre ; le reste de l'app n'est pas touché.
+     - Previews et branches `ci/` : rien à faire, la CI pose le mot de passe (tâche 22).
+- **À la tâche 35** : règle de pare-feu Vercel sur les POST de `/l/*` (forme de `limite-connexion`, groupes ET/OU : gotcha), à régler au tableau de bord ; en formule gratuite la réponse est 403. Les demandes de jeton Ably invité partagent la table `MAX_TRACKED` du rate-limit (`src/app/l/[token]/rate-limit.ts`) avec les cochages : à surveiller sous charge.
 
 ## Blocs de relecture
+
 - **PR A** : bloc A1 = tâches 1 à 4 (pur, sans base) ; tâches 5, 6, 7, 8, 9, 10 une par une `[security]` ; bloc A2 = tâches 11 à 16 (écrans) ; tâche 17 avec A2. `/impeccable critique` avant la PR.
 - **PR B** : tâches 19 à 25, 27 à 30 une par une `[security]` ; bloc B1 = tâches 26, 31 à 34 ; tâche 35 avec B1.
 - **PR C** : tâches 36 à 44 une par une `[security]` ; bloc C1 = tâches 45 à 48 ; tâche 49 avec C1. `/impeccable critique` avant la PR.
@@ -51,6 +60,7 @@ Numérotation des migrations : 0011 (A), 0012 et 0013 (B), 0014 (C) ; si B et C 
 # PR A — Base commune et Courses
 
 ## Tâches
+
 - [ ] **1. Rayons : clés, ordre par défaut, libellés**
   - Fichiers : `src/modules/shopping/aisles.ts` (11 clés stables + `other`, ordre par défaut de la spec Q1), `messages/fr.json`, `messages/en.json` (`shopping.aisles.<clé>`)
   - Test à écrire d'abord : `src/modules/shopping/aisles.test.ts` — « l'ordre par défaut contient chaque clé une fois, « other » en dernier », « chaque clé a un libellé FR et EN non vide »
@@ -125,79 +135,98 @@ Numérotation des migrations : 0011 (A), 0012 et 0013 (B), 0014 (C) ; si B et C 
 # PR B — Partage par lien et temps réel
 
 ## Reprises des audits de la PR A (à traiter dans la PR B)
+
 - **Plafond de 300 articles** : il n'est qu'applicatif (`addItem`). Toute écriture invitée (`guest.add_item`, tâche 28) doit prendre le même verrou consultatif (`shopping.list:<id en minuscules>` via `hashtextextended(…, 0)`) avant de compter ; idéalement une fonction SQL unique `app.shopping_list_lock_key(uuid)` utilisée par l'app et l'invité, ou un trigger BEFORE INSERT. Test de concurrence app + invité ensemble.
 - **`channel_id`** : Révoquer et Régénérer le changent (spec) mais `app_backend` n'a aucun UPDATE sur cette colonne (0011) : soit `GRANT UPDATE (channel_id)` avec valeur posée par la base (`gen_random_uuid()`), soit fonction `SECURITY DEFINER` qui vérifie l'appartenance. Rien pour `app_guest` de plus.
 - **Ordre des rayons et `rev`** : `setAisleOrder` ne fait pas avancer `rev` (préférence personnelle). La spec (l.61) dit que `guest.read_list` renvoie l'ordre du propriétaire : décider en PR B soit d'avancer `rev` (sous `lockList`) quand un lien est actif, soit d'assumer le décalage jusqu'à la prochaine écriture.
+  Décision (2026-11-28) : l'ordre exposé à l'invité est celui du créateur du lien et `setAisleOrder` n'avance PAS `rev` ; le décalage jusqu'à la prochaine écriture est assumé (commentaire de `drizzle/0013`).
 - **Plafond de corrections (500 par utilisateur, applicatif)** : au plafond, l'article change de rayon (épinglé) sans mémoriser de correction ; aucune policy DELETE sur `shopping_aisle_overrides` (0011), donc pas de ménage possible : à reprendre si l'usage s'en approche.
 - **Limite de débit** : cocher un article déjà coché fait avancer `rev` ; prévoir une limite de débit sur les Server Actions et fonctions invité de la PR B (relectures forcées via Ably).
 - **Injection par libellé (assistant, avant tout branchement du canal)** : `shopping.listItems` renvoie des libellés que l'invité (PR B), puis l'aperçu d'une page externe (PR C) peuvent écrire. Pour la spec de l'assistant : présenter ces textes au modèle comme données délimitées, signaler `addedByGuest`, exiger une confirmation pour toute écriture hors `shopping.*` décidée dans un tour qui a lu `listItems`. À créer en ticket.
 - **Canal assistant** : `shopping.addItem` prend `workspaceId` dans `ctx`, jamais dans `params` (tâche 9).
 
 ## Tâches
+
 - [ ] **18. Gestes d'Antoine (voir « Gestes d'Antoine »)** — compte Ably et deux applications (production ; previews et local), une `ABLY_API_KEY` par environnement Vercel, `SHARE_TOKEN_KEY` en production, autorisation de `DATABASE_GUEST_URL`
   - Fini quand : Antoine confirme les trois gestes ; aucune valeur n'a été affichée ni écrite dans le dépôt
-- [ ] **19. Migration 0012 : table des liens de partage** [security]
+- [x] **19. Migration 0012 : table des liens de partage** [security]
   - Fichiers : `src/db/schema/shopping.ts`, `drizzle/0012_*.sql`, GRANT par colonne : `token_hash` jamais lisible par l'application ; `token_ciphertext` lisible par la seule lecture du propriétaire
   - Test à écrire d'abord : `tests/db/isolation-share-links.test.ts` — « le workspace B ne lit ni n'écrit les liens de A », « un second lien actif pour la même liste est refusé (index unique partiel) », « `app_backend` ne peut pas lire `token_hash` », « `token_hash` est unique »
   - Fini quand : RLS et une policy par verbe dans la migration, rétrocompatible, tests verts sur la base éphémère de la CI
-- [ ] **20. Migration 0013 : rôle `app_guest`, schéma `guest`, lectures** [security]
+- [x] **20. Migration 0013 : rôle `app_guest`, schéma `guest`, lectures** [security]
   - Fichiers : `drizzle/0013_*.sql` (écrite à la main, `--custom`) : `CREATE ROLE app_guest LOGIN NOBYPASSRLS` sans mot de passe dans le SQL ; `guest.read_list(token_hash)`, `guest.read_overrides(token_hash)` en `SECURITY DEFINER`, `search_path` vide, noms qualifiés, erreur uniforme pour lien inconnu ou révoqué ; `REVOKE ALL … FROM PUBLIC`, `GRANT EXECUTE` à `app_guest` seulement ; ordre tables → fonctions → policies ; vérifier `proowner` et poser le GRANT explicite (gotchas)
   - Test à écrire d'abord : `tests/db/guest-read.test.ts` (connexion `app_guest`) — « tout SELECT, INSERT, UPDATE, DELETE direct sur une table est refusé », « `read_list` ne renvoie que la liste du lien (deux listes, deux workspaces) », « même erreur pour un jeton inconnu et un jeton révoqué », « aucune fonction ne renvoie `token_ciphertext` »
   - Fini quand : rôle sans aucun droit de table, deux fonctions accordées, tests verts sur la base éphémère
-- [ ] **21. Fonctions invité qui écrivent : ajouter et cocher** [security]
+- [x] **21. Fonctions invité (livrée dans 0014, `88fd5f8`, pas dans une 0013b) qui écrivent : ajouter et cocher** [security]
   - Fichiers : `drizzle/0013_*.sql` (même migration non appliquée, ou 0013 puis suite si déjà appliquée sur une base de preview : alors une migration 0013b additive) : `guest.add_item(token_hash, label, aisle_key)` (80 caractères, 300 articles, 30 ajouts invités par minute et par lien, `added_by_guest`, incrémente `rev`), `guest.set_checked(token_hash, item_id, checked)` (l'article doit appartenir à la liste du lien)
   - Test à écrire d'abord : `tests/db/guest-write.test.ts` — « l'invité ajoute et coche », « le 31ᵉ ajout en 60 s est refusé », « 81 caractères refusés », « le 301ᵉ article est refusé », « un `item_id` d'une autre liste est refusé », « aucun droit de suppression, renommage ni vidage n'est accordé à `app_guest` (liste exacte des fonctions accordées) », « un jeton révoqué n'écrit plus »
   - Fini quand : tests verts sur la base éphémère ; les workspace_id et list_id viennent du lien, jamais des paramètres
-- [ ] **22. CI : mot de passe `app_guest` et `DATABASE_GUEST_URL`** [security]
-  - Fichiers : `scripts/ci/neon-branch.mjs` (réinitialise le mot de passe d'`app_guest` sur chaque branche `ci/` et `preview/`, masque les valeurs `::add-mask::`), `scripts/ci/vercel-preview-env.mjs` (pose `DATABASE_GUEST_URL` sur la preview), `scripts/ci/workflows.test.ts`, `.github/workflows/*` si besoin
+  - Mêmes règles que 0013 : `search_path = pg_catalog, pg_temp`, types qualifiés (`pg_catalog.uuid`…), écriture via `app.guest_link` dans la même instruction, `workspace_id` et `list_id` du lien, `item_id` vérifié contre ce couple
+- [x] **22. CI : mot de passe `app_guest` et `DATABASE_GUEST_URL`** [security]
+  - Mécanisme retenu : sur les branches `ci/`, le mot de passe d'`app_guest` est posé par `scripts/ci/guest-password.mjs` (`ALTER ROLE` avec l'URL propriétaire, après la migration, parce que `NEON_API_KEY` doit rester avant l'install) ; sur les previews, par `neon-branch.mjs --guest-env`.
+  - Fichiers : `scripts/ci/neon-branch.mjs` (pose le mot de passe d'`app_guest` par ALTER ROLE en SQL sur HTTP sur chaque branche `preview/` ; `ci/` passe par `guest-password.mjs` ; l'API Neon refuse reset_password pour ce rôle sans mot de passe, HTTP 422 ; masque les valeurs `::add-mask::`), `scripts/ci/vercel-preview-env.mjs` (pose `DATABASE_GUEST_URL` sur la preview), `scripts/ci/workflows.test.ts`, `.github/workflows/*` si besoin
   - Test à écrire d'abord : tests des scripts existants étendus — « le mot de passe d'`app_guest` est masqué avant d'être écrit », « `DATABASE_GUEST_URL` n'est jamais écrite en clair dans un journal », « aucun secret nouveau en `vars.*` » (verrou de `workflows.test.ts`)
   - Fini quand : **commencer par lire comment `app_backend` reçoit son mot de passe en production et en preview** et reproduire le mécanisme ; si la production exige un geste d'Antoine (mot de passe d'un rôle créé par migration), s'arrêter et le décrire sans afficher de valeur ; tests verts
-- [ ] **23. Pool invité et frontière eslint** [security]
+- [x] **23. Pool invité et frontière eslint** [security]
   - Fichiers : `src/db/guest-db.ts` (unique accès à `DATABASE_GUEST_URL`, ne sait appeler que les fonctions `guest.*`), `src/env.ts`, `eslint.config.mjs` (`privilegedDbImports` étendue : seuls les fichiers de la page invitée l'importent), `tests/factories/` (helper de test)
   - Test à écrire d'abord : `src/db/guest-db.test.ts` — « l'ouverture sans `DATABASE_GUEST_URL` échoue avec un message sans valeur », « le pool a un écouteur d'erreur permanent (gotcha `createPool`) », test eslint de frontière
   - Fini quand : `createPool` reste le seul point qui crée un pool, aucun import du pool invité hors de la page invitée, tests verts
-- [ ] **24. Chiffrement du jeton de partage** [security]
+- [x] **24. Chiffrement du jeton de partage** [security]
   - Fichiers : `src/modules/shopping/share-token-crypto.ts` (`encryptToken`, `decryptToken`, lecture de `SHARE_TOKEN_KEY`, AES-256-GCM, IV 12 octets aléatoire, tag vérifié, AAD = identifiant du lien, format `v1.<base64url>`), `src/env.ts` (variable optionnelle)
   - Test à écrire d'abord : `share-token-crypto.test.ts` (clé fabriquée en mémoire, `// @vitest-environment node`, gotcha jose) — « deux chiffrements du même jeton diffèrent », « un octet altéré (IV, chiffré, tag) est refusé sans texte partiel », « un chiffré d'un autre lien est refusé (AAD) », « préfixe inconnu refusé », « clé absente, de longueur ≠ 32 octets ou erronée → résultat « indisponible », jamais d'exception brute ni de valeur dans le message »
   - Fini quand : aucune dépendance, aucune valeur de clé ni de jeton dans un message d'erreur, tests verts
-- [ ] **25. Mutations du lien : créer, régénérer, révoquer, lire l'état, réafficher** [security]
+- [x] **25. Mutations du lien : créer, régénérer, révoquer, lire l'état, réafficher** [security]
   - Fichiers : `src/modules/shopping/share.ts` (jeton 32 octets CSPRNG en base64url, sha256 hex, chiffrement si la clé existe, `channel_id` régénéré à chaque régénération et révocation, un seul lien actif), `src/modules/shopping/queries.ts` (`getShareStatus`, `revealShareLink` : seule lecture de `token_ciphertext`)
   - Test à écrire d'abord : `share.test.ts`, `isolation.test.ts` — « ni `token_hash` ni `token_ciphertext` ne contiennent le jeton clair », « régénérer révoque l'ancien et change `channel_id` », « révoquer change `channel_id` », « sans clé, le lien neuf est renvoyé une fois et `token_ciphertext` reste NULL », « un autre workspace ne peut ni lire ni révoquer le lien », « `getShareStatus` n'expose ni jeton ni hachage »
   - Fini quand : tests verts sur la base éphémère
-- [ ] **26. QR code local**
+  - Note sécurité : la révocation prend `lockList` avant de poser `revoked_at` (les fonctions invitées prennent le même verrou, `app.shopping_list_lock_key`).
+- [x] **26. QR code local**
   - Fichiers : `package.json`, `pnpm-lock.yaml`, `src/modules/shopping/share-qr.ts` (SVG côté serveur, rendu en URL `data:`)
   - Test à écrire d'abord : `share-qr.test.ts` — « le SVG encode exactement l'URL donnée (relecture de la matrice par la bibliothèque), correction d'erreur au moins M », « aucune requête réseau sortante (requêtes interceptées) » ; `tests/build` — « la bibliothèque n'est pas dans un morceau client »
+  - **Justification (faite)** : `uqr` 0.1.3, épinglée sans `^`, publiée le 2026-04-03 (> 14 jours), licence MIT, mainteneurs pi0 et antfu (UnJS), **0 dépendance**, 79 Ko décompressée (`dist/` ; `index.mjs` 27 Ko), sortie SVG native (`renderSVG`) et matrice (`encode`) qui sert à relire le code en test. Aucun `minimumReleaseAgeExclude`, aucun build script, `pnpm-workspace.yaml` inchangé. Écartées : `qrcode-generator` 2.0.4 (556 Ko, API plus lourde, un seul mainteneur), `qr` 0.7.2 (539 Ko, double licence, publiée le 2026-09-28), `qrcode-svg` 1.1.0 (249 Ko, dernière publication 2022), `qrcode` 1.5.4 (3 dépendances : pngjs, yargs, dijkstrajs).
+  - Rendu : URL `data:image/svg+xml` dans un `<img>` ; `img-src` de la CSP admet déjà `data:` (rien à élargir). Module `server-only`, verrou `tests/build/share-qr-bundle.test.ts`. Limite : l'essai de scan reste à la tâche 33.
   - Fini quand : **justification** dans le commit : bibliothèque choisie parmi les candidates à sortie SVG et sans dépendance transitive (à comparer à l'exécution : taille, nombre de dépendances, date de publication > 14 jours, mainteneurs), version épinglée sans `^`, aucun `minimumReleaseAgeExclude` ; essai de scan sur iPhone par Antoine à la tâche 33
-- [ ] **27. Actions du registre pour le partage** [security]
+- [x] **27. Actions du registre pour le partage** [security]
   - Fichiers : `src/modules/shopping/actions.ts`, `src/modules/actions/registry.ts`
   - Test à écrire d'abord : `actions-share.test.ts`, `registry.test.ts` — « `createShareLink`, `regenerateShareLink`, `revokeShareLink`, `getShareStatus`, `revealShareLink` sont `web` seulement, **jamais `assistant`**, même `revealShareLink` en lecture (exception testée) », « la liste des actions `assistant` reste exactement celle de la spec », « `revealShareLink` exige session et appartenance », « les actions de l'invité ne sont pas au registre »
   - Fini quand : tests verts, `toToolDefinitions` n'expose aucune action de partage
-- [ ] **28. Page invitée `/l/[token]` : route publique, en-têtes, Server Actions invité** [security]
+- [x] **28. Page invitée `/l/[token]` : route publique, en-têtes, Server Actions invité** [security]
   - Fichiers : `src/lib/auth/routes.ts` (`PUBLIC_ROUTES`), `src/proxy.ts`, `src/lib/security-headers.ts`, `src/app/l/[token]/page.tsx`, `src/app/l/[token]/actions.ts` (lire, ajouter, cocher : classement par `classifyAisle` avec les corrections du propriétaire lues par `guest.read_overrides` côté serveur seulement), `src/app/l/[token]/not-found.tsx`
+  - Note : `guest.add_item` peut échouer en `55P03` (`lock_timeout` de 2 s). La Server Action invitée traduit ce code en un message fixe « réessaie », sans relayer l'erreur ni sa valeur.
+  - Exigence (Antoine, tâche 23) : la production tourne sans `DATABASE_GUEST_URL` quelques minutes après la fusion. Toute erreur `GuestDbError` de `kind` `unavailable` (variable absente, base injoignable) est transformée par la page et ses Server Actions en la page d'erreur neutre, sans valeur ; le reste de l'app n'en est pas affecté. Test : « sans `DATABASE_GUEST_URL`, `/l/<jeton>` rend la page d'erreur neutre, jamais une 500 ni un message qui cite la variable ».
+  - Note sécurité : la Server Action invitée DOIT appeler `cleanLabel` avant `guest.add_item` (la base tolère U+200D, ZWJ entre pictogrammes, que seul le serveur sait vérifier ; le reste de la catégorie Cf est refusé en GL005).
   - Test à écrire d'abord : `page.test.tsx`, `actions.test.ts`, `tests/security/guest-page-headers.test.ts` — « `noindex` en en-tête et en balise », « `Referrer-Policy: no-referrer` », « `Cache-Control: no-store` », « CSP de la route sans `unsafe-inline` et sans `https:` en `img-src` », « jeton invalide, inconnu ou révoqué : même page, même statut 404 », « aucune ressource externe », « la page ne contient aucune donnée hors de la liste du lien », « aucune action de suppression, renommage ou vidage n'existe »
   - Fini quand : tests verts ; `unstable_rethrow` en tête des `catch` ; langue par `Accept-Language`
-- [ ] **29. Jeton absent des journaux et de Sentry** [security]
+  - Note (relecture) : la CSP de `/l/*` est plus stricte que la spec : `img-src 'self'` seul, pas de `data:` ni `blob:`. La tâche 34 ne doit pas compter sur `data:` (pas d'image en URL data: sur la page invitée) ; élargir la CSP seulement avec un test et une raison écrite.
+- [x] **29. Jeton absent des journaux et de Sentry** [security]
   - Fichiers : `src/lib/sentry-options.ts` (`beforeSend` : `/l/<jeton>` → `/l/[token]` dans l'URL de requête, le fil d'actions, le nom de transaction, les messages et les tags), vérifier qu'aucun `console.*` ni message d'erreur ne cite le jeton
   - Test à écrire d'abord : `src/lib/sentry-options.test.ts`, `src/lib/sentry-client-envelope.test.ts` étendu — « un événement portant `/l/<jeton>` à ces quatre endroits ressort nettoyé », « un message d'erreur de la page invitée ne contient pas le jeton »
   - Fini quand : tests verts ; la limite des journaux d'exécution de Vercel est écrite dans `docs/runbooks/` (au `/handoff`), Q13 rappelée
-- [ ] **30. Ably : publication serveur et jetons d'abonnement** [security]
+- [x] **30. Ably : publication serveur et jetons d'abonnement** [security]
+  - Correctif (relecture) : `rev` avance désormais pour le partage (création, régénération, révocation effective, dans la transaction sous `lockList`, via `bumpRev`) ; le signal publie ce nouveau `rev` (ancien canal pour révocation et régénération), donc un invité à jour ne l'ignore plus (tâche 31).
   - Fichiers : `package.json` (`ably`, version épinglée, > 14 jours, justification de taille et de chargement différé dans le commit), `src/modules/shopping/realtime.ts` (`publishRev(channelId, rev)`, message `{ rev }` seul), `src/app/(app)/lists/shopping/realtime-token.ts` et `src/app/l/[token]/realtime-token.ts` (jeton `subscribe` seul, un seul canal, 10 minutes, propriétaire sur session valide, invité sur lien valide non révoqué), `src/env.ts` (`ABLY_API_KEY` optionnelle : sans elle, publication ignorée sans erreur et rattrapage seul), `src/modules/shopping/channel-name.ts` (`channelName(channelId)` : canal préfixé par environnement, `prod:` en production, `preview:` sur les previews, `dev:` en local, préfixe dérivé côté serveur de `VERCEL_ENV` — jamais du client, jamais d'un paramètre ; le client reçoit le nom complet avec le jeton)
   - Canaux préfixés (décision d'Antoine, 2026-11-28) : publication et jeton d'abonnement passent tous deux par `channelName` ; le jeton ne couvre que le canal préfixé de l'environnement qui l'émet
   - Test à écrire d'abord : `realtime.test.ts` — « le préfixe vient de `VERCEL_ENV` (production → `prod:`, preview → `preview:`, absent → `dev:`) et d'aucune entrée client », « un jeton émis sur une preview ne peut pas s'abonner à un canal `prod:` », « la publication se fait sur le canal préfixé », « le message ne contient que `rev` », « l'échec de publication ne fait pas échouer l'écriture », « le jeton d'invité n'a que `subscribe` sur le canal de sa liste, 10 minutes », « un lien révoqué n'obtient pas de jeton », « un jeton d'un autre canal est refusé » (client Ably factice ; aucune clé réelle dans les tests)
   - Fini quand : publication branchée aux écritures de l'app (tâches 6, 7, 8) et de l'invité (tâche 28), tests verts
-- [ ] **31. Client temps réel et rattrapage**
+  - Réalisé (2026-11-29) : `@ably/pubsub-device` 3.1.0 (navigateur, `/modular`, chargé à la demande) et `@ably/pubsub-server` 3.1.0 (devDependency, test de signature seulement), épinglés sans `^`, publiés le 2026-11-11 (plus de 14 jours) comme leur dépendance exacte `@ably/pubsub-core` 3.1.0 ; aucune exclusion `minimumReleaseAgeExclude`, aucun build script. Ils remplacent `ably` 2.30.0, refusé par un compte MAU (erreur 40168, ADR-011). Mainteneurs : équipe Ably (dépôt `ably/ably-pubsub-js`, Apache-2.0, provenance SLSA). Autres dépendances directes : `ws`, `got`, `ulid`, `dequal`, `fastestsmallesttextencoderdecoder`, déjà dans l'arbre (`@ably/msgpack-js` et `bops` en moins). Taille : fichier modulaire de `@ably/pubsub-device` 344 Ko décompressé, 75,7 Ko gzip avant élagage, hors bundle initial.
+  - Choix : **le SDK ne sert que le navigateur** (WebSocket, reconnexion, renouvellement de jeton : tâche 31, import dynamique). Côté serveur, aucun SDK : publication par l'API REST d'Ably (`fetch`, `POST /channels/<canal>/messages`, clé en en-tête Authorization, délai 2 s) et jeton d'abonnement signé à la main (HMAC-SHA256 du même texte que `auth.createTokenRequest`, vérifié par un test contre le SDK) remis au client comme demande de jeton (`authCallback`). Raison : moins de code chargé sur Vercel, aucune dépendance Node (`got`, `ws`) dans les fonctions. Le SDK n'est importé par aucun fichier de `src/` à ce jour (seul `realtime.test.ts`, pour le verrou de signature) : hors du bundle initial par construction ; à revérifier par `pnpm test:build` quand la tâche 31 l'importera.
+  - Point de publication : `runWebAction` (`src/app/(app)/web-action.ts`), point d'entrée unique des écritures du canal web, APRÈS le retour de `runActionWithToken` (transaction commitée ; un échec ou rollback ne publie rien), envoyé après la réponse (`after`, `src/lib/defer-after-response.ts`). `rev` et `channel_id` relus en base (`getShoppingChannel`, `write-signal.ts`). Révoquer et régénérer : canal lu AVANT l'action et signal sur l'ANCIEN canal. Invité : `src/app/l/[token]/publish.ts` après `guest.add_item` / `guest.set_checked`, relecture par `guest.read_list` (aucune fonction SQL ajoutée). `setAisleOrder` et `clearChecked` sans rien à vider ne publient pas.
+  - Prouvé seulement en CI ou sur preview : lecture réelle de `getShoppingChannel` et de `guest.read_list` (tests de base, migrations 0012-0014 non appliquées en local) ; publication et jeton contre un vrai compte Ably (aucune clé dans les tests ; tâche 35).
+- [x] **31. Client temps réel et rattrapage**
   - Fichiers : `src/components/shopping/useShoppingSync.ts` (chargement différé du SDK, compare `rev`, relit la liste), `src/components/shopping/ShoppingSyncProvider.tsx`
   - Test à écrire d'abord : `useShoppingSync.test.tsx` — « un `rev` plus récent déclenche la relecture », « un `rev` ancien est ignoré », « relecture à la reconnexion du canal, au retour au premier plan (`visibilitychange`) et au retour du réseau (`online`) », « le jeton est renouvelé avant son expiration », « la modification du porteur de l'écran reste optimiste » ; `tests/build/initial-bundle.test.ts` — « le SDK n'est pas dans le bundle initial » (suivre l'indirection `.A(<id>)`, gotcha)
   - Fini quand : tests verts, aucun état reconstruit à partir des seuls messages
-- [ ] **32. CSP `connect-src` Ably par route** (les origines Ably sont les mêmes pour tous les canaux ; le préfixe d'environnement ne change rien à la CSP, à vérifier par le test)
+- [x] **32. CSP `connect-src` Ably par route** (les origines Ably sont les mêmes pour tous les canaux ; le préfixe d'environnement ne change rien à la CSP, à vérifier par le test)
   - Fichiers : `src/lib/security-headers.ts`, `src/proxy.ts`
   - Test à écrire d'abord : `tests/security/csp-routes.test.ts` — « `connect-src` ouvre les origines Ably (HTTPS et WebSocket) seulement sur `/lists/shopping` et `/l/[token]`, nulle part ailleurs », « le nonce reste en place », « aucune autre directive ne change »
   - Fini quand : tests verts, vérifié sur `next start`
-- [ ] **33. Feuille « Partager » : lien, QR, partage natif, régénérer, révoquer**
+- [ ] **33. Feuille « Partager » : lien, QR, partage natif, régénérer, révoquer** `[security]` (relue et auditée)
   - Fichiers : `src/components/shopping/ShareSheet.tsx`, `src/app/(app)/lists/shopping/share-actions.ts` (Server Actions `[security]`), `messages/{fr,en}.json`
   - Test à écrire d'abord : `ShareSheet.test.tsx` — « le lien, le QR et Copier s'affichent à la création et à la réouverture », « le partage natif n'est proposé que si `navigator.share` existe », « clé absente : « Lien actif — régénérer pour l'afficher ici » sans erreur », « régénérer et révoquer demandent confirmation », « le jeton n'est écrit dans aucun attribut ni journal »
+  - Note : l'écran s'appuie sur `keyRejected` (renvoyé par `getShareStatus`/`revealShareLink`) pour « régénérer pour l'afficher ici » ; Sentry ne reçoit qu'un signal par processus et par raison (`share-key-report.ts`), le message à l'utilisateur ne dépend donc pas de Sentry.
+  - Note (audit tâche 27) : le registre renvoie `{ revealable, token }` ; l'URL et le QR sont composés côté serveur dans `share-actions.ts`. Le test « jeton dans aucun attribut ni journal » vise cette forme, et le jeton ne doit passer dans aucun log ni aucune URL (vérifier ici).
   - Fini quand : tests verts ; **essai de scan du QR par Antoine sur iPhone**
-- [ ] **34. Page invitée : écran, pastille « invité », synchro des deux côtés**
+- [x] **34. Page invitée : écran, pastille « invité », synchro des deux côtés**
   - Fichiers : `src/components/shopping/GuestList.tsx`, `src/components/shopping/GuestBadge.tsx` (pastille sur les articles `added_by_guest` côté propriétaire), `src/app/l/[token]/page.tsx`
   - Test à écrire d'abord : `GuestList.test.tsx` — « l'invité ajoute et coche, sans aucune option de suppression, renommage ni vidage », « un ajout d'Antoine apparaît chez l'invité sans recharger », « « article retiré » sans erreur bloquante si l'article a disparu », « saisie limitée à 80 caractères » ; `GuestBadge.test.tsx`
   - Fini quand : page conforme à la charte, mobile d'abord, aucune ressource externe, tests verts
@@ -211,6 +240,7 @@ Numérotation des migrations : 0011 (A), 0012 et 0013 (B), 0014 (C) ; si B et C 
 # PR C — Wishlist et Bucket List
 
 ## Tâches
+
 - [ ] **36. Migration 0014 : catégories, souhaits, bucket** [security]
   - Fichiers : `src/db/schema/lists.ts`, `drizzle/0014_*.sql`, `tests/factories/lists.ts`
   - Test à écrire d'abord : `tests/db/isolation-lists.test.ts` — « le workspace B ne lit ni n'écrit rien chez A » pour `list_categories`, `wishlist_items`, `bucket_items` ; « `price_cents` négatif refusé », « priorité hors liste refusée », « `kind` hors `wishlist|bucket` refusé », « une catégorie de base est unique par (workspace, kind, clé) » ; `tests/db/migration-0014.test.ts` (CHECK comparés au catalogue)
@@ -269,14 +299,51 @@ Numérotation des migrations : 0011 (A), 0012 et 0013 (B), 0014 (C) ; si B et C 
   - Fini quand : e2e vert, suite complète verte avant la PR, `/impeccable critique` passé, `/qa listes` sur les scénarios 8 à 11
 
 ## Corrections QA
+
 <!-- Alimenté par /qa. Même format que les tâches. -->
 
 ## Tickets à créer (hors de cette feature)
+
 - Courses hors ligne : BRAIN-74 (déjà créé).
+- Liste blanche d'origines pour le lien partagé si un domaine personnalisé est branché (`VERCEL_PROJECT_PRODUCTION_URL` peut rester le domaine Vercel du projet).
+- `shopping.listItems` est ouvert au canal assistant : délimiter les données, marquer `addedByGuest` ou exclure les articles invités avant tout branchement de l'assistant (reprise l.133).
+- `pnpm test:build` à jouer avant la PR B (`initial-bundle`, `share-qr-bundle`).
 - Rotation de `SHARE_TOKEN_KEY` avec outil de re-chiffrement (le format `v1.` le permet).
 - Jeton dans le fragment d'URL si l'usage s'étend à des tiers moins proches (spec Q13).
 - Rayons personnalisés, ordre manuel des articles dans un rayon, quantité structurée.
 - Le jour où Neon Realtime gère la RLS (ADR-011) : réévaluer le transport.
+- Pool `app_guest` sans limites : `max` 2-3, `connectionTimeoutMillis`, `statement_timeout` (option de `createPool`).
+- Règle eslint : `new Pool` interdit hors `src/db/pool.ts`.
+- Frontière eslint sur `src/db/**` pour `guest-db` (aujourd'hui seuls `src/**` hors db et la page invitée sont couverts).
+- Clé de test évidente refusée par `SHARE_TOKEN_KEY` (octets identiques, ex. 32 × `A`).
+- Chiffré décodé en base64url strict (rejeter les caractères hors alphabet au lieu de les ignorer).
+- Identifiant de clé dans le format (`v2.<kid>.`) pour la rotation de `SHARE_TOKEN_KEY`.
+- Test de frontière du chiffrement (`share-token-crypto`) remplacé par une règle eslint.
+- Limite de création/régénération de liens par workspace (count sous `lockList`) et purge des liens révoqués anciens.
+- Marqueur déclaratif `returnsSecret: true` refusé par `prepareAction` hors canal web.
+- Test d'isolation `revealShareLink` A→B via `invokeAction` dans `src/modules/actions/isolation.test.ts`.
+- Verrou des actions de partage par liste fermée plutôt que par regex de nom.
+- Si la palette liste un jour le registre, exclure les actions qui renvoient le jeton.
+- Test d'isolation « userA insère avec l'id du lien de B → 23505 ».
+- `workspace_id` dans l'AAD du chiffrement (format `v2`).
+- Verrou refusant `revealShareLink`, `createShareLink` et `regenerateShareLink` dans tout autre fichier `actions.ts`.
+- `readActiveShareLink` à filtrer sur `list_id` dès qu'il y a plusieurs listes.
+- Lectures invitées (GET) sans limite par IP : règle de pare-feu Vercel GET + POST sur `/l/*` (geste de la tâche 35).
+- Frein de cochage invité par instance (mémoire du processus, non partagé entre instances) : même ticket que ci-dessus.
+- Vérifier à la tâche 34 : origine des Server Actions invitées contrôlée, et rien au-delà de `id`, `label`, `aisleKey`, `checkedAt`, `addedByGuest` ne passe dans les props du composant client.
+- Vérifier à la tâche 33 que le jeton ne passe dans aucun log ni aucune URL.
+- (noté dans gotchas.md, 2026-11-29) Piège : le `notFound()` d'un `layout.tsx` n'est pas attrapé par un `not-found.tsx` voisin dans cette app (shell d'erreur vide, mesuré sur `next start`) → garde 404 dans la page, sans `loading.tsx` sur la route (verrou : `src/app/l/[token]/no-loading.test.ts`).
+- (noté dans gotchas.md, 2026-11-29) Piège : `ALTER ROLE … NOSUPERUSER` est refusé « permission denied to alter role » (42501) au propriétaire Neon (non superuser), même sur un rôle qu'il vient de créer → 0013 corrigée en place (fichier jamais appliqué) : `ALTER ROLE app_guest NOBYPASSRLS NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION` plus une exception si le rôle existant est superuser ou BYPASSRLS ou membre d'un autre rôle. `drizzle-kit migrate` n'affiche aucune erreur en cas d'échec (exit 1 seul) → avant tout `db:migrate`, rejouer les instructions en transaction annulée sur la base visée (script hors dépôt, split sur `--> statement-breakpoint`) : 40 instructions de 0012-0014 rejouées, aucun autre échec. 0012-0014 appliquées sur `dev` le 2026-11-29 (exception d'Antoine, hôte vérifié) ; `test` et production intactes. e2e : confirmation Révoquer/Régénérer = second dialogue au titre propre (localisateur du spec corrigé), un échec de nettoyage laisse un lien actif qui fait échouer le test suivant (pas de « Créer un lien »).
 
 ## Terminé
+
 <!-- scribe déplace ici les tâches cochées avec la date. -->
+- Chaîne d'approvisionnement : poser `minimumReleaseAge: 20160` (14 jours) dans `pnpm-workspace.yaml`, puis retirer l'override `ws: 8.23.0` quand la 8.23.1 (publiée le 2026-11-27) aura 14 jours.
+- `rotateChannel` à faire renvoyer l'ancien `channel_id` (lecture FOR UPDATE sous `lockList`) plutôt que de le lire avant l'action hors verrou (`channelBeforeWrite` : deux régénérations concurrentes).
+- Plafond de publications par canal ou regroupement des `rev` si la facture Ably bouge.
+- Restreindre les capabilities des clés Ably à `prod:shopping:*` / `preview:shopping:*` et `dev:shopping:*` (à vérifier par Antoine dans la console, sans afficher de clé).
+- Préciser ADR-011 (ligne 51) : l'invité révoqué ne reçoit que le signal de révocation, le canal tourne. (fait 2026-11-29)
+- Frein global des jetons invités (avec la règle de pare-feu de la tâche 35).
+- 2026-11-29 : PR B, tâches 19 à 32 et 34 cochées (commits `0ae123e` à `313c0d4`). Tâche 21 livrée dans `0014` (`88fd5f8`). Preuve CI éphémère pendante : aucune vue verte à ce jour.
+- 2026-11-29 : tâche 33 codée (`f1868f7`), essai QR iPhone ouvert. Tâches 18 (`DATABASE_GUEST_URL` non posée) et 35 (pare-feu, e2e du partage, QA) ouvertes.
+- 2026-11-29 : ADR-011 précisé ; runbook `docs/runbooks/partage-liste.md` (geste post-fusion, pare-feu, essais iPhone).

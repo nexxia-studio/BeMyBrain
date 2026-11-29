@@ -9,7 +9,40 @@ type CspOptions = {
   isDevelopment: boolean;
   /** Origine https du point d'ingestion Sentry (dérivée de SENTRY_DSN par src/proxy.ts), ou rien. */
   sentryOrigin?: string;
+  /** Page invitée `/l/*` : aucune image, même pas `data:` ni `blob:`, jamais `https:` (spec listes, Q7). */
+  guestPage?: boolean;
+  /** Page qui ouvre le canal temps réel (`/lists/shopping`, `/l/<jeton>`) : connect-src ajoute les origines Ably. */
+  realtime?: boolean;
 };
+
+/**
+ * Origines contactées par le SDK navigateur @ably/pubsub-device 3.1.0 (mêmes hôtes qu'ably 2.30.0 ; point d'entrée par défaut, endpoint « main ») :
+ * HTTPS (REST : jeton, historique) et WSS (connexion), hôte principal `main.realtime.ably.net` et cinq
+ * hôtes de repli `main.{a-e}.fallback.ably-realtime.com`. Source : chaînes de
+ * node_modules/@ably/pubsub-device/dist/modular.mjs (`${endpoint}.realtime.ably.net`, `main.{a-e}.fallback…`). Aucun joker : les hôtes
+ * `rest.ably.io` / `realtime.ably.io` ne servent qu'aux options historiques `restHost`/`realtimeHost`,
+ * que nous ne posons pas. Les mêmes pour tous les canaux : le préfixe d'environnement n'y change rien.
+ * Plus l'hôte du test de connectivité (HTTPS seulement) : `connectivityCheckUrl` du même fichier, appelé avant les hôtes de repli et quand le WebSocket tarde (> 4 s) ;
+ * bloqué, le temps réel tomberait sur un mobile lent. Le `wsConnectivityCheckUrl` n'est pas ouvert : il ne
+ * sert qu'à une méthode de diagnostic que nous n'appelons pas.
+ * À revoir à toute montée de version du SDK Ably (tests/security/csp-routes.test.ts).
+ */
+const ABLY_HOSTS = [
+  "main.realtime.ably.net",
+  ...["a", "b", "c", "d", "e"].map(
+    (id) => `main.${id}.fallback.ably-realtime.com`,
+  ),
+];
+export const ABLY_ORIGINS: string[] = [
+  ...ABLY_HOSTS.flatMap((host) => [`https://${host}`, `wss://${host}`]),
+  "https://internet-up.ably-realtime.com",
+];
+
+const SHOPPING_PATH = /^\/lists\/shopping\/?$/;
+/** `/lists/shopping` exactement : la seule page connectée qui ouvre le canal (aucun sous-chemin n'existe). */
+export function isShoppingPath(pathname: string) {
+  return SHOPPING_PATH.test(pathname);
+}
 
 /**
  * En-tête de requête interne posé par src/proxy.ts (toujours écrasé, jamais repris du client) : copie du
@@ -26,6 +59,8 @@ export function contentSecurityPolicy({
   nonce,
   isDevelopment,
   sentryOrigin,
+  guestPage = false,
+  realtime = false,
 }: CspOptions): string {
   const directives: string[][] = [
     ["default-src", "'self'"],
@@ -46,9 +81,14 @@ export function contentSecurityPolicy({
     // Attributs style="" rendus côté serveur (Motion, Next) : un nonce ne les couvre pas.
     // raccourci: attributs style autorisés — retirer si aucun composant n'en rend plus.
     ["style-src-attr", "'unsafe-inline'"],
-    ["img-src", "'self'", "blob:", "data:"],
+    ["img-src", ...(guestPage ? ["'self'"] : ["'self'", "blob:", "data:"])],
     ["font-src", "'self'"],
-    ["connect-src", "'self'", ...(sentryOrigin ? [sentryOrigin] : [])],
+    [
+      "connect-src",
+      "'self'",
+      ...(sentryOrigin ? [sentryOrigin] : []),
+      ...(realtime ? ABLY_ORIGINS : []),
+    ],
     ["object-src", "'none'"],
     ["base-uri", "'self'"],
     ["form-action", "'self'"],
@@ -64,6 +104,17 @@ export function createNonce(): string {
     "base64",
   );
 }
+
+/**
+ * En-têtes de la page invitée `/l/*` (liste partagée par lien, sans compte) : hors index, aucun référent
+ * (l'URL porte le jeton), jamais en cache. Posés par src/proxy.ts (toutes les réponses de la route, 404 et
+ * Server Actions comprises) et par next.config.ts (après les en-têtes communs : la dernière règle l'emporte).
+ */
+export const GUEST_PAGE_HEADERS: { key: string; value: string }[] = [
+  { key: "X-Robots-Tag", value: "noindex, nofollow" },
+  { key: "Referrer-Policy", value: "no-referrer" },
+  { key: "Cache-Control", value: "no-store" },
+];
 
 /** En-têtes sans nonce, posés sur toutes les routes par next.config.ts. */
 export function securityHeaders({

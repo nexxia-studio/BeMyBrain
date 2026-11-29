@@ -18,19 +18,17 @@
 // (DESIGN.md § 5, Champs : `border-input bg-row`).
 // Estompage pendant l'appel : `has-[input:read-only]`, jamais `has-read-only` (gotcha).
 // Après un `await`, une mise à jour sort de la transition : remise dedans, pour que le champ se vide au moment où
-// il redevient modifiable (gotcha). Échec : saisie gardée, message sous la ligne ; erreurs `list_full` et
-// `label_too_long` traduites ; tout autre échec : « Pas enregistré ». Pas de `catch {}` nu : `settleAction`.
+// il redevient modifiable (gotcha). Échec : saisie gardée, message sous la ligne.
+// Partagé par le propriétaire (`ShoppingQuickAdd`) et la page invitée (`GuestList`) : le champ ne connaît aucune
+// Server Action, l'appelant fournit `onSubmit` (message d'échec traduit, ou null) ; il n'importe rien de
+// `src/app/(app)` (verrou eslint et test d'architecture : le bundle de /l/<jeton> n'embarque pas les actions
+// du propriétaire). `reserveTabBar` : faux sur la page invitée, qui n'a pas de barre d'onglets.
 import { Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useId, useRef, useState, useTransition } from "react";
 
-import {
-  addShoppingItem,
-  type ShoppingActionResult,
-} from "@/app/(app)/lists/shopping/actions";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { useKeyboardInset } from "@/lib/use-keyboard-inset";
-import { settleAction } from "@/lib/settle-action";
 import { SHOPPING_LABEL_MAX } from "@/modules/shopping/limits";
 
 import { SavingStatus } from "./SavingStatus";
@@ -48,7 +46,17 @@ export function leavesForm(
   return !(relatedTarget instanceof Node && form.contains(relatedTarget));
 }
 
-export function QuickAddField() {
+type QuickAddFieldProps = {
+  /** Ajoute l'article ; renvoie le message d'échec à afficher, ou null si c'est enregistré. */
+  onSubmit: (label: string) => Promise<string | null>;
+  /** Réserve la place de la barre d'onglets sous 1024 px (défaut : oui). */
+  reserveTabBar?: boolean;
+};
+
+export function QuickAddField({
+  onSubmit,
+  reserveTabBar = true,
+}: QuickAddFieldProps) {
   const t = useTranslations("shopping");
   const errorId = useId();
   const inputId = useId();
@@ -62,17 +70,6 @@ export function QuickAddField() {
   const [label, setLabel] = useState("");
   const [error, setError] = useState<string | null>(null);
 
-  function failureMessage(
-    outcome: Awaited<ReturnType<typeof settleAction<ShoppingActionResult>>>,
-  ): string | null {
-    if (!outcome.ok) return t("list.notSaved");
-    const result = outcome.value;
-    if (result.ok) return null;
-    if (result.code === "list_full") return t("quickAdd.listFull");
-    if (result.code === "label_too_long") return t("quickAdd.labelTooLong");
-    return t("list.notSaved");
-  }
-
   function add(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     // Synchrone, dans le geste (Entrée ou bouton) : garde le clavier d'iOS ouvert.
@@ -80,8 +77,7 @@ export function QuickAddField() {
     if (label.trim() === "" || pending) return;
     setError(null);
     startTransition(async () => {
-      const outcome = await settleAction(() => addShoppingItem(label));
-      const failure = failureMessage(outcome);
+      const failure = await onSubmit(label);
       startTransition(() => {
         if (failure === null) setLabel("");
         else setError(failure);
@@ -103,7 +99,7 @@ export function QuickAddField() {
           : undefined
       }
       data-quick-add=""
-      className="glass sticky bottom-page z-(--z-sticky) mt-auto flex flex-col gap-1.5 rounded-tile p-3 max-lg:bottom-tabbar-reserve"
+      className={`glass sticky bottom-page z-(--z-sticky) mt-auto flex flex-col gap-1.5 rounded-tile p-3${reserveTabBar ? " max-lg:bottom-tabbar-reserve" : ""}`}
     >
       <div className="flex min-h-5 items-baseline justify-between gap-2">
         <label

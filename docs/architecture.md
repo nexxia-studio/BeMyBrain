@@ -13,7 +13,7 @@ Chaque module métier vit dans `src/modules/<module>/` et expose ses lectures et
 | --- | --- | --- | --- | --- |
 | socle | `src/app`, `src/db`, `src/modules/core` | login, workspace, contextes Privé/Pro, coque bento | Neon, auth | clos 2026-11-18 |
 | tasks | `src/modules/tasks` | to-do unifiée Privé / Trustup / Nexxia, tags | socle | tranche 1 livrée 2026-11-20 |
-| shopping | `src/modules/shopping` | liste de courses par rayon, correction mémorisée, ordre des rayons, partage par lien (PR B) | socle | PR A en cours (Courses) |
+| shopping | `src/modules/shopping` | liste de courses par rayon, correction mémorisée, ordre des rayons, partage par lien, temps réel (`share.ts`, `realtime.ts`, `channel-name.ts`) | socle | PR A livrée (#19) ; PR B codée 2026-11-29, non fusionnée |
 | wishlist | `src/modules/wishlist` | souhaits (lien, prix, priorité, catégorie) | socle, categories | PR C, à venir |
 | bucket | `src/modules/bucket` | bucket list (catégorie, date, faits) | socle, categories | PR C, à venir |
 | categories | `src/modules/categories` | table de catégories commune à la wishlist et à la bucket list (renommables, « Autre » fixe) | socle | PR C, à venir |
@@ -34,21 +34,25 @@ Les autres modules sont listés dans `docs/roadmap.md` et n'entrent ici qu'au mo
 | `shopping_items` | `workspace_id` | articles : libellé, rayon (`aisle_key`, CHECK), coché, auteur (`added_by_guest`) | migration 0011 ; 80 caractères en base (CHECK) ; 300 articles applicatif |
 | `shopping_aisle_overrides` | `workspace_id` | correction d'un rayon mémorisée par libellé normalisé complet | migration 0011 |
 | `shopping_aisle_order` | `workspace_id` | ordre des rayons choisi par l'utilisateur | migration 0011 ; ordre par défaut en code (`aisles.ts`) |
+| `shopping_share_links` | `workspace_id` | lien de partage d'une liste : `token_hash` (jamais lisible par l'app), `token_ciphertext` (lecture du propriétaire seule), `revoked_at` ; un seul lien actif par liste | migration 0012 ; RLS, une policy par verbe ; `channel_id` sur `shopping_lists` tourne à chaque régénération ou révocation |
 
 ## Flux critiques
 1. Connexion : écran login → auth → session serveur → `workspaceId` résolu → coque. Session expirée pendant une action → `/login?next=<chemin interne>` → retour sur la page.
 2. Lecture d'un module : page serveur → `queries.ts` (filtre `workspace_id`) → rendu.
-3. Accès base : seul `createPool` (`src/db/pool.ts`) crée un pool ; utilisé par `src/db/client.ts` (app) et `src/db/admin.ts` (`withAdminTx`, seed). Écouteur d'erreur posé sur chaque connexion. Toute transaction passe par `runTransaction` (`src/db/transaction-retry.ts`) : une nouvelle tentative unique si la connexion tombe avant le travail métier ; classement des erreurs de connexion par `src/db/connection-lost.ts`.
+3. Accès base : seul `createPool` (`src/db/pool.ts`) crée un pool ; utilisé par `src/db/client.ts` (app), `src/db/admin.ts` (`withAdminTx`, seed) et `src/db/guest-db.ts` (invité, rôle `app_guest`, seules les fonctions `guest.*` sont appelables). Écouteur d'erreur posé sur chaque connexion. Toute transaction passe par `runTransaction` (`src/db/transaction-retry.ts`) : une nouvelle tentative unique si la connexion tombe avant le travail métier ; classement des erreurs de connexion par `src/db/connection-lost.ts`.
 4. Chargement du tableau de bord et des listes : `loading.tsx` affiche le givre (CSS pur, `FrostTile`, `src/components/loading/`) aux tailles réelles de la grille ou de la liste, puis le contenu remplace le givre sans décalage.
 5. Hauteurs des tuiles : après affichage, `TileHeightRecorder` (`src/components/bento/`) écrit le cookie `bmb-dashboard-tiles` (`Path=/dashboard`, 30 jours). `dashboard/loading.tsx` le lit ; `src/modules/dashboard/tile-heights.ts` valide la valeur (taille bornée, identifiants connus, 1 024 caractères au plus).
 6. Reflet : une fois par session, à la fin de la révélation de la grille, un calque par tuile de verre balaie (GSAP, `transform` seul) ; rendu par `TileSurface`, animé par `bento-reveal.tsx`.
 7. Courses : page serveur `/lists/shopping` → `queries.ts` du module `shopping` ; chaque écriture passe par une action du registre `shopping.*` (`src/modules/shopping/actions.ts`, ADR-009) → `mutations.ts`, qui range l'article (corrections mémorisées, puis dictionnaire de mots, sinon « Divers ») et incrémente `rev` de la liste. `rev` sert de signal de changement (temps réel de la PR B, ADR-011) ; la tuile Courses du tableau de bord lit `loadShoppingSummary`.
+8. Partage invité : Antoine crée un lien (`src/app/(app)/lists/shopping/share-actions.ts`, web seulement, jamais l'assistant) ; la base ne garde que le hachage du jeton et, si `SHARE_TOKEN_KEY` est posée, son chiffrement (la feuille le réaffiche). La page `src/app/l/[token]/` (publique, `noindex`, `no-store`) n'a aucun compte : elle appelle les seules fonctions `guest.read_list`, `guest.read_overrides`, `guest.add_item`, `guest.set_checked` (migrations 0013, 0014) par le rôle `app_guest`, sans aucun droit de table. Lien inconnu, révoqué ou régénéré : même page d'erreur.
+9. Temps réel (ADR-011) : après chaque écriture (app ou invité), le serveur publie `{ rev }` sur le canal `<env>:shopping:<channel_id>` (`runWebAction` ou `src/app/l/[token]/publish.ts`), après la transaction. Le client reçoit un jeton `subscribe` seul sur son canal, ouvre le SDK Ably en chargement différé, et relit la liste par les chemins sécurisés (rattrapage à la reconnexion, au premier plan, au retour réseau). Aucune donnée métier ne passe par Ably.
 
 ## Intégrations externes
 | Service | Usage | Clé / config |
 | --- | --- | --- |
-| Neon | base de données | `DATABASE_URL` dans `.env` (jamais ici) |
-| Vercel | hébergement, previews, cron | projet Vercel |
+| Neon | base de données | `DATABASE_URL` dans `.env` (jamais ici) ; rôle `app_guest` et `DATABASE_GUEST_URL` (invité, jamais ici) |
+| Ably | signal temps réel des listes (ADR-011) | deux applications (production ; previews et local) ; `ABLY_API_KEY` dans Vercel ou `.env` (jamais ici) |
+| Vercel | hébergement, previews, cron | projet Vercel ; `SHARE_TOKEN_KEY` (Production seulement, jamais ici) |
 | Sentry | erreurs de production et de preview, alerte e-mail (projet région UE) | `SENTRY_DSN` dans Vercel (jamais ici) |
 | Linear | suivi (équipe BeMyBrain, préfixe BRAIN) | — |
 

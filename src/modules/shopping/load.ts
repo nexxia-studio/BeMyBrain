@@ -4,6 +4,7 @@ import "server-only";
 import { withUserDb } from "@/db/client";
 
 import {
+  getShoppingChannel,
   getShoppingList,
   getShoppingSummary,
   type ShoppingList,
@@ -27,4 +28,12 @@ export function loadShoppingSummary(
   workspaceId: string,
 ): Promise<ShoppingSummary> {
   return withUserDb(token, (tx) => getShoppingSummary(workspaceId, tx));
+}
+
+/** Canal temps réel et `rev` de la liste du workspace de la session (jeton d'abonnement du propriétaire). */
+export function loadShoppingChannel(
+  token: string,
+  workspaceId: string,
+): Promise<{ channelId: string; rev: number } | null> {
+  return withUserDb(token, (tx) => getShoppingChannel(workspaceId, tx));
 }

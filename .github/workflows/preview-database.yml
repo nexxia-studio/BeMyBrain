@@ -1,7 +1,7 @@
 # Base et variables des previews (ADR-010, option A : pas d'intégration Neon–Vercel). À chaque push de
 # PR, la CI crée ou retrouve la branche Neon `preview/<branche-git>` (fille de `production`, ADR-005),
 # y applique les migrations, pose sur Vercel les variables de runtime de la preview
-# (DATABASE_AUTHENTICATED_URL, NEON_AUTH_*), limitées à la branche git, déploie la branche (seule la CI
+# (DATABASE_AUTHENTICATED_URL, DATABASE_GUEST_URL, NEON_AUTH_*), limitées à la branche git, déploie la branche (seule la CI
 # déploie les previews : vercel.json coupe les déploiements git hors de main), puis ajoute l'URL de
 # branche Vercel aux domaines de confiance Neon Auth de la branche Neon.
 # À la fermeture de la PR, ou si la migration ou la publication échoue : variables Vercel de la branche supprimées,
@@ -16,8 +16,9 @@
 #   migrate-preview : neon-branch create (NEON_API_KEY), PUIS install et migrate, sans secret (seulement
 #                     l'URL propriétaire de la branche de preview, attendue par la migration ; pas celle
 #                     d'app_backend).
-#   publish-preview : aucune installation. neon-branch create réinitialise de nouveau les deux mots de
-#                     passe (ceux vus par le job précédent ne valent plus rien), puis Vercel et trust.
+#   publish-preview : aucune installation. neon-branch create réinitialise de nouveau les mots de passe
+#                     (ceux vus par le job précédent ne valent plus rien) et, via --guest-env, celui
+#                     d'app_guest, créé par la migration du job précédent ; puis Vercel et trust.
 #   delete-preview  : aucune installation.
 name: Preview database
 
@@ -111,6 +112,7 @@ jobs:
         run: >
           node scripts/ci/neon-branch.mjs create "preview/$HEAD_REF"
           --app-env DATABASE_AUTHENTICATED_URL
+          --guest-env DATABASE_GUEST_URL
           --ttl-hours 240
           --auth-env
       - name: Poser les variables de la preview sur Vercel et déployer

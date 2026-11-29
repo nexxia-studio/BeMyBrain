@@ -269,3 +269,36 @@ describe("variables d'environnement de l'auth", () => {
     expect(parse).toThrow(/NEON_AUTH_BASE_URL/);
   });
 });
+
+describe("URL de connexion avec paramètre qui déplace la cible", () => {
+  it.each(["host", "hostaddr", "port"])(
+    "refuse une DATABASE_AUTHENTICATED_URL portant ?%s=, sans citer l'URL",
+    (param) => {
+      const source = {
+        ...validAppEnv,
+        DATABASE_AUTHENTICATED_URL: `postgresql://app_role:secret-password@ep-test-123.db.example.test/app?${param}=ep-prod-999.db.example.test`,
+        NODE_ENV: "development",
+        NEON_PRODUCTION_HOST: "ep-prod-999.db.example.test",
+      };
+
+      const parse = () => parseAppEnv(source);
+
+      expect(parse).toThrow(/DATABASE_AUTHENTICATED_URL/);
+      expect(parse).not.toThrow(/secret-password|ep-|postgres/);
+    },
+  );
+
+  it.each(["host", "hostaddr", "port"])(
+    "refuse une DATABASE_URL portant ?%s=",
+    (param) => {
+      const source = {
+        ...validAppEnv,
+        DATABASE_URL: `postgresql://owner:pw@ep-test-123.db.example.test/app?${param}=x.example.test`,
+      };
+
+      const parse = () => parseAppEnv(source);
+
+      expect(parse).toThrow(/DATABASE_URL/);
+    },
+  );
+});
