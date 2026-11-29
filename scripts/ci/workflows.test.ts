@@ -38,7 +38,10 @@ describe("app_guest en CI", () => {
     expect(migrate).toBeGreaterThan(-1);
     expect(guest).toBeGreaterThan(migrate);
     expect(suite).toBeGreaterThan(guest);
-    const step = tests.slice(tests.indexOf("- name: Poser le mot de passe d'app_guest"), suite);
+    const step = tests.slice(
+      tests.indexOf("- name: Poser le mot de passe d'app_guest"),
+      suite,
+    );
     expect(step).toContain("--guest-env DATABASE_TEST_GUEST_URL");
     expect(step).toContain('NODE_OPTIONS: ""');
     expect(step).toContain('BASH_ENV: ""');
@@ -54,7 +57,9 @@ describe("app_guest en CI", () => {
   it("la preview reçoit DATABASE_GUEST_URL dans le job de publication, jamais dans le job de migration", () => {
     const preview = workflow("preview-database.yml");
 
-    expect(job(preview, "publish-preview")).toContain("--guest-env DATABASE_GUEST_URL");
+    expect(job(preview, "publish-preview")).toContain(
+      "--guest-env DATABASE_GUEST_URL",
+    );
     expect(job(preview, "migrate-preview")).not.toContain("--guest-env");
   });
 
@@ -64,6 +69,94 @@ describe("app_guest en CI", () => {
       expect(text, name).not.toMatch(/vars\.\w*GUEST/);
       expect(text, name).not.toMatch(/GUEST_(URL|PASSWORD): /);
     }
+  });
+});
+
+describe("job e2e de la CI (BRAIN-75)", () => {
+  const ci = workflow("ci.yml");
+  const e2e = job(ci, "e2e");
+  const at = (text: string) => e2e.indexOf(text);
+
+  it("attend tests, refuse une PR de fork et reste non bloquant tant qu'il n'a pas été vu vert", () => {
+    expect(e2e).toMatch(/\n {4}needs: tests\n/);
+    expect(e2e).toMatch(/\n {4}name: E2E \(branche Neon éphémère\)\n/);
+    expect(e2e).toMatch(/\n {4}timeout-minutes: 30\n/);
+    expect(e2e).toContain("head.repo.full_name != github.repository");
+    expect(e2e).toMatch(/\n {4}continue-on-error: true\n/);
+  });
+
+  it("la clé d'API Neon n'existe que dans l'étape de création, avant pnpm install", () => {
+    expect(e2e.match(/secrets\./g)).toHaveLength(2);
+    expect(at("secrets.NEON_API_KEY")).toBeGreaterThan(-1);
+    expect(e2e.lastIndexOf("secrets.NEON_PROJECT_ID")).toBeLessThan(
+      at("- run: pnpm install --frozen-lockfile"),
+    );
+    expect(at("--owner-env DATABASE_URL")).toBeLessThan(
+      at("- run: pnpm install"),
+    );
+    expect(e2e).toContain("--app-env DATABASE_AUTHENTICATED_URL");
+    expect(e2e).toContain("--auth-env");
+  });
+
+  it("chaque étape à secret ou à script de CI vide NODE_OPTIONS et BASH_ENV", () => {
+    const steps = e2e
+      .split("\n      - ")
+      .filter((step) =>
+        /\bnode scripts\/ci\/|openssl|tsx scripts\/seed/.test(step),
+      );
+
+    expect(steps.length).toBeGreaterThanOrEqual(5);
+    for (const step of steps) {
+      expect(step).toContain('NODE_OPTIONS: ""');
+      expect(step).toContain('BASH_ENV: ""');
+    }
+  });
+
+  it("enchaîne : branche, install, app_guest, compte e2e, seed, secret de cookie, build, serveur, e2e", () => {
+    const order = [
+      "scripts/ci/neon-branch.mjs create",
+      "- run: pnpm install --frozen-lockfile",
+      "scripts/ci/guest-password.mjs",
+      "scripts/ci/e2e-account.mjs",
+      "scripts/seed.ts",
+      "openssl rand -hex 32",
+      "- run: pnpm build",
+      "next start -p 3100",
+      "--project=desktop --project=mobile",
+      "--project=langue --no-deps",
+    ].map(at);
+
+    expect(order.every((index) => index > -1)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(e2e).toContain("--guest-env DATABASE_GUEST_URL");
+    expect(e2e).toContain("E2E_BASE_URL: http://localhost:3100");
+  });
+
+  it("masque le secret de cookie avant de l'écrire dans GITHUB_ENV", () => {
+    const step = e2e.slice(at("openssl rand -hex 32"), at("- run: pnpm build"));
+
+    expect(step.indexOf("::add-mask::")).toBeGreaterThan(-1);
+    expect(step.indexOf("::add-mask::")).toBeLessThan(
+      step.indexOf("GITHUB_ENV"),
+    );
+  });
+
+  it("arrête le serveur par son PID, même en échec, jamais par pkill", () => {
+    expect(e2e).not.toMatch(/pkill|killall/);
+    const stop = e2e.slice(e2e.lastIndexOf("- name: Arrêter le serveur"));
+
+    expect(stop).toContain("if: always()");
+    expect(stop).toMatch(/kill "\$\(cat /);
+  });
+
+  it("n'envoie aucun rapport ni artefact (les journaux et captures peuvent porter des secrets)", () => {
+    expect(e2e).not.toContain("upload-artifact");
+  });
+
+  it("delete-ci-branch attend tests ET e2e", () => {
+    expect(job(ci, "delete-ci-branch")).toMatch(
+      /\n {4}needs: \[tests, e2e\]\n/,
+    );
   });
 });
 
@@ -219,7 +312,9 @@ describe("workflow du mot de passe app_guest en production", () => {
   const source = workflow("guest-password-production.yml");
 
   it("à la main seulement, sur main, dans l'environnement production, permissions minimales", () => {
-    expect(source).toMatch(/\non:\n {2}workflow_dispatch:\n\npermissions:\n {2}contents: read\n/);
+    expect(source).toMatch(
+      /\non:\n {2}workflow_dispatch:\n\npermissions:\n {2}contents: read\n/,
+    );
     expect(source).not.toMatch(/pull_request|push:|schedule:|workflow_run/);
     expect(source).toContain("if: github.ref == 'refs/heads/main'");
     expect(source.match(/\n {4}environment: production\n/g)).toHaveLength(1);
@@ -237,9 +332,13 @@ describe("workflow du mot de passe app_guest en production", () => {
   it("la base et le jeton Vercel vont à l'étape qui en a besoin, jamais au niveau du job, rien dans GITHUB_ENV", () => {
     const [first, second] = source.split("- name: Redéployer la production");
     expect(first).toContain("DATABASE_URL: ${{ secrets.DATABASE_URL }}");
-    expect(first).toContain("VERCEL_TOKEN: ${{ secrets.VERCEL_PRODUCTION_TOKEN }}");
+    expect(first).toContain(
+      "VERCEL_TOKEN: ${{ secrets.VERCEL_PRODUCTION_TOKEN }}",
+    );
     expect(second).not.toContain("DATABASE_URL");
-    expect(second).toContain("VERCEL_TOKEN: ${{ secrets.VERCEL_PRODUCTION_TOKEN }}");
+    expect(second).toContain(
+      "VERCEL_TOKEN: ${{ secrets.VERCEL_PRODUCTION_TOKEN }}",
+    );
     expect(source).not.toMatch(/\n {4}env:/);
     expect(source).not.toMatch(/GITHUB_ENV|GITHUB_OUTPUT|::set-output/);
     expect(source).not.toContain("secrets.VERCEL_TOKEN");
@@ -261,7 +360,9 @@ describe("workflow du mot de passe app_guest en production", () => {
   });
 
   it("partage le groupe de concurrence de la migration, sans annulation", () => {
-    expect(source).toMatch(/group: migrate-production\n {2}cancel-in-progress: false/);
+    expect(source).toMatch(
+      /group: migrate-production\n {2}cancel-in-progress: false/,
+    );
   });
 });
 
