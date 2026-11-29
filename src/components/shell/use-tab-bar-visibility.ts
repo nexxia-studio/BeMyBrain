@@ -76,9 +76,13 @@ export function useTabBarVisibility(): boolean {
   const [hidden, setHidden] = useState(false);
   // Changer de page repart de zéro : état, veto et hauteur mesurée (le veto est lié au contenu de l'ancienne page).
   const pathname = usePathname();
+  const [lastPathname, setLastPathname] = useState(pathname);
+  if (lastPathname !== pathname) {
+    setLastPathname(pathname);
+    setHidden(false);
+  }
 
   useEffect(() => {
-    setHidden(false);
     const desktop = window.matchMedia?.(DESKTOP_QUERY);
     let state: Visibility = initialVisibility;
     let pending = false;
