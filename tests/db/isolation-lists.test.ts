@@ -204,6 +204,21 @@ describe("isolation des listes d'envies : écriture croisée", () => {
     },
   );
 
+  it("un membre de A modifie réellement une ligne de A (témoin des UPDATE refusés de B)", async () => {
+    const rows = await asUser(
+      f.userA2,
+      async (db) =>
+        (
+          await db.query(
+            "update wishlist_items set title = 'modifié' where id = $1",
+            [l.wishItemA],
+          )
+        ).rowCount,
+    );
+
+    expect(rows).toBe(1);
+  });
+
   it("un membre de A supprime un souhait de A", async () => {
     const rows = await asUser(
       f.userA2,
@@ -322,9 +337,10 @@ describe("list_categories : contraintes", () => {
     const outcomes = [
       await insert("wishlist", null, "Jardin"),
       await insert("wishlist", null, "Bricolage"),
+      await insert("wishlist", null, "Jardin"),
     ];
 
-    expect(outcomes).toEqual([OK, OK]);
+    expect(outcomes).toEqual([OK, OK, OK]);
   });
 
   it("refuse une catégorie sans clé ni nom, un nom vide, un nom trop long", async () => {
@@ -350,6 +366,28 @@ describe("list_categories : contraintes", () => {
     );
 
     expect(await outcome(negative)).toBe(CHECK_VIOLATION);
+  });
+
+  it("la base refuse de supprimer « Autre » (clé other), même vide, et laisse supprimer une catégorie sans clé vide", async () => {
+    const deleted = await asUser(f.userA, async (db) => {
+      const other = await db.query(
+        "insert into list_categories (workspace_id, kind, key, position) values ($1, 'wishlist', 'other', 7) returning id",
+        [f.workspaceA],
+      );
+      const custom = await db.query(
+        "insert into list_categories (workspace_id, kind, name, position) values ($1, 'wishlist', 'Jardin', 8) returning id",
+        [f.workspaceA],
+      );
+      const remove = async (id: string) =>
+        (await db.query("delete from list_categories where id = $1", [id]))
+          .rowCount;
+      return {
+        other: await remove(other.rows[0].id),
+        custom: await remove(custom.rows[0].id),
+      };
+    });
+
+    expect(deleted).toEqual({ other: 0, custom: 1 });
   });
 
   it("une catégorie encore utilisée ne se supprime pas (clé étrangère)", async () => {
@@ -380,6 +418,15 @@ describe("wishlist_items : contraintes", () => {
     };
 
     expect(outcomes).toEqual({ negative: CHECK_VIOLATION, zero: OK, none: OK });
+  });
+
+  it("borne price_cents à 100000000 : la borne passe, borne + 1 est refusée", async () => {
+    const outcomes = {
+      atLimit: await insert("title, price_cents", "'x', 100000000"),
+      overLimit: await insert("title, price_cents", "'x', 100000001"),
+    };
+
+    expect(outcomes).toEqual({ atLimit: OK, overLimit: CHECK_VIOLATION });
   });
 
   it("refuse une priorité hors high|medium|someday, la priorité par défaut est medium", async () => {

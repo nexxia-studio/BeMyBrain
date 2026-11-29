@@ -670,7 +670,7 @@
           "to": [
             "app_backend"
           ],
-          "using": "app.is_workspace_member(\"list_categories\".\"workspace_id\")"
+          "using": "app.is_workspace_member(\"list_categories\".\"workspace_id\") AND \"list_categories\".\"key\" IS DISTINCT FROM 'other'"
         }
       },
       "checkConstraints": {
@@ -893,7 +893,7 @@
         },
         "wishlist_items_price_cents_check": {
           "name": "wishlist_items_price_cents_check",
-          "value": "\"wishlist_items\".\"price_cents\" is null or \"wishlist_items\".\"price_cents\" >= 0"
+          "value": "\"wishlist_items\".\"price_cents\" is null or (\"wishlist_items\".\"price_cents\" >= 0 and \"wishlist_items\".\"price_cents\" <= 100000000)"
         },
         "wishlist_items_priority_check": {
           "name": "wishlist_items_priority_check",

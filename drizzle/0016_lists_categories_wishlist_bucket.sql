@@ -58,7 +58,7 @@ CREATE TABLE "wishlist_items" (
 	CONSTRAINT "wishlist_items_title_check" CHECK (char_length(btrim("wishlist_items"."title")) between 1 and 120),
 	CONSTRAINT "wishlist_items_url_check" CHECK ("wishlist_items"."url" is null or (char_length("wishlist_items"."url") <= 2048 and "wishlist_items"."url" like 'https://%')),
 	CONSTRAINT "wishlist_items_image_url_check" CHECK ("wishlist_items"."image_url" is null or (char_length("wishlist_items"."image_url") <= 2048 and "wishlist_items"."image_url" like 'https://%')),
-	CONSTRAINT "wishlist_items_price_cents_check" CHECK ("wishlist_items"."price_cents" is null or "wishlist_items"."price_cents" >= 0),
+	CONSTRAINT "wishlist_items_price_cents_check" CHECK ("wishlist_items"."price_cents" is null or ("wishlist_items"."price_cents" >= 0 and "wishlist_items"."price_cents" <= 100000000)),
 	CONSTRAINT "wishlist_items_priority_check" CHECK ("wishlist_items"."priority" in ('high', 'medium', 'someday'))
 );
 --> statement-breakpoint
@@ -78,7 +78,7 @@ CREATE POLICY "bucket_items_delete" ON "bucket_items" AS PERMISSIVE FOR DELETE T
 CREATE POLICY "list_categories_select" ON "list_categories" AS PERMISSIVE FOR SELECT TO "app_backend" USING (app.is_workspace_member("list_categories"."workspace_id"));--> statement-breakpoint
 CREATE POLICY "list_categories_insert" ON "list_categories" AS PERMISSIVE FOR INSERT TO "app_backend" WITH CHECK (app.is_workspace_member("list_categories"."workspace_id"));--> statement-breakpoint
 CREATE POLICY "list_categories_update" ON "list_categories" AS PERMISSIVE FOR UPDATE TO "app_backend" USING (app.is_workspace_member("list_categories"."workspace_id")) WITH CHECK (app.is_workspace_member("list_categories"."workspace_id"));--> statement-breakpoint
-CREATE POLICY "list_categories_delete" ON "list_categories" AS PERMISSIVE FOR DELETE TO "app_backend" USING (app.is_workspace_member("list_categories"."workspace_id"));--> statement-breakpoint
+CREATE POLICY "list_categories_delete" ON "list_categories" AS PERMISSIVE FOR DELETE TO "app_backend" USING (app.is_workspace_member("list_categories"."workspace_id") AND "list_categories"."key" IS DISTINCT FROM 'other');--> statement-breakpoint
 CREATE POLICY "wishlist_items_select" ON "wishlist_items" AS PERMISSIVE FOR SELECT TO "app_backend" USING (app.is_workspace_member("wishlist_items"."workspace_id"));--> statement-breakpoint
 CREATE POLICY "wishlist_items_insert" ON "wishlist_items" AS PERMISSIVE FOR INSERT TO "app_backend" WITH CHECK (app.is_workspace_member("wishlist_items"."workspace_id"));--> statement-breakpoint
 CREATE POLICY "wishlist_items_update" ON "wishlist_items" AS PERMISSIVE FOR UPDATE TO "app_backend" USING (app.is_workspace_member("wishlist_items"."workspace_id")) WITH CHECK (app.is_workspace_member("wishlist_items"."workspace_id"));--> statement-breakpoint
@@ -98,8 +98,9 @@ CREATE TRIGGER bucket_items_set_updated_at BEFORE UPDATE ON public.bucket_items
 -- Droits d'app_backend, par colonne. Jamais fixés par l'app : id, created_at, updated_at, et kind (défaut
 -- figé par CHECK, il ne sert qu'à la FK composite). workspace_id : posé à la création, jamais modifié.
 -- list_categories : key et kind ne changent jamais (une catégorie de base reste identifiable) ; le nom
--- (renommage) et la position se modifient ; la suppression est permise (la couche module range d'abord les
--- éléments dans « Autre » ; la FK refuse sinon).
+-- (renommage) et la position se modifient ; la suppression est permise sauf pour « Autre » (clé `other`) :
+-- la policy DELETE la refuse (0 ligne, sans erreur), la base tient la règle. La couche module range d'abord
+-- les éléments dans « Autre » ; la FK refuse sinon.
 GRANT SELECT, DELETE ON public.list_categories TO app_backend;
 --> statement-breakpoint
 GRANT INSERT (workspace_id, kind, key, name, position) ON public.list_categories TO app_backend;

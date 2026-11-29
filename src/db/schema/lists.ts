@@ -106,7 +106,7 @@ export const listCategories = pgTable(
     pgPolicy("list_categories_delete", {
       for: "delete",
       to: appBackend,
-      using: isMember(t.workspaceId),
+      using: sql`${isMember(t.workspaceId)} AND ${t.key} IS DISTINCT FROM 'other'`,
     }),
   ],
 ).enableRLS();
@@ -160,7 +160,7 @@ export const wishlistItems = pgTable(
     ),
     check(
       "wishlist_items_price_cents_check",
-      sql`${t.priceCents} is null or ${t.priceCents} >= 0`,
+      sql`${t.priceCents} is null or (${t.priceCents} >= 0 and ${t.priceCents} <= 100000000)`,
     ),
     check(
       "wishlist_items_priority_check",

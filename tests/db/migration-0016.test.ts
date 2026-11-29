@@ -51,7 +51,7 @@ describe("migration 0016 : le catalogue Postgres", () => {
     expect(literals(definition)).toEqual(expected);
   });
 
-  it("price_cents est un integer borné par un CHECK >= 0", async () => {
+  it("price_cents est un integer borné par un CHECK entre 0 et 100000000", async () => {
     const definition = await checkDefinition(
       "wishlist_items_price_cents_check",
     );
@@ -63,6 +63,7 @@ describe("migration 0016 : le catalogue Postgres", () => {
     );
 
     expect(definition).toMatch(/price_cents\W+>=\s*0/);
+    expect(definition).toContain("100000000");
     expect(column.rows).toEqual([{ data_type: "integer" }]);
   });
 

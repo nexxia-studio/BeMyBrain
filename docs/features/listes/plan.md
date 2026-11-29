@@ -11,7 +11,7 @@
 - **PR B — tâches 18 à 35** : partage par lien + temps réel. Branche `feat/listes-partage`, partie de `main` après la fusion de A. À relire attentivement et à fusionner seule : dépendances, rôle Postgres, secrets Vercel, règle de pare-feu. **Bloquée tant que les gestes d'Antoine de la tâche 18 ne sont pas faits** ; si c'est le cas, passer à la PR C sans rien changer.
 - **PR C — tâches 36 à 49** : Wishlist + Bucket List. Branche `feat/listes-envies`, partie de `main`. Indépendante de B (permutation possible), sauf la tâche 48 qui complète le contrôle segmenté.
   Ordre : A → B → C, permutation B ↔ C permise.
-  Numérotation des migrations : 0011 (A), 0012 et 0013 (B), 0014 (C) ; si B et C se permutent, renuméroter par `pnpm db:generate` au moment de la seconde.
+  Numérotation des migrations : 0011 (A), 0012 et 0013 (B), 0014 et 0015 (B, fonctions invité et correctif), 0016 (C) ; si B et C se permutent, renuméroter par `pnpm db:generate` au moment de la seconde.
 
 ## Règles communes à toutes les tâches
 
@@ -241,21 +241,25 @@
 
 ## Tâches
 
-- [ ] **36. Migration 0014 : catégories, souhaits, bucket** [security]
-  - Fichiers : `src/db/schema/lists.ts`, `drizzle/0014_*.sql`, `tests/factories/lists.ts`
-  - Test à écrire d'abord : `tests/db/isolation-lists.test.ts` — « le workspace B ne lit ni n'écrit rien chez A » pour `list_categories`, `wishlist_items`, `bucket_items` ; « `price_cents` négatif refusé », « priorité hors liste refusée », « `kind` hors `wishlist|bucket` refusé », « une catégorie de base est unique par (workspace, kind, clé) » ; `tests/db/migration-0014.test.ts` (CHECK comparés au catalogue)
+- [ ] **36. Migration 0016 : catégories, souhaits, bucket** [security]
+  - Fichiers : `src/db/schema/lists.ts`, `drizzle/0016_lists_categories_wishlist_bucket.sql`, `tests/factories/lists.ts`
+  - Livré : colonne `kind` (CHECK d'égalité, aucun droit d'écriture) sur `wishlist_items` et `bucket_items`, avec FK composite `(workspace_id, category_id, kind)` vers `list_categories` ; `name` et `key` ≤ 40 ; `category_id NOT NULL` aussi pour `bucket_items` ; `price_cents` entre 0 et 100000000 ; `url` et `image_url` en `https://`, ≤ 2048 ; policy DELETE de `list_categories` qui refuse « Autre » (clé `other`) en base.
+  - Test à écrire d'abord : `tests/db/isolation-lists.test.ts` — « le workspace B ne lit ni n'écrit rien chez A » pour `list_categories`, `wishlist_items`, `bucket_items` ; « `price_cents` négatif refusé », « priorité hors liste refusée », « `kind` hors `wishlist|bucket` refusé », « une catégorie de base est unique par (workspace, kind, clé) » ; `tests/db/migration-0016.test.ts` (CHECK comparés au catalogue) ; « la base refuse de supprimer « Autre », même vide », « `price_cents` à 100000000 accepté, +1 refusé »
   - Fini quand : RLS dans la migration, une policy par verbe, rétrocompatible, tests verts sur la base éphémère
 - [ ] **37. Module des catégories** [security]
   - Fichiers : `src/modules/categories/queries.ts`, `mutations.ts` (`ensureBaseCategories` idempotent par workspace et par `kind`, `saveCategory`, `removeCategory` : les éléments passent en « Autre », « Autre » indestructible), `src/modules/categories/base.ts` (jeux de base de la spec Q5, clés stables), libellés FR/EN dans `messages/`
   - Test à écrire d'abord : `queries.test.ts`, `mutations.test.ts`, `isolation.test.ts` — « les catégories de base apparaissent une fois même après deux appels », « une catégorie non renommée suit la langue, renommée elle est figée », « supprimer une catégorie reclasse ses souhaits en « Autre » », « « Autre » ne se supprime pas », « isolation entre workspaces »
+  - Consignes de relecture : `removeCategory` reclasse dans « Autre » (clé `other`, même workspace et même `kind`) puis supprime, dans une transaction ; traduit 23503 (ajout concurrent) et 23514 (retour au libellé traduit d'une catégorie sans clé) en messages clairs. `ensureBaseCategories` en `ON CONFLICT (workspace_id, kind, key) DO NOTHING`, appelé avant tout ajout (`category_id NOT NULL`). `key` n'est jamais accepté depuis un paramètre.
   - Fini quand : tests verts
 - [ ] **38. Module Bucket List** [security]
   - Fichiers : `src/modules/bucket/queries.ts`, `mutations.ts` (ajouter, modifier, cocher, supprimer ; tri : non faits par date croissante, sans date en dernier ; faits à part), `schemas.ts`
   - Test à écrire d'abord : `queries.test.ts`, `mutations.test.ts`, `isolation.test.ts` — « tri des non faits », « cocher range dans les faits », « catégorie d'un autre workspace refusée », « 120 caractères maximum »
+  - Consignes de relecture : libellés sans caractères de contrôle ni catégorie Cf (comme `cleanLabel`) ; test d'architecture correspondant.
   - Fini quand : tests verts
 - [ ] **39. Module Wishlist (sans aperçu de lien)** [security]
   - Fichiers : `src/modules/wishlist/queries.ts`, `mutations.ts`, `schemas.ts` (lien https ≤ 2048, prix en euros saisi converti en `price_cents` entier sans flottant, priorité, catégorie)
   - Test à écrire d'abord : `queries.test.ts`, `mutations.test.ts`, `isolation.test.ts` — « « 19,90 » devient 1990 centimes, « 19.9 » aussi, « 1e3 » est refusé », « un lien `http://` est refusé à l'enregistrement », « acheté déplace dans la section repliée », « isolation »
+  - Consignes de relecture : `imageUrl` absent des schémas zod des actions (seul l'aperçu SSRF l'écrit) ; libellés sans caractères de contrôle ni catégorie Cf (comme `cleanLabel`) ; test d'architecture correspondant.
   - Fini quand : tests verts, aucun flottant monétaire
 - [ ] **40. Garde d'adresses réseau (SSRF)** [security]
   - Fichiers : `src/modules/wishlist/ip-guard.ts` (fonction pure : refuse privées, bouclage, lien-local, CGNAT `100.64.0.0/10`, multicast, réservées, IPv4 mappée en IPv6, adresses de métadonnées `169.254.169.254` et `fd00:ec2::254`)
@@ -310,6 +314,9 @@
 - `pnpm test:build` à jouer avant la PR B (`initial-bundle`, `share-qr-bundle`).
 - Rotation de `SHARE_TOKEN_KEY` avec outil de re-chiffrement (le format `v1.` le permet).
 - Jeton dans le fragment d'URL si l'usage s'étend à des tiers moins proches (spec Q13).
+- `list_categories.key` : CHECK limité aux clés de base connues.
+- `char_length(title) <= 120` en plus du `btrim` (déjà dans le CHECK de titre : à vérifier sur wishlist et bucket).
+- Question à Antoine : « Autre » est-elle renommable ? (`GRANT UPDATE (name)` le permet aujourd'hui).
 - Rayons personnalisés, ordre manuel des articles dans un rayon, quantité structurée.
 - Le jour où Neon Realtime gère la RLS (ADR-011) : réévaluer le transport.
 - Pool `app_guest` sans limites : `max` 2-3, `connectionTimeoutMillis`, `statement_timeout` (option de `createPool`).
