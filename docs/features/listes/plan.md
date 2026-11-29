@@ -42,9 +42,7 @@
      - Perdue ou changée : les liens existants deviennent illisibles, la feuille « Partager » affiche « Lien actif — régénérer pour l'afficher ici » ; rien ne casse.
   3. **Mot de passe d'`app_guest` en production** (après la fusion de la PR B ; aucune valeur n'est écrite ici ni affichée) :
      - La CI applique 0013 en production : le rôle `app_guest` est créé **sans mot de passe**.
-     - Neon → projet → branche `production` → Roles → `app_guest` → **Reset password** (À VÉRIFIER sur `dev` d'abord : Neon voit `app_guest` en `no_login` et son API a refusé le reset en CI, HTTP 422 ; si la console refuse aussi, geste par la CI à prévoir). Pas l'éditeur SQL : il garde l'historique des requêtes, donc le mot de passe.
-     - Copier le mot de passe directement vers 1Password (nouvel élément « BeMyBrain — app_guest (production) »).
-     - Construire l'URL : celle d'`app_backend` avec le rôle `app_guest`, même hôte et même base ; encoder les caractères spéciaux du mot de passe.
+     - Actions → « Poser le mot de passe app_guest » → Run workflow sur `main` : mot de passe aléatoire, `DATABASE_GUEST_URL` (Production, Sensitive) et redéploiement, sans geste manuel (Neon refuse le reset d'un rôle `no_login` et un mot de passe déjà haché ; `docs/runbooks/partage-liste.md`).
      - Vercel → Settings → Environment Variables → `DATABASE_GUEST_URL`, **Production seulement**, **Sensitive**. Jamais `vercel env pull`.
      - Redéployer après la pose (« Re-run failed jobs » ne suffit pas : la variable est lue au démarrage du déploiement). Tant qu'elle manque, seule la page invitée renvoie sa page d'erreur neutre ; le reste de l'app n'est pas touché.
      - Previews et branches `ci/` : rien à faire, la CI pose le mot de passe (tâche 22).
