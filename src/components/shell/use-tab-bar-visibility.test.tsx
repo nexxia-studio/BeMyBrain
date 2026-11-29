@@ -1,6 +1,9 @@
 import { act, fireEvent, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+const nav = vi.hoisted(() => ({ pathname: "/lists/shopping" }));
+vi.mock("next/navigation", () => ({ usePathname: () => nav.pathname }));
+
 import { useTabBarVisibility } from "./use-tab-bar-visibility";
 
 function setPage({
@@ -239,6 +242,50 @@ describe("useTabBarVisibility", () => {
     // Le contenu change : le veto tombe, la barre peut de nouveau se cacher.
     scrollTo(70, { scrollHeight: 2000 });
     scrollTo(100, { scrollHeight: 2000 });
+    expect(result.current).toBe(true);
+  });
+
+  it("ne pose pas de veto quand la page raccourcit longtemps après que la barre s'est cachée", () => {
+    // Seule l'horloge est simulée : le requestAnimationFrame du test reste synchrone.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      setPage({ scrollY: 0, scrollHeight: 1500 });
+      const { result } = renderHook(() => useTabBarVisibility());
+      scrollTo(100, { scrollHeight: 1500 });
+      scrollTo(300, { scrollHeight: 1500 });
+      expect(result.current).toBe(true);
+
+      // Une tâche est supprimée plus tard : la page ne défile plus, la barre revient (ce n'est pas le fait de se cacher).
+      vi.advanceTimersByTime(5000);
+      scrollTo(0, { scrollHeight: 700, gesture: false });
+      expect(result.current).toBe(false);
+
+      // La page regrandit : aucun veto, la barre se cache de nouveau au défilement.
+      scrollTo(0, { scrollHeight: 2500 });
+      scrollTo(100, { scrollHeight: 2500 });
+      scrollTo(300, { scrollHeight: 2500 });
+      expect(result.current).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("remet le veto à zéro au changement de page", () => {
+    nav.pathname = "/lists/shopping";
+    setPage({ scrollY: 0, scrollHeight: 900 });
+    const { result, rerender } = renderHook(() => useTabBarVisibility());
+    scrollTo(20, { scrollHeight: 900 });
+    scrollTo(0, { scrollHeight: 750, gesture: false });
+    expect(result.current).toBe(false);
+
+    nav.pathname = "/tasks";
+    act(() => {
+      setPage({ scrollY: 0, scrollHeight: 2000 });
+      rerender();
+    });
+    scrollTo(100, { scrollHeight: 2000 });
+    scrollTo(300, { scrollHeight: 2000 });
+
     expect(result.current).toBe(true);
   });
 

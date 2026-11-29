@@ -2,6 +2,7 @@
 
 // Visibilité de la barre d'onglets au défilement (mobile et tablette < 1024 px). La règle est dans
 // `tab-bar-visibility.ts` ; ici : les écouteurs, le blocage et l'état conservé d'un appel à l'autre.
+import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import {
@@ -44,6 +45,8 @@ function isEditable(element: Element | null): boolean {
 // `inert`, donc plus de navigation). Limite : l'inertie d'un lancer au doigt dépasse 500 ms, mais la barre est déjà
 // cachée par le début du geste ; un défilement d'inertie seul ne la cache jamais.
 const GESTURE_WINDOW_MS = 500;
+// Délai après lequel un raccourcissement de la page n'est plus attribué au fait d'avoir caché la barre.
+const HIDE_CAUSE_WINDOW_MS = 600;
 const SCROLL_KEYS = new Set([
   "ArrowUp",
   "ArrowDown",
@@ -71,8 +74,11 @@ function isBlocked(): boolean {
 /** `true` quand la barre doit être cachée. */
 export function useTabBarVisibility(): boolean {
   const [hidden, setHidden] = useState(false);
+  // Changer de page repart de zéro : état, veto et hauteur mesurée (le veto est lié au contenu de l'ancienne page).
+  const pathname = usePathname();
 
   useEffect(() => {
+    setHidden(false);
     const desktop = window.matchMedia?.(DESKTOP_QUERY);
     let state: Visibility = initialVisibility;
     let pending = false;
@@ -84,6 +90,9 @@ export function useTabBarVisibility(): boolean {
     // ce que la page ait regrandi, puis lié à sa hauteur : un changement de contenu ou de fenêtre le lève.
     let vetoPending = false;
     let vetoHeight: number | null = null;
+    // Le veto n'a de sens que si se cacher a causé le raccourcissement : celui-ci suit alors de près le moment où la
+    // barre a été cachée. Un raccourcissement tardif (tâche supprimée) n'est pas son fait.
+    let hiddenAt = Number.NEGATIVE_INFINITY;
 
     const update = () => {
       pending = false;
@@ -111,9 +120,11 @@ export function useTabBarVisibility(): boolean {
         state.hidden &&
         !next.hidden &&
         layoutShrunk &&
-        scrollHeight <= window.innerHeight + 1
+        scrollHeight <= window.innerHeight + 1 &&
+        Date.now() - hiddenAt <= HIDE_CAUSE_WINDOW_MS
       )
         vetoPending = true;
+      if (!state.hidden && next.hidden) hiddenAt = Date.now();
       state = next;
       setHidden(next.hidden);
     };
@@ -158,7 +169,7 @@ export function useTabBarVisibility(): boolean {
       desktop?.removeEventListener("change", schedule);
       if (pending) cancelAnimationFrame(frame);
     };
-  }, []);
+  }, [pathname]);
 
   return hidden;
 }

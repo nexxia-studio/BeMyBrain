@@ -190,4 +190,13 @@ describe("AisleSortable", () => {
 
     expect(screen.queryByRole("button")).toBeNull();
   });
+
+  it("rend la main au parent quand il est démonté (liste vidée pendant un glisser)", () => {
+    const onDraggingChange = vi.fn();
+    const { unmount } = renderSortable(["produce", "dairy"], onDraggingChange);
+
+    unmount();
+
+    expect(onDraggingChange).toHaveBeenLastCalledWith(false);
+  });
 });

@@ -40,8 +40,10 @@ import { GripVertical } from "lucide-react";
 import { useTranslations } from "next-intl";
 import {
   type ReactNode,
+  useEffect,
   useId,
   useOptimistic,
+  useRef,
   useState,
   useTransition,
 } from "react";
@@ -53,7 +55,6 @@ import { cn } from "@/lib/utils";
 import type { AisleKey } from "@/modules/shopping/aisles";
 import type { AisleGroup } from "@/modules/shopping/list-view";
 import { applyVisibleOrder } from "@/modules/shopping/visible-order";
-
 
 const ACTIVATION_DELAY_MS = 250;
 const TOUCH_TOLERANCE_PX = 6;
@@ -92,6 +93,12 @@ export function AisleSortable({
   const [, startTransition] = useTransition();
   const [failed, setFailed] = useState(false);
   const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
+  // Démonté en plein glisser (liste vidée en temps réel) : le parent ne doit pas rester sur « glisse en cours ».
+  const draggingChange = useRef(onDraggingChange);
+  useEffect(() => {
+    draggingChange.current = onDraggingChange;
+  });
+  useEffect(() => () => draggingChange.current?.(false), []);
 
   const sensors = useSensors(
     useSensor(MouseSensor, {
