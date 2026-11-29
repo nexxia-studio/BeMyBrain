@@ -177,3 +177,118 @@ test("un tap coche « acheté » : l'envie passe dans la section repliée, un ta
     page.getByRole("checkbox", { name: title, exact: true }),
   ).toHaveAttribute("aria-checked", "true");
 });
+
+// Scénario 9 « Catégories » : créer « Jardin », renommer « Tech » en « Électronique », supprimer « Jardin » : ses
+// souhaits repassent en « Autre ». Jouable seulement sur une base migrée jusqu'à 0016.
+// Renommer une catégorie de base fige son texte (pas de retour au libellé traduit) : le test remet « Tech » en
+// `finally`, texte identique en français et en anglais ; la catégorie « Jardin » est supprimée même après un échec.
+const manager = (page: Page) =>
+  page.getByRole("dialog", { name: fr.categories.manager.title });
+const openManager = async (page: Page) => {
+  await page
+    .getByRole("button", { name: fr.categories.manager.open, exact: true })
+    .click();
+  await expect(manager(page)).toBeVisible();
+};
+const categoryRowButton = (page: Page, template: string, name: string) =>
+  manager(page).getByRole("button", {
+    name: template.replace("{name}", name),
+  });
+
+async function renameCategory(page: Page, from: string, to: string) {
+  await categoryRowButton(page, fr.categories.manager.rename, from).click();
+  const field = manager(page).getByLabel(
+    fr.categories.manager.renameField.replace("{name}", from),
+  );
+  await field.fill(to);
+  await field.press("Enter");
+  await expect(
+    categoryRowButton(page, fr.categories.manager.rename, to),
+  ).toBeVisible();
+}
+
+async function deleteCategory(page: Page, name: string) {
+  await categoryRowButton(page, fr.categories.manager.remove, name).click();
+  await manager(page)
+    .getByRole("button", { name: fr.categories.manager.removeConfirm })
+    .click();
+  await expect(
+    categoryRowButton(page, fr.categories.manager.remove, name),
+  ).toHaveCount(0);
+}
+
+test("créer, renommer et supprimer une catégorie : les souhaits passent en « Autre »", async ({
+  page,
+}) => {
+  await signIn(page);
+  await page.goto("/lists/wishlist");
+  await expect(page.getByTestId("wishlist-frost")).toHaveCount(0);
+  const garden = `Jardin ${Date.now() % 100000}`;
+  const title = uniqueTitle("Tondeuse");
+  const tech = fr.categories.base.wishlist.tech;
+  const other = fr.categories.base.wishlist.other;
+  created.push(title);
+  let renamed = false;
+
+  try {
+    await openManager(page);
+    // « Autre » : aucune suppression proposée.
+    await expect(
+      categoryRowButton(page, fr.categories.manager.remove, other),
+    ).toHaveCount(0);
+    await manager(page).getByLabel(fr.categories.manager.newLabel).fill(garden);
+    await manager(page)
+      .getByRole("button", { name: fr.categories.manager.add })
+      .click();
+    await expect(
+      categoryRowButton(page, fr.categories.manager.rename, garden),
+    ).toBeVisible();
+
+    await renameCategory(page, tech, "Électronique");
+    renamed = true;
+    await page.keyboard.press("Escape");
+    await expect(manager(page)).toHaveCount(0);
+
+    // Le sélecteur du formulaire suit : la nouvelle catégorie et le nouveau nom y sont.
+    const select = form(page).getByLabel(fr.wishlist.form.categoryLabel);
+    await expect(select.getByRole("option", { name: garden })).toHaveCount(1);
+    await expect(
+      select.getByRole("option", { name: "Électronique" }),
+    ).toHaveCount(1);
+    await form(page).getByLabel(fr.wishlist.form.titleLabel).fill(title);
+    await select.selectOption({ label: garden });
+    await form(page)
+      .getByRole("button", { name: fr.wishlist.form.submit })
+      .click();
+    await expect(rowOf(page, title)).toContainText(garden);
+
+    await openManager(page);
+    await categoryRowButton(page, fr.categories.manager.remove, garden).click();
+    await expect(manager(page).getByText(/1 envie passera en/)).toBeVisible();
+    await manager(page)
+      .getByRole("button", { name: fr.categories.manager.removeConfirm })
+      .click();
+    await expect(
+      categoryRowButton(page, fr.categories.manager.remove, garden),
+    ).toHaveCount(0);
+    await page.keyboard.press("Escape");
+
+    await expect(rowOf(page, title)).toContainText(other);
+    await page.reload();
+    await expect(rowOf(page, title)).toContainText(other);
+  } finally {
+    await page.goto("/lists/wishlist");
+    await expect(page.getByTestId("wishlist-frost")).toHaveCount(0);
+    await openManager(page);
+    if (
+      (await categoryRowButton(
+        page,
+        fr.categories.manager.remove,
+        garden,
+      ).count()) > 0
+    ) {
+      await deleteCategory(page, garden);
+    }
+    if (renamed) await renameCategory(page, "Électronique", tech);
+  }
+});

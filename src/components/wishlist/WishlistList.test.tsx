@@ -22,6 +22,10 @@ const actions = vi.hoisted(() => ({
   previewLink: vi.fn(),
 }));
 vi.mock("@/app/(app)/lists/wishlist/actions", () => actions);
+vi.mock("@/app/(app)/lists/wishlist/category-actions", () => ({
+  saveWishlistCategory: vi.fn(),
+  removeWishlistCategory: vi.fn(),
+}));
 
 import { WishlistList } from "./WishlistList";
 
@@ -81,6 +85,28 @@ afterEach(async () => {
 });
 
 describe("WishlistList", () => {
+  it("ouvre le gestionnaire de catégories avec le nombre d'envies reclassées", () => {
+    renderList(
+      [wish("a", "Casque")],
+      [wish("c", "Tapis", { purchasedAt: new Date() })],
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", { name: messages.categories.manager.open }),
+    );
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: messages.categories.manager.remove.replace("{name}", "Tech"),
+      }),
+    );
+
+    expect(
+      within(screen.getByRole("dialog")).getByText(
+        /2 envies passeront en « Autre »/,
+      ),
+    ).toBeTruthy();
+  });
+
   it("liste les envies non achetées dans l'ordre reçu, achetées dans une section repliée", () => {
     renderList(
       [wish("a", "Casque"), wish("b", "Lampe")],

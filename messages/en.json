@@ -607,6 +607,27 @@
     }
   },
   "categories": {
+    "manager": {
+      "open": "Categories",
+      "title": "Categories",
+      "description": "Create, rename or delete your categories.",
+      "listLabel": "Your categories",
+      "newLabel": "New category",
+      "newPlaceholder": "Garden, Games…",
+      "add": "Add",
+      "rename": "Rename “{name}”",
+      "renameField": "New name for “{name}”",
+      "save": "Save",
+      "cancel": "Cancel",
+      "remove": "Delete “{name}”",
+      "removeConfirm": "Delete",
+      "removeConfirmGeneric": "Its items will move to “{other}”.",
+      "removeCount": {
+        "wishlist": "{count, plural, =0 {No wish to move.} one {# wish will move to “{other}”.} other {# wishes will move to “{other}”.}}",
+        "bucket": "{count, plural, =0 {No item to move.} one {# item will move to “{other}”.} other {# items will move to “{other}”.}}"
+      },
+      "notSaved": "Not saved, try again."
+    },
     "base": {
       "wishlist": {
         "tech": "Tech",

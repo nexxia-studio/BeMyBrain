@@ -25,10 +25,15 @@ import {
   markPurchased,
   previewLink,
 } from "@/app/(app)/lists/wishlist/actions";
+import {
+  removeWishlistCategory,
+  saveWishlistCategory,
+} from "@/app/(app)/lists/wishlist/category-actions";
 import { settleAction } from "@/lib/settle-action";
 import { splitAndSort } from "@/modules/wishlist/order";
 import type { WishlistItem } from "@/modules/wishlist/queries";
 
+import { CategoryManager } from "../lists/CategoryManager";
 import {
   TASK_ROWS_CLASSES,
   TASK_SECTION_CLASSES,
@@ -106,6 +111,13 @@ export function WishlistList({
     };
   }, [items, frozen]);
 
+  // Envies par catégorie (achetées comprises), pour la confirmation de suppression : aucune requête en plus.
+  const itemCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const i of all) counts[i.categoryId] = (counts[i.categoryId] ?? 0) + 1;
+    return counts;
+  }, [all]);
+
   const labels = useMemo(
     () => new Map(categories.map((c) => [c.id, c.label])),
     [categories],
@@ -156,6 +168,15 @@ export function WishlistList({
 
   return (
     <div className="flex w-full max-w-3xl flex-1 flex-col gap-grid">
+      <div className="-mb-2 flex justify-end">
+        <CategoryManager
+          kind="wishlist"
+          categories={categories}
+          itemCounts={itemCounts}
+          save={saveWishlistCategory}
+          remove={removeWishlistCategory}
+        />
+      </div>
       <WishlistForm
         mode="add"
         categories={categories}

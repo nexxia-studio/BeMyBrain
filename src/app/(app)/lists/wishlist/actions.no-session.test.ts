@@ -24,6 +24,7 @@ vi.mock("next/headers", () => ({
 }));
 
 import * as actions from "./actions";
+import * as categoryActions from "./category-actions";
 
 const ID = "3c6d1f0e-8a2b-4c5d-9e7f-0a1b2c3d4e5f";
 
@@ -37,6 +38,14 @@ describe("Server Actions de la wishlist sans session", () => {
     ],
     ["markPurchased", () => actions.markPurchased(ID, true)],
     ["removeWishlistItem", () => actions.removeWishlistItem(ID)],
+    [
+      "saveWishlistCategory",
+      () => categoryActions.saveWishlistCategory({ name: "Jardin" }),
+    ],
+    [
+      "removeWishlistCategory",
+      () => categoryActions.removeWishlistCategory(ID),
+    ],
   ])(
     "%s refuse par une redirection vers /login, sans réseau ni base",
     async (_n, call) => {
