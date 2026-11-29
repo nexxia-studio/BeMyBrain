@@ -7,6 +7,8 @@
 // synchrone dans le geste ; la saisie se monte au rendu suivant, prend le focus (`QuickAddField`, mode `onClose`)
 // et iOS garde le clavier d'un champ à l'autre. Le relais : police 16 px (sinon zoom), fixe, `preventScroll`.
 // Position : au-dessus de la barre d'onglets, qui descend avec elle quand elle se cache (`data-tabbar-hidden`).
+// `lg:hidden` : le rendu serveur montre toujours ce bouton (jsdom aussi : pas de matchMedia) ; dès 1024 px le CSS le
+// masque avant l'hydratation, qui bascule ensuite vers le champ collant.
 // Fermeture : le focus est rendu au bouton rond. Ne dépend que du contexte de la barre (faux par défaut, page
 // invitée comprise) : aucun import de `src/app/(app)` (bundle de /l/<jeton>). `reserveTabBar` : faux côté invité.
 import { ShoppingCartPlus } from "lucide-react";
@@ -54,7 +56,7 @@ export function AddItemLauncher({
         onClick={openField}
         aria-label={t("quickAdd.open")}
         data-tabbar-hidden={tabBarHidden ? "true" : "false"}
-        className={`fixed right-page z-(--z-sticky) flex size-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-fab transition-[bottom] duration-250 ease-(--ease-out-expo) outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
+        className={`fixed right-page z-(--z-sticky) flex size-14 lg:hidden items-center justify-center rounded-full bg-primary text-primary-foreground shadow-fab transition-[bottom] duration-250 ease-(--ease-out-expo) outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
           reserveTabBar
             ? "bottom-tabbar-reserve data-[tabbar-hidden=true]:bottom-page"
             : "bottom-page"

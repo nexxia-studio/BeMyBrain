@@ -21,9 +21,9 @@ function renderLauncher(
 
 const button = () => screen.getByRole("button", { name: "Ajouter un article" });
 const queryField = () =>
-  screen.queryByRole("textbox", { name: "Ajouter un article" }) as
-    | HTMLInputElement
-    | null;
+  screen.queryByRole("textbox", {
+    name: "Ajouter un article",
+  }) as HTMLInputElement | null;
 const field = () => queryField()!;
 const relay = () =>
   document.querySelector("[data-add-item-relay]") as HTMLInputElement;
@@ -52,6 +52,12 @@ describe("AddItemLauncher", () => {
     expect(calls[0]).toEqual({ relay: true, fieldMounted: false });
     expect(document.activeElement).toBe(field());
     expect(relay().getAttribute("aria-hidden")).toBe("true");
+  });
+
+  it("le bouton rond est masqué dès 1024 px par le CSS, pas seulement par le choix du rendu côté client", () => {
+    // Rendu serveur : toujours la variante mobile ; sans cette classe un écran large verrait le bouton avant l'hydratation.
+    renderLauncher(async () => null);
+    expect(button().classList.contains("lg:hidden")).toBe(true);
   });
 
   it("le bouton est masqué pendant la saisie", () => {

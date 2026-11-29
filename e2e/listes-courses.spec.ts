@@ -76,11 +76,27 @@ async function removeRow(page: Page, label: string) {
 const field = (page: Page) =>
   page.getByRole("textbox", { name: fr.shopping.quickAdd.label });
 
+// Bouton rond « Ajouter un article » (BRAIN-83) : seul sous 1024 px, où la saisie ne s'affiche qu'une fois ouvert.
+const launcher = (page: Page) =>
+  page.getByRole("button", { name: fr.shopping.quickAdd.open, exact: true });
+
+// Sous 1024 px, ouvre la saisie par le bouton rond (s'il est là : déjà ouverte, il est masqué) ; dès 1024 px, le
+// champ collant est toujours présent. Rend le champ, focalisé.
+async function focusField(page: Page) {
+  const narrow = (page.viewportSize()?.width ?? 1280) < 1024;
+  if (narrow) {
+    // Le bouton n'est là qu'une fois la liste affichée (voile de chargement) : attendre l'un ou l'autre.
+    await expect(launcher(page).or(field(page))).toBeVisible();
+    if (await launcher(page).isVisible()) await launcher(page).click();
+  }
+  await field(page).click();
+  return field(page);
+}
+
 test("ajout enchaîné de quatre articles, focus gardé", async ({ page }) => {
   await signIn(page);
   await page.goto("/lists/shopping");
-  const input = field(page);
-  await input.click();
+  const input = await focusField(page);
 
   for (const base of ["Lait", "Pain", "Pommes", "Riz"]) {
     const label = uniqueTitle(base);
@@ -106,11 +122,10 @@ test("ajout enchaîné de quatre articles, focus gardé", async ({ page }) => {
 test("un champ vide n'ajoute rien", async ({ page }) => {
   await signIn(page);
   await page.goto("/lists/shopping");
-  const input = field(page);
   // Compter après le voile de chargement, sinon la liste réelle arrive après le comptage.
   await expect(page.getByTestId("shopping-frost")).toHaveCount(0);
   const before = await page.getByRole("checkbox").count();
-  await input.click();
+  const input = await focusField(page);
   await page.keyboard.press("Enter");
   await expect(input).toBeFocused();
   await expect(page.getByRole("checkbox")).toHaveCount(before);
@@ -144,7 +159,8 @@ async function dragHandle(
     const index = texts.indexOf(target);
     const next = toward === "top" ? index - 1 : index + 1;
     if (index < 0 || next < 0 || next >= texts.length) return;
-    await handle.scrollIntoViewIfNeeded();
+    // Au centre de la fenêtre : au bord, la poignée (à droite) passerait sous le bouton rond (BRAIN-83).
+    await handle.evaluate((el) => el.scrollIntoView({ block: "center" }));
     const handleBox = await handle.boundingBox();
     const neighbour = await headings.nth(next).boundingBox();
     if (!handleBox || !neighbour)
@@ -177,12 +193,19 @@ test("l'ordre des rayons glissé est gardé après rechargement", async ({
   for (const base of ["Pommes", "Pizza surgelée"]) {
     const label = uniqueTitle(base);
     created.push(label);
-    await field(page).click();
+    await focusField(page);
     await page.keyboard.type(label);
     await page.keyboard.press("Enter");
     await expect(
       page.getByRole("checkbox", { name: label, exact: true }),
     ).toBeVisible();
+  }
+  // Sous 1024 px, la saisie ouverte (fixe) recouvre le bas de la liste : on la ferme avant de glisser un rayon.
+  if (await launcher(page).count()) {
+    await page
+      .getByRole("button", { name: fr.shopping.quickAdd.close })
+      .click();
+    await expect(launcher(page)).toBeVisible();
   }
   const frozen = fr.shopping.aisles.frozen;
   const names = async () => aisleHeadings(page).allTextContents();
@@ -218,7 +241,7 @@ test("changer un article de rayon mémorise la correction", async ({ page }) => 
   const label = uniqueTitle("Truc inconnu");
   created.push(label);
   const add = async () => {
-    await field(page).click();
+    await focusField(page);
     await page.keyboard.type(label);
     await page.keyboard.press("Enter");
   };
@@ -273,7 +296,7 @@ test("vider les cochés demande confirmation puis ne supprime que les cochés", 
   const kept = uniqueTitle("Gardé");
   created.push(done, kept);
   for (const label of [done, kept]) {
-    await field(page).click();
+    await focusField(page);
     await page.keyboard.type(label);
     await page.keyboard.press("Enter");
     await expect(
@@ -324,8 +347,7 @@ test("courses au supermarché : ajout enchaîné, rangement, cochés en bas, vid
   const labels = ["lait", "2 yaourts", "déo", unknown];
   created.push(...labels);
 
-  const input = field(page);
-  await input.click();
+  const input = await focusField(page);
   for (const label of labels) {
     await page.keyboard.type(label);
     await page.keyboard.press("Enter");
@@ -448,17 +470,19 @@ for (const { name, width, height, gap } of [
   { name: "390 px", width: 390, height: 844, gap: TABBAR_RESERVE },
   { name: "1280 px", width: 1280, height: 800, gap: pageMargin(1280) },
 ]) {
-  test(`champ collant en bas et bulle au-dessus, erreur comprise (${name})`, async ({
+  test(`saisie en bas et bulle au-dessus, erreur comprise (${name})`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height });
     await signIn(page);
     await page.goto("/lists/shopping");
+    // Sous 1024 px la saisie est ouverte par le bouton rond (fixe, même réserve de barre d'onglets).
+    await focusField(page);
     await expectFieldAtBottom(page, gap);
 
     const label = uniqueTitle("Sel");
     created.push(label);
-    await field(page).click();
+    await focusField(page);
     await page.keyboard.type(label);
     await page.keyboard.press("Enter");
     await expect(
@@ -476,7 +500,7 @@ for (const { name, width, height, gap } of [
     await page.route("**/lists/shopping", (route) =>
       route.request().method() === "POST" ? route.abort() : route.continue(),
     );
-    await field(page).click();
+    await focusField(page);
     await page.keyboard.type(uniqueTitle("Poivre"));
     await page.keyboard.press("Enter");
     await expect(
@@ -492,3 +516,83 @@ for (const { name, width, height, gap } of [
     await page.unroute("**/lists/shopping");
   });
 }
+
+// BRAIN-83, scénarios 3 et 4 (mobile) : bouton rond « Ajouter un article » sous 1024 px. Le clavier d'iOS ne se
+// juge que sur un iPhone ; ici le focus, le vidage du champ et le retour du focus au bouton.
+test("@mobile bouton rond : trois articles enchaînés, Fermer rend le focus au bouton", async ({
+  page,
+}) => {
+  await signIn(page);
+  await page.goto("/lists/shopping");
+  await expect(page.getByTestId("shopping-frost")).toHaveCount(0);
+  await expect(field(page)).toHaveCount(0);
+
+  await launcher(page).click();
+  const input = field(page);
+  await expect(input).toBeFocused();
+  for (const base of ["Lait", "Pain", "Oeufs"]) {
+    const label = uniqueTitle(base);
+    created.push(label);
+    await page.keyboard.type(label);
+    await page.keyboard.press("Enter");
+    await expect(
+      page.getByRole("checkbox", { name: label, exact: true }),
+    ).toBeVisible();
+    await expect(input).toHaveValue("");
+    await expect(input).toBeFocused();
+  }
+
+  await page.getByRole("button", { name: fr.shopping.quickAdd.close }).click();
+  await expect(field(page)).toHaveCount(0);
+  await expect(launcher(page)).toBeVisible();
+  await expect(launcher(page)).toBeFocused();
+});
+
+test("@mobile liste plus haute que l'écran : le dernier article reste au-dessus du bouton rond", async ({
+  page,
+}) => {
+  await signIn(page);
+  await page.goto("/lists/shopping");
+  await expect(page.getByTestId("shopping-frost")).toHaveCount(0);
+  await launcher(page).click();
+  const viewportHeight = page.viewportSize()?.height ?? 0;
+  const tall = () =>
+    page.evaluate(
+      (h) => document.documentElement.scrollHeight > h + 150,
+      viewportHeight,
+    );
+  // Articles ajoutés jusqu'à ce que la page défile (jamais plus de 16 : borne du test).
+  for (let i = 0; i < 16 && !(await tall()); i++) {
+    const label = uniqueTitle(`Haut${i}`);
+    created.push(label);
+    await page.keyboard.type(label);
+    await page.keyboard.press("Enter");
+    await expect(
+      page.getByRole("checkbox", { name: label, exact: true }),
+    ).toBeVisible();
+  }
+  expect(await tall()).toBe(true);
+  await page.getByRole("button", { name: fr.shopping.quickAdd.close }).click();
+  await expect(launcher(page)).toBeVisible();
+
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  // La barre d'onglets se cache au défilement : le bouton rond descend avec elle, laisser finir sa transition.
+  await expect
+    .poll(async () => launcher(page).getAttribute("data-tabbar-hidden"))
+    .toBe("true");
+  await page.waitForTimeout(400);
+  const last = await page.getByRole("checkbox").last().boundingBox();
+  const fab = await launcher(page).boundingBox();
+  expect(last).not.toBeNull();
+  expect(fab).not.toBeNull();
+  if (last && fab) expect(last.y + last.height).toBeLessThanOrEqual(fab.y);
+});
+
+test("@desktop ordinateur : champ collant présent, pas de bouton rond", async ({
+  page,
+}) => {
+  await signIn(page);
+  await page.goto("/lists/shopping");
+  await expect(field(page)).toBeVisible();
+  await expect(launcher(page)).toHaveCount(0);
+});
