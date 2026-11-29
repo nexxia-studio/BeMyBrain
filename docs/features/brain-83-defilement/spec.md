@@ -1,6 +1,6 @@
 # Spec — BRAIN-83 Défilement
 
-**Créée le** : 2026-11-29 · **Statut** : brouillon · **Plan** : `plan.md` · **Ticket** : BRAIN-83
+**Créée le** : 2026-11-29 · **Statut** : validée (2026-11-29) · **Plan** : `plan.md` · **Ticket** : BRAIN-83
 
 ## Objectif
 Voir plus de liste sur iPhone, surtout pendant les courses : la barre d'onglets s'efface en défilant, et le champ collé en bas des Courses devient un bouton rond « + ».
@@ -22,7 +22,7 @@ Voir plus de liste sur iPhone, surtout pendant les courses : la barre d'onglets 
 - `prefers-reduced-motion` : mêmes règles, sans transition.
 
 **Courses `/lists/shopping` et page invitée `/l/<jeton>`** (< 1024 px) :
-- Le champ collant est remplacé par un bouton rond 56 px, `bg-primary`, `shadow-fab`, icône `+` 24 px trait 2,4 (jeton `fab` de DESIGN.md), en bas à droite à `--space-page` du bord, nom accessible « Ajouter un article ».
+- Le champ collant est remplacé par un bouton rond 56 px, `bg-primary`, `shadow-fab`, icône panier avec « + » 24 px (distincte du « + » central ; jeton `fab` de DESIGN.md), en bas à droite à `--space-page` du bord, nom accessible « Ajouter un article ».
 - Position : au-dessus de la barre d'onglets quand elle est visible ; il descend avec elle quand elle se cache (même transition) et reste toujours visible. Page invitée : pas de barre, position basse fixe (`--tabbar-offset`).
 - Tap → la saisie s'ouvre **et le clavier iOS s'ouvre dans le même geste** : focus synchrone sur un champ relais toujours monté, puis relais vers le vrai champ (même technique que `QuickAddProvider`, gotcha clavier iOS).
 - Saisie ouverte : le même formulaire en verre qu'aujourd'hui (libellé, champ, « Ajouter »), plus un bouton « Fermer » 44 px ; posé au-dessus du clavier (`useKeyboardInset`) ; le bouton rond est masqué pendant ce temps.
@@ -63,6 +63,9 @@ Voir plus de liste sur iPhone, surtout pendant les courses : la barre d'onglets 
 - Mouvement : transition CSS sur `translate` (élément non animé par Motion ni GSAP), coupée par le filet `prefers-reduced-motion` de `globals.css`.
 
 ## Questions ouvertes
-- [ ] Deux « + » bleus visibles en même temps sur les Courses (le central de la barre = ajout rapide de tâche, le rond = article). Avis : garder les deux, le rond est en bas à droite et propre à la liste ; à juger sur iPhone. Alternative : sur les Courses, le « + » central ouvre la saisie d'article et pas de bouton rond — à trancher avant la tâche 4.
-- [ ] Ordinateur : champ collant conservé (avis), ou bouton rond partout ? — avant la tâche 4.
-- [ ] Seuils : 8 px d'hystérésis, retour « à moins d'un écran du haut ». À ajuster à l'essai iPhone.
+- [x] Deux « + » bleus visibles en même temps sur les Courses (le central de la barre = ajout rapide de tâche, le rond = article). Avis : garder les deux, le rond est en bas à droite et propre à la liste ; à juger sur iPhone. Alternative : sur les Courses, le « + » central ouvre la saisie d'article et pas de bouton rond — à trancher avant la tâche 4.
+  → **Décision d'Antoine** : garder les deux « + » ; le bouton rond se distingue du « + » central (icône panier avec +, nom accessible « Ajouter un article ») ; on tranche à l'essai iPhone.
+- [x] Ordinateur : champ collant conservé (avis), ou bouton rond partout ? — avant la tâche 4.
+  → **Décision d'Antoine** : champ collant conservé sur ordinateur.
+- [x] Seuils : 8 px d'hystérésis, retour « à moins d'un écran du haut ». À ajuster à l'essai iPhone.
+  → **Décision d'Antoine** : on ajuste à l'essai.

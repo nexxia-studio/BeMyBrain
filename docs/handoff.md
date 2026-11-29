@@ -1,6 +1,6 @@
 # Handoff — état courant
 
-**Dernière mise à jour** : 2026-11-29 — PR B listes (partage, temps réel) codée sur `feat/listes-partage` (`313c0d4`), PR en brouillon, non fusionnée.
+**Dernière mise à jour** : 2026-11-29 — PR B listes (partage, temps réel) fusionnée (#21, `2d6b0a3`) ; BRAIN-83 en exécution.
 
 ## En cours : BRAIN-83 Défilement (2026-11-29)
 - Spec et plan sur `feat/brain-83-defilement` (`docs/features/brain-83-defilement/`), en attente de relecture d'Antoine (3 questions ouvertes dans la spec).
@@ -12,10 +12,10 @@
 - Migrations 0012 à 0014 : ni sur `test` ni en production ; sur `dev` depuis le 2026-11-29 (exception d'Antoine, comme 0011), 0015 aussi ; `DATABASE_GUEST_URL` de dev posée par `pnpm dev:guest-password`. Preuve des tests de base : CI éphémère de la PR, jamais vue verte.
 
 ## Prochaine étape
-Fusionner la PR B après CI verte et relecture d'Antoine, puis le geste ci-dessous ; ensuite PR C (tâches 36 à 49). Détail et essais iPhone : `docs/runbooks/partage-liste.md`.
+Le geste post-fusion ci-dessous (PR B déjà fusionnée, #21) ; ensuite PR C (tâches 36 à 49). Détail et essais iPhone : `docs/runbooks/partage-liste.md`.
 
 ## Geste post-fusion (aucune valeur écrite ici)
-1. Fusionner la PR B ; attendre « Migration production (job) » vert et le déploiement de production.
+1. PR B fusionnée (#21) ; vérifier « Migration production (job) » vert et le déploiement de production.
 2. Actions → « Poser le mot de passe app_guest » → Run workflow sur `main` : pose le mot de passe, `DATABASE_GUEST_URL` (Production, Sensitive) et redéploie. Aucun geste dans Neon ni Vercel (détail : `docs/runbooks/partage-liste.md`).
 3. Pare-feu `/l/*` : rien à poser (Hobby, une seule règle de limite de débit, déjà prise par `limite-connexion`). Deux règles (GET 60/min, POST 10/min) au passage en Pro, BRAIN-26 (détail : même runbook).
 4. Essais de la page invitée en production, après 1 à 3 seulement (pas sur la preview, protégée par la connexion Vercel) ; repli : révoquer le lien (`docs/features/listes/qa-report.md`).
