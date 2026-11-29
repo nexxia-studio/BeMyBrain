@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { redirect } from "next/navigation";
 import { NextIntlClientProvider } from "next-intl";
 import { Component, type ReactNode } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import messages from "../../../messages/fr.json";
 
@@ -95,6 +95,53 @@ describe("formulaire de connexion", () => {
     await waitFor(() => expect(signIn).toHaveBeenCalled());
     const sent = signIn.mock.calls[0][1] as FormData;
     expect(sent.has("next")).toBe(false);
+  });
+
+  describe("retour vers la Wishlist (rechargement complet)", () => {
+    const assign = vi.fn();
+    const original = window.location;
+
+    beforeEach(() => {
+      assign.mockReset();
+      Object.defineProperty(window, "location", {
+        configurable: true,
+        value: { ...original, assign },
+      });
+    });
+    afterEach(() => {
+      Object.defineProperty(window, "location", {
+        configurable: true,
+        value: original,
+      });
+    });
+
+    it("recharge la page entière vers le chemin renvoyé par l'action", async () => {
+      signIn.mockResolvedValue({ reload: "/lists/wishlist" });
+      renderForm("/lists/wishlist");
+
+      submit("a@example.test");
+
+      await waitFor(() =>
+        expect(assign).toHaveBeenCalledWith("/lists/wishlist"),
+      );
+      expect(assign).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      "//evil.test",
+      "https://evil.test",
+      "/\\evil.test",
+      "javascript:alert(1)",
+    ])("n'ouvre jamais %j même si l'état le portait", async (reload) => {
+      signIn.mockResolvedValue({ reload });
+      renderForm();
+
+      submit("a@example.test");
+
+      await waitFor(() => expect(signIn).toHaveBeenCalled());
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(assign).not.toHaveBeenCalled();
+    });
   });
 
   it("n'affiche aucune erreur avant l'envoi", () => {

@@ -121,6 +121,93 @@ describe("connexion", () => {
     await expect(run).rejects.toThrow(/^REDIRECT:\/settings$/);
   });
 
+  it("un retour vers /lists/wishlist renvoie le chemin à recharger au lieu de rediriger (CSP du document)", async () => {
+    fakeAuth.signIn.email.mockResolvedValue({ data: {}, error: null });
+
+    const state = await signIn(
+      null,
+      form({ email: EMAIL, password: "motdepasse", next: "/lists/wishlist" }),
+    );
+
+    expect(state).toEqual({ reload: "/lists/wishlist" });
+  });
+
+  it("un retour vers un sous-chemin de la Wishlist recharge aussi, sans paramètres d'URL", async () => {
+    fakeAuth.signIn.email.mockResolvedValue({ data: {}, error: null });
+
+    const state = await signIn(
+      null,
+      form({
+        email: EMAIL,
+        password: "motdepasse",
+        next: "/lists/wishlist/abc?x=1#y",
+      }),
+    );
+
+    expect(state).toEqual({ reload: "/lists/wishlist/abc" });
+  });
+
+  it("recopie la langue avant de renvoyer le chemin à recharger", async () => {
+    fakeAuth.signIn.email.mockResolvedValue({ data: {}, error: null });
+
+    await signIn(
+      null,
+      form({ email: EMAIL, password: "motdepasse", next: "/lists/wishlist" }),
+    );
+
+    expect(syncSessionLocale).toHaveBeenCalledTimes(1);
+  });
+
+  it("un retour vers /tasks reste une redirection normale", async () => {
+    fakeAuth.signIn.email.mockResolvedValue({ data: {}, error: null });
+
+    const run = signIn(
+      null,
+      form({ email: EMAIL, password: "motdepasse", next: "/tasks" }),
+    );
+
+    await expect(run).rejects.toThrow(/^REDIRECT:\/tasks$/);
+  });
+
+  it.each([
+    "//evil.test",
+    "https://evil.test",
+    "https://evil.test/lists/wishlist",
+    "/\\evil.test",
+    "/lists/wishlist/../..",
+    "/lists/wishlist/%2e%2e/%2e%2e",
+    "/lists/wishlist%2F..%2F",
+    "javascript:alert(1)",
+    "/lists/wishlist\\evil",
+    "//evil.test/lists/wishlist",
+  ])(
+    "chemin hostile %j : jamais de rechargement vers autre chose que la Wishlist",
+    async (next) => {
+      fakeAuth.signIn.email.mockResolvedValue({ data: {}, error: null });
+
+      let outcome: unknown;
+      try {
+        outcome = await signIn(
+          null,
+          form({ email: EMAIL, password: "motdepasse", next }),
+        );
+      } catch (error) {
+        outcome = String(error);
+      }
+
+      if (typeof outcome === "string") {
+        expect(outcome).toMatch(/^Error: REDIRECT:\/(?!\/)[^\\]*$/);
+      } else {
+        // Seul un chemin interne de la Wishlist peut être rendu au client.
+        const reload = (outcome as { reload?: string }).reload;
+        expect(
+          reload === undefined || /^\/lists\/wishlist(\/[\w-]+)*$/.test(reload),
+        ).toBe(true);
+        expect(reload).toBeUndefined();
+      }
+    },
+  );
+
   it("après connexion réussie, recopie la langue enregistrée avant de rediriger", async () => {
     fakeAuth.signIn.email.mockResolvedValue({ data: {}, error: null });
 
