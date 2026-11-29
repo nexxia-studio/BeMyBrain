@@ -8,6 +8,7 @@ import {
   createOwnerPool,
   deleteCoreFixture,
   insertCoreFixture,
+  insertDualMember,
   newCoreFixture,
 } from "../../../tests/factories/core";
 import {
@@ -772,6 +773,118 @@ describe("registre d'actions : tableau, parente et relations, session de B sur s
     expect(spaceOfA).toEqual(EMPTY_BOARD);
     expect(proSpaceOfA).toEqual(EMPTY_BOARD);
     expect(unknownSpace).toEqual(EMPTY_BOARD);
+  });
+});
+
+// Membre des DEUX workspaces : la RLS lui laisse voir et écrire A, même en session de B. Seul le filtre de
+// workspace du code (lockTask, isRelationLine) refuse alors des identifiants de A. Les cas ci-dessus (userB,
+// non membre de A) ne le prouvent pas : la RLS les refuse seule.
+describe("registre d'actions : tableau, parente et relations, session de B d'un membre des deux workspaces avec des identifiants de A (filtre de code seul)", () => {
+  beforeAll(async () => {
+    await insertDualMember(owner, f);
+  });
+
+  async function expectNotFoundLikeUnknown(
+    attempts: [string, Record<string, unknown>, string][],
+  ) {
+    for (const [name, params, key] of attempts) {
+      for (const variant of [params, { ...params, [key]: randomUUID() }]) {
+        await expect(
+          run(f.userAB, f.workspaceB, name, variant),
+          `${name} ${key}`,
+        ).rejects.toMatchObject(NOT_FOUND);
+      }
+    }
+  }
+
+  async function expectUnchanged(attempt: () => Promise<void>) {
+    const before = [await stateOf(f.workspaceA), await stateOf(f.workspaceB)];
+    await attempt();
+    expect([await stateOf(f.workspaceA), await stateOf(f.workspaceB)]).toEqual(
+      before,
+    );
+  }
+
+  it("témoin : le membre des deux workspaces voit A en base (la RLS ne le refuse pas)", async () => {
+    const boardOfA = await run(f.userAB, f.workspaceA, "tasks.listBoard", {
+      side: "private",
+    });
+
+    expect(cardsOf(boardOfA)).toContain(board.startedA1);
+  });
+
+  it("tasks.move d'une tâche de A en session de B → not_found ; A et B inchangés", async () => {
+    await expectUnchanged(() =>
+      expectNotFoundLikeUnknown([
+        [
+          "tasks.move",
+          { taskId: board.startedA1, statusCategory: "completed" },
+          "taskId",
+        ],
+      ]),
+    );
+  });
+
+  it.each<[string, () => Record<string, unknown>, string]>([
+    [
+      "d'une tâche de A sous une tâche de B",
+      () => ({ taskId: board.childA, parentId: board.loneB }),
+      "taskId",
+    ],
+    [
+      "d'une tâche de A sous une parente de A",
+      () => ({ taskId: board.childA, parentId: board.parentA }),
+      "taskId",
+    ],
+    [
+      "d'une sous-tâche de A, pour la détacher",
+      () => ({ taskId: t.subtaskA, parentId: null }),
+      "taskId",
+    ],
+    [
+      "d'une tâche de B sous une parente de A",
+      () => ({ taskId: board.childB, parentId: board.parentA }),
+      "parentId",
+    ],
+  ])(
+    "tasks.setParent %s → not_found ; A et B inchangés",
+    async (_case, params, key) => {
+      await expectUnchanged(() =>
+        expectNotFoundLikeUnknown([["tasks.setParent", params(), key]]),
+      );
+    },
+  );
+
+  describe.each(["tasks.addRelation", "tasks.removeRelation"])("%s", (name) => {
+    it.each<[string, () => Record<string, unknown>, string]>([
+      [
+        "entre deux tâches de A",
+        () => ({ taskId: board.blockerA, otherTaskId: board.blockedA }),
+        "taskId",
+      ],
+      [
+        "depuis une tâche de A vers une tâche de B",
+        () => ({ taskId: board.blockerA, otherTaskId: board.loneB }),
+        "taskId",
+      ],
+      [
+        "d'une tâche de B vers une tâche de A",
+        () => ({ taskId: board.loneB, otherTaskId: board.blockedA }),
+        "otherTaskId",
+      ],
+    ])(
+      "%s → not_found ; A et B inchangés, la relation de A reste",
+      async (_case, pair, key) => {
+        await expectUnchanged(() =>
+          expectNotFoundLikeUnknown([
+            [name, { ...pair(), kind: "blocks" }, key],
+          ]),
+        );
+        expect(
+          await relationsBetween(board.blockerA, board.blockedA),
+        ).toHaveLength(1);
+      },
+    );
   });
 });
 
