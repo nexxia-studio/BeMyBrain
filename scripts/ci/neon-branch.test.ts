@@ -513,6 +513,27 @@ describe("commande create", () => {
     expect(plain).toContain("DATABASE_GUEST_URL");
   });
 
+  it("--guest-env : un échec du SQL sur HTTP lève un message fixe, n'écrit rien et ne laisse aucun mot de passe", async () => {
+    const { fetch, out, env, io, githubEnv } = setup();
+    const failing = vi.fn(
+      async (input: URL | RequestInfo, init?: RequestInit) =>
+        String(input).endsWith("/sql")
+          ? Response.json({ message: `refus ${HOST}` }, { status: 500 })
+          : fetch(input, init),
+    );
+
+    const attempt = run(
+      ["create", "preview/x", "--guest-env", "DATABASE_GUEST_URL"],
+      env,
+      { ...io, fetch: failing },
+    );
+
+    await expect(attempt).rejects.toThrow(/échec \(HTTP 500\)/);
+    await expect(attempt).rejects.not.toThrow(new RegExp(ENDPOINT));
+    expect(existsSync(githubEnv)).toBe(false);
+    expect(out.join("\n")).not.toContain(GUEST_PASSWORD);
+  });
+
   it("sans --guest-env, ne touche jamais au rôle app_guest (absent avant la migration 0013)", async () => {
     const { fetch, env, io } = setup();
 

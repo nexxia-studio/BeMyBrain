@@ -42,7 +42,7 @@
      - Perdue ou changée : les liens existants deviennent illisibles, la feuille « Partager » affiche « Lien actif — régénérer pour l'afficher ici » ; rien ne casse.
   3. **Mot de passe d'`app_guest` en production** (après la fusion de la PR B ; aucune valeur n'est écrite ici ni affichée) :
      - La CI applique 0013 en production : le rôle `app_guest` est créé **sans mot de passe**.
-     - Neon → projet → branche `production` → Roles → `app_guest` → **Reset password**. Pas l'éditeur SQL : il garde l'historique des requêtes, donc le mot de passe.
+     - Neon → projet → branche `production` → Roles → `app_guest` → **Reset password** (À VÉRIFIER sur `dev` d'abord : Neon voit `app_guest` en `no_login` et son API a refusé le reset en CI, HTTP 422 ; si la console refuse aussi, geste par la CI à prévoir). Pas l'éditeur SQL : il garde l'historique des requêtes, donc le mot de passe.
      - Copier le mot de passe directement vers 1Password (nouvel élément « BeMyBrain — app_guest (production) »).
      - Construire l'URL : celle d'`app_backend` avec le rôle `app_guest`, même hôte et même base ; encoder les caractères spéciaux du mot de passe.
      - Vercel → Settings → Environment Variables → `DATABASE_GUEST_URL`, **Production seulement**, **Sensitive**. Jamais `vercel env pull`.
@@ -166,7 +166,7 @@
   - Mêmes règles que 0013 : `search_path = pg_catalog, pg_temp`, types qualifiés (`pg_catalog.uuid`…), écriture via `app.guest_link` dans la même instruction, `workspace_id` et `list_id` du lien, `item_id` vérifié contre ce couple
 - [x] **22. CI : mot de passe `app_guest` et `DATABASE_GUEST_URL`** [security]
   - Mécanisme retenu : sur les branches `ci/`, le mot de passe d'`app_guest` est posé par `scripts/ci/guest-password.mjs` (`ALTER ROLE` avec l'URL propriétaire, après la migration, parce que `NEON_API_KEY` doit rester avant l'install) ; sur les previews, par `neon-branch.mjs --guest-env`.
-  - Fichiers : `scripts/ci/neon-branch.mjs` (réinitialise le mot de passe d'`app_guest` sur chaque branche `ci/` et `preview/`, masque les valeurs `::add-mask::`), `scripts/ci/vercel-preview-env.mjs` (pose `DATABASE_GUEST_URL` sur la preview), `scripts/ci/workflows.test.ts`, `.github/workflows/*` si besoin
+  - Fichiers : `scripts/ci/neon-branch.mjs` (pose le mot de passe d'`app_guest` par ALTER ROLE en SQL sur HTTP sur chaque branche `preview/` ; `ci/` passe par `guest-password.mjs` ; l'API Neon refuse reset_password pour ce rôle sans mot de passe, HTTP 422 ; masque les valeurs `::add-mask::`), `scripts/ci/vercel-preview-env.mjs` (pose `DATABASE_GUEST_URL` sur la preview), `scripts/ci/workflows.test.ts`, `.github/workflows/*` si besoin
   - Test à écrire d'abord : tests des scripts existants étendus — « le mot de passe d'`app_guest` est masqué avant d'être écrit », « `DATABASE_GUEST_URL` n'est jamais écrite en clair dans un journal », « aucun secret nouveau en `vars.*` » (verrou de `workflows.test.ts`)
   - Fini quand : **commencer par lire comment `app_backend` reçoit son mot de passe en production et en preview** et reproduire le mécanisme ; si la production exige un geste d'Antoine (mot de passe d'un rôle créé par migration), s'arrêter et le décrire sans afficher de valeur ; tests verts
 - [x] **23. Pool invité et frontière eslint** [security]

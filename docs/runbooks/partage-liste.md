@@ -17,9 +17,11 @@ Déjà posées (tâche 18) : `ABLY_API_KEY` (une par environnement) et `SHARE_TO
 - Construire l'URL comme ci-dessus, la mettre dans `.env` sous `DATABASE_GUEST_URL`, sans l'afficher.
 
 ## Pare-feu Vercel sur `/l/*` (à régler au tableau de bord)
-- Règle de forme `limite-connexion` : (Path = `/l/*` ET Method = GET) OU (Path = `/l/*` ET Method = POST), répété Method dans chaque groupe (gotcha).
-- Formule gratuite : réponse 403 (Deny).
-- Test après chaque changement : 12 GET passent, le 11ᵉ POST est refusé en 403.
+- Deux règles de limite de débit, par IP, condition « Path **commence par** `/l/` » (l'opérateur « égal » avec `/l/*` ne correspond à aucune URL réelle : aucune limite ne s'appliquerait) :
+  - `limite-invite-lecture` : Method = GET, 60 requêtes par minute. Chaque GET lit la liste via `app_guest` : sans limite, un robot garde la base Neon éveillée et sature le pool (coût de calcul, pas de fuite : le jeton fait 256 bits).
+  - `limite-invite-ecriture` : Method = POST, 10 requêtes par minute (les ajouts et cochages passent en Server Action POST sur la même URL).
+- Formule gratuite : réponse 403 (Deny), pas 429.
+- Test après chaque changement : 60 GET de `/l/<jeton inconnu>` passent et le 61ᵉ est refusé en 403 ; 10 POST passent et le 11ᵉ est refusé en 403.
 
 ## Essais iPhone d'Antoine (à faire, non joués)
 1. Partage depuis la feuille « Partager » : copier, feuille native « Envoyer le lien » (fermeture sans erreur).

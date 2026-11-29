@@ -12,10 +12,10 @@ Fusionner la PR B après CI verte et relecture d'Antoine, puis le geste ci-desso
 
 ## Geste post-fusion (aucune valeur écrite ici)
 1. Fusionner la PR B ; attendre « Migration production (job) » vert (crée `app_guest` sans mot de passe).
-2. Neon → branche `production` → Roles → `app_guest` → Reset password (pas l'éditeur SQL : il garde l'historique). Copier vers 1Password. Dev : même geste sur `dev`, URL dans `.env` sous `DATABASE_GUEST_URL`, sans l'afficher.
+2. Neon → branche `production` → Roles → `app_guest` → Reset password, À TESTER SUR `dev` D'ABORD (rôle « no_login » : l'API Neon a refusé le reset en CI, 422 ; si la console refuse aussi, il faut un geste par la CI). Pas l'éditeur SQL : il garde l'historique. Copier vers 1Password. Dev : même geste sur `dev`, URL dans `.env` sous `DATABASE_GUEST_URL`, sans l'afficher.
 3. URL = celle d'`app_backend` avec le rôle `app_guest`, même hôte et base, mot de passe encodé ; Vercel → `DATABASE_GUEST_URL`, Production seulement, Sensitive ; jamais `vercel env pull`.
 4. Redéployer après la pose (« Re-run failed jobs » ne suffit pas). Sans la variable : seule la page invitée renvoie sa page d'erreur neutre.
-5. Pare-feu Vercel `/l/*` (POST et GET, forme de `limite-connexion`) : 12 GET passent, 11e POST refusé en 403.
+5. Pare-feu Vercel, Path commence par `/l/` : GET 60/min et POST 10/min par IP, deux règles (détail et test : `docs/runbooks/partage-liste.md`).
 
 ## Règles et tests rouges
 - Jamais `pnpm db:migrate:test` avant la fusion de la PR qui porte la migration.

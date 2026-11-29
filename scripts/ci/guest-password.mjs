@@ -4,7 +4,7 @@
 // ALTER ROLE avec l'URL propriétaire de la branche éphémère, déjà présente dans le job (la migration en
 // a besoin). Mot de passe aléatoire, masqué (::add-mask::) avant toute requête et toute écriture, puis
 // DATABASE_TEST_GUEST_URL écrite dans $GITHUB_ENV. Tourne après l'installation (pilote Neon) ; refuse
-// de tourner hors GitHub Actions. Les previews passent par l'API Neon (neon-branch.mjs --guest-env).
+// de tourner hors GitHub Actions. Les previews passent par neon-branch.mjs --guest-env (ALTER ROLE en SQL sur HTTP : l'API Neon refuse reset_password pour un rôle sans mot de passe).
 //
 // Usage : node scripts/ci/guest-password.mjs --owner-env <VAR> --guest-env <VAR>
 // Messages : jamais d'hôte, d'URL, de mot de passe ni d'erreur brute du pilote (elle porte le client).
