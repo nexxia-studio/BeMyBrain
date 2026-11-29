@@ -226,6 +226,13 @@ describe("addWishlistItem", () => {
     expect(createItem.mock.calls[0]![2].price).toBe("19,90");
   });
 
+  it("un prix vide (espaces seuls) est absent à l'ajout, pas une erreur", async () => {
+    const out = await actions.addWishlistItem({ title: "V", price: "   " });
+
+    expect(out.ok).toBe(true);
+    expect(createItem.mock.calls[0]![2]).toEqual({ title: "V" });
+  });
+
   it.each([
     ["workspaceId", { workspaceId: "autre" }],
     ["imageUrl", { imageUrl: "https://cdn.example/a.png" }],

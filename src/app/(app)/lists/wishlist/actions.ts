@@ -24,14 +24,15 @@ import {
 import type { WishlistItem } from "@/modules/wishlist/queries";
 import {
   type AddItemInput,
-  cleanTitle,
   parseAddInput,
   parseLink,
   parseUpdateInput,
   type UpdateItemInput,
 } from "@/modules/wishlist/schemas";
 
-import { allowPreview, safeImageUrl } from "./preview-guard";
+import { checkImageUrl } from "@/modules/wishlist/image-url";
+
+import { allowPreview } from "./preview-guard";
 
 /**
  * Issue des actions de l'écran Wishlist. `code` : seulement un code de `WishlistError` (traduit par l'écran,
@@ -100,7 +101,7 @@ async function previewOf(
   try {
     const preview = await fetchLinkPreview(canonicalUrl);
     if (!preview.ok) return null;
-    return { title: preview.title, imageUrl: safeImageUrl(preview.imageUrl) };
+    return { title: preview.title, imageUrl: checkImageUrl(preview.imageUrl) };
   } catch (error) {
     unstable_rethrow(error);
     return null;
@@ -136,12 +137,16 @@ async function applyImage(
 }
 
 /** Entrée de l'écran → entrée du module : espaces retirés autour du prix (le module les refuse). */
-function withTrimmedPrice(input: unknown): unknown {
+function withTrimmedPrice(input: unknown, keepEmptyPrice = false): unknown {
   if (typeof input !== "object" || input === null || Array.isArray(input)) {
     return input;
   }
   const record = { ...(input as Record<string, unknown>) };
-  if (typeof record.price === "string") record.price = record.price.trim();
+  if (typeof record.price === "string") {
+    record.price = record.price.trim();
+    // Prix vide : absent (champ laissé vide du formulaire). La modification le remet à null (efface) plus bas.
+    if (record.price === "" && !keepEmptyPrice) delete record.price;
+  }
   return record;
 }
 
@@ -185,14 +190,9 @@ export async function addWishlistItem(
       ? await previewOf(session.userId, parsed.url)
       : null;
 
+    // Titre d'aperçu : gardé seulement s'il est valide ; sinon le titre reste vide et le module refuse.
     let title = rec.title;
-    if (emptyTitle) {
-      try {
-        title = cleanTitle(preview?.title ?? "");
-      } catch {
-        title = "";
-      }
-    }
+    if (emptyTitle) title = preview?.title ?? "";
     const item = await createItem(token, session.workspaceId, {
       ...raw,
       title,
@@ -222,7 +222,7 @@ export async function updateWishlistItem(
 ): Promise<WishlistActionResult> {
   const { session, token } = await requireSessionWithToken();
   return guarded("updateItem", async () => {
-    const raw = withTrimmedPrice(patch);
+    const raw = withTrimmedPrice(patch, true);
     if (
       typeof raw === "object" &&
       raw !== null &&

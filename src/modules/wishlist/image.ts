@@ -4,6 +4,7 @@ import type { UserTx } from "@/db/client";
 import { wishlistItems } from "@/db/schema/lists";
 
 import { parseItemId, parseWorkspace, WishlistError } from "./errors";
+import { checkImageUrl } from "./image-url";
 import { parseLink } from "./schemas";
 
 // RÉSERVÉ à l'aperçu de lien (tâches 41-42, après son contrôle SSRF) : seule écriture de image_url. Aucun
@@ -26,7 +27,9 @@ export async function setItemImage(
 ): Promise<{ applied: boolean }> {
   const workspace = parseWorkspace(workspaceId);
   const id = parseItemId(itemId);
-  const image = imageUrl === null ? null : parseLink(imageUrl);
+  const image = imageUrl === null ? null : checkImageUrl(imageUrl);
+  if (imageUrl !== null && image === null)
+    throw new WishlistError("invalid_url");
   const link = parseLink(forUrl);
 
   const rows = await tx

@@ -36,6 +36,25 @@ const codeOf = (p: Promise<unknown>) =>
     (e: unknown) => (e as { code?: string }).code ?? "autre",
   );
 
+describe("setItemImage : hôte d'image revérifié avant toute requête", () => {
+  it.each([
+    "https://127.0.0.1/x.png",
+    "https://router.lan/x",
+    "https://[::1]/x",
+    "http://cdn.example/x.png",
+    "https://0x7f.1/x.png",
+  ])("%s est refusée sans requête", async (image) => {
+    const { tx, calls } = fakeTx([{ id: ITEM }], []);
+    const forUrl = "https://boutique.example/";
+
+    expect(await codeOf(setItemImage(WS, ITEM, image, forUrl, tx))).toBe(
+      "invalid_url",
+    );
+    expect(calls.set).toEqual([]);
+    expect(calls.selects).toBe(0);
+  });
+});
+
 describe("setItemImage", () => {
   it("lien inchangé : l'image est posée (applied: true), sans second contrôle", async () => {
     const { tx, calls } = fakeTx([{ id: ITEM }], []);

@@ -7,7 +7,6 @@ import {
   PREVIEW_MAX_TRACKED,
   PREVIEW_WINDOW_MS,
   resetPreviewLimit,
-  safeImageUrl,
   trackedPreviewCount,
 } from "./preview-guard";
 
@@ -29,24 +28,5 @@ describe("allowPreview", () => {
   it("la table reste bornée sous un flot d'utilisateurs", () => {
     for (let i = 0; i < PREVIEW_MAX_TRACKED * 3; i++) allowPreview(`u${i}`, i);
     expect(trackedPreviewCount()).toBeLessThanOrEqual(PREVIEW_MAX_TRACKED);
-  });
-});
-
-describe("safeImageUrl", () => {
-  it("garde une image https publique, refuse le reste", () => {
-    expect(safeImageUrl("https://cdn.example/a.png")).toBe(
-      "https://cdn.example/a.png",
-    );
-    for (const bad of [
-      null,
-      42,
-      "http://cdn.example/a.png",
-      "https://127.0.0.1/a.png",
-      "https://[::1]/a.png",
-      "https://0x7f.1/a.png",
-      "https://localhost/a.png",
-      "https://u:p@cdn.example/a.png",
-    ])
-      expect(safeImageUrl(bad), String(bad)).toBeNull();
   });
 });

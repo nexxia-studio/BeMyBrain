@@ -5,6 +5,7 @@ import { request, type RequestOptions } from "node:https";
 
 import { cleanText } from "@/modules/core/clean-text";
 
+import { checkImageUrl } from "./image-url";
 import { classifyHost, isAllowedAddress } from "./ip-guard";
 import { LINK_MAX, TITLE_MAX, parseLink } from "./schemas";
 
@@ -396,11 +397,7 @@ function previewTitle(raw: string | null): string | null {
 function cleanImage(raw: string | null, base: string): string | null {
   if (raw === null) return null;
   try {
-    const href = parseLink(new URL(raw.trim(), base).href);
-    const host = classifyHost(new URL(href).hostname);
-    if (host.kind === "refused") return null;
-    if (host.kind === "ip" && !isAllowedAddress(host.ip)) return null;
-    return href;
+    return checkImageUrl(new URL(raw.trim(), base).href);
   } catch {
     return null;
   }

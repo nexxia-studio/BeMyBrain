@@ -1,10 +1,7 @@
-import { classifyHost, isAllowedAddress } from "@/modules/wishlist/ip-guard";
-import { parseLink } from "@/modules/wishlist/schemas";
-
 // Helpers des actions de la wishlist, hors "use server" (un fichier d'actions n'exporte que des fonctions
 // async). Frein des aperçus de lien et revérification de l'URL d'image.
 
-// Aperçus par utilisateur et par fenêtre : un aperçu est un appel réseau sortant (4 s, 512 Kio) déclenché par
+// Aperçus par utilisateur et par fenêtre (chaque souhait coûte DEUX aperçus : au collage du lien, puis à l'ajout, donc ~5 souhaits par minute) : un aperçu est un appel réseau sortant (4 s, 512 Kio) déclenché par
 // une entrée utilisateur ; ce frein borne l'usage de la machine comme relais, pas l'usage normal (coller un lien).
 export const PREVIEW_LIMIT = 10;
 export const PREVIEW_WINDOW_MS = 60_000;
@@ -55,21 +52,4 @@ export function resetPreviewLimit(): void {
 /** Pour les tests : nombre de fenêtres suivies. */
 export function trackedPreviewCount(): number {
   return windows.size;
-}
-
-/**
- * URL d'image revérifiée avant stockage (défense en profondeur : `fetchLinkPreview` l'a déjà fait) : https,
- * 2048 au plus, sans identifiants (parseLink), hôte ni localhost, ni forme trompeuse, ni adresse non publique.
- * Rend la forme canonique, ou null.
- */
-export function safeImageUrl(raw: unknown): string | null {
-  try {
-    const href = parseLink(raw);
-    const host = classifyHost(new URL(href).hostname);
-    if (host.kind === "refused") return null;
-    if (host.kind === "ip" && !isAllowedAddress(host.ip)) return null;
-    return href;
-  } catch {
-    return null;
-  }
 }
