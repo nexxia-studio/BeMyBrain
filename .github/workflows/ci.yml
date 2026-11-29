@@ -163,7 +163,7 @@ jobs:
         env:
           NODE_OPTIONS: ""
           BASH_ENV: ""
-        run: node scripts/ci/e2e-account.mjs --owner-env DATABASE_URL
+        run: node scripts/ci/e2e-account.mjs --owner-env DATABASE_URL --origin http://localhost:3100
       - name: Créer le workspace du compte e2e
         env:
           NODE_OPTIONS: ""
