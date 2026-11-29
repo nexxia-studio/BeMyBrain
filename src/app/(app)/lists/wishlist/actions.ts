@@ -1,36 +1,25 @@
 "use server";
 
-import { captureException } from "@sentry/nextjs";
 import { refresh } from "next/cache";
 import { unstable_rethrow } from "next/navigation";
 
+import { requireSession, requireSessionWithToken } from "@/lib/session";
 import {
-  redirectIfRejectedToken,
-  requireSession,
-  requireSessionWithToken,
-} from "@/lib/session";
-import {
+  WISHLIST_ERROR_MESSAGES,
   WishlistError,
   type WishlistErrorCode,
 } from "@/modules/wishlist/errors";
+import { checkImageUrl } from "@/modules/wishlist/image-url";
 import { fetchLinkPreview } from "@/modules/wishlist/link-preview";
-import {
-  attachImage,
-  createItem,
-  deleteItem,
-  editItem,
-  markItemPurchased,
-} from "@/modules/wishlist/service";
 import type { WishlistItem } from "@/modules/wishlist/queries";
 import {
-  type AddItemInput,
   parseAddInput,
   parseLink,
   parseUpdateInput,
-  type UpdateItemInput,
 } from "@/modules/wishlist/schemas";
+import { attachImage } from "@/modules/wishlist/service";
 
-import { checkImageUrl } from "@/modules/wishlist/image-url";
+import { runWebAction } from "../../web-action";
 
 import { allowPreview } from "./preview-guard";
 
@@ -49,43 +38,39 @@ export type PreviewLinkResult =
 
 type Preview = { title: string | null; imageUrl: string | null };
 
-// Les actions ne passent PAS par le registre (ADR-009) : l'aperçu est un appel réseau sortant, hors canal
-// assistant (tâche 43). Le workspace vient de la session, les entrées passent par les parseurs du module
-// (champs inconnus refusés : ni imageUrl, ni kind, ni workspaceId, ni purchasedAt).
+// Les écritures passent par le registre (ADR-009, `wishlist.*`) comme celles des Courses, via runWebAction
+// (session, jeton, journal, rafraîchissement) ; le nom de l'action est fixé ici, l'origine est toujours `app`,
+// le workspace vient de la session. `previewLink` reste une Server Action directe : appel réseau sortant,
+// limite de débit par utilisateur, jamais au registre ni au canal assistant. La pose de l'image (`attachImage`,
+// service.ts) suit l'aperçu dans une transaction à part : jamais depuis le registre.
 
-const SQLSTATE = /^[0-9A-Z]{5}$/;
-
-/** SQLSTATE sinon nom de classe : jamais le message ni la cause (le pilote y met hôte et paramètres). */
-function errorTag(error: unknown): string {
-  const code = (error as { code?: unknown } | null)?.code;
-  if (typeof code === "string" && SQLSTATE.test(code)) return code;
-  const name = (error as { constructor?: { name?: unknown } } | null)
-    ?.constructor?.name;
-  return typeof name === "string" ? name : typeof error;
+function isWishlistErrorCode(code: string): code is WishlistErrorCode {
+  return Object.hasOwn(WISHLIST_ERROR_MESSAGES, code);
 }
 
-/** Corps d'une action : refus du module → code ; toute autre panne → `{ ok: false }`, journal réduit à l'étiquette. */
-async function guarded(
-  action: string,
-  body: () => Promise<WishlistActionResult>,
-): Promise<WishlistActionResult> {
-  try {
-    const outcome = await body();
-    if (outcome.ok) refresh();
-    return outcome;
-  } catch (error) {
-    // Erreurs de contrôle de Next (redirect, notFound) : jamais avalées (docs/gotchas.md).
-    unstable_rethrow(error);
-    // Jeton expiré entre la garde et la base : renvoi vers /login, pas une panne.
-    await redirectIfRejectedToken(error);
-    if (error instanceof WishlistError) return { ok: false, code: error.code };
-    const tag = `wishlist en échec : ${errorTag(error)} (${action})`;
-    console.error("[wishlist]", tag);
-    captureException(new Error(tag), {
-      tags: { action: `wishlist.${action}` },
-    });
-    return { ok: false };
-  }
+type Run =
+  { ok: true; result: unknown } | { ok: false; code?: WishlistErrorCode };
+
+/** Action du registre, canal web : un refus du module garde son code, toute autre issue d'échec est générique. */
+async function run(
+  token: string,
+  workspaceId: string,
+  name: string,
+  params: unknown,
+): Promise<Run> {
+  const outcome = await runWebAction(token, workspaceId, "app", name, params);
+  if (outcome.ok) return outcome;
+  return outcome.code !== undefined && isWishlistErrorCode(outcome.code)
+    ? { ok: false, code: outcome.code }
+    : { ok: false };
+}
+
+/** Refus de validation avant tout réseau : code du module ; erreur de contrôle de Next relancée. */
+function refused(error: unknown): { ok: false; code?: WishlistErrorCode } {
+  unstable_rethrow(error);
+  return error instanceof WishlistError
+    ? { ok: false, code: error.code }
+    : { ok: false };
 }
 
 /**
@@ -106,6 +91,17 @@ async function previewOf(
     unstable_rethrow(error);
     return null;
   }
+}
+
+const SQLSTATE = /^[0-9A-Z]{5}$/;
+
+/** SQLSTATE sinon nom de classe : jamais le message ni la cause (le pilote y met hôte et paramètres). */
+function errorTag(error: unknown): string {
+  const code = (error as { code?: unknown } | null)?.code;
+  if (typeof code === "string" && SQLSTATE.test(code)) return code;
+  const name = (error as { constructor?: { name?: unknown } } | null)
+    ?.constructor?.name;
+  return typeof name === "string" ? name : typeof error;
 }
 
 /**
@@ -167,90 +163,100 @@ export async function previewLink(url: string): Promise<PreviewLinkResult> {
 }
 
 /**
- * Ajoute un souhait. Ordre : validation, aperçu du lien (hors transaction, 4 s au plus), puis création en une
- * transaction courte, puis image dans une seconde transaction. Aucune transaction ouverte pendant l'appel réseau ;
- * l'échec de l'aperçu ou de l'image crée le souhait sans image. Le titre n'est pré-rempli par l'aperçu que si le
- * champ est vide ; sans titre ni aperçu de titre, refus normal (invalid_params), aucun souhait vide.
+ * Ajoute un souhait. Ordre : validation, aperçu du lien (hors transaction, 4 s au plus), puis création par
+ * `wishlist.addItem` (une transaction courte), puis image dans une seconde transaction. Aucune transaction
+ * ouverte pendant l'appel réseau ; l'échec de l'aperçu ou de l'image crée le souhait sans image. Le titre
+ * n'est pré-rempli par l'aperçu que si le champ est vide ; sans titre ni aperçu de titre, refus normal
+ * (invalid_params), aucun souhait vide.
  */
 export async function addWishlistItem(
   input: unknown,
 ): Promise<WishlistActionResult> {
   const { session, token } = await requireSessionWithToken();
-  return guarded("addItem", async () => {
-    const raw = withTrimmedPrice(input) as Record<string, unknown>;
+  let raw: Record<string, unknown>;
+  let link: string | undefined;
+  try {
+    raw = withTrimmedPrice(input) as Record<string, unknown>;
     // Une entrée qui n'est pas un objet est refusée par parseAddInput (invalid_params) ; ici, lecture sûre.
-    const rec = typeof raw === "object" && raw !== null ? raw : {};
-    const hasLink = rec.url !== undefined && rec.url !== null;
+    const hasLink = raw?.url !== undefined && raw?.url !== null;
     const emptyTitle =
-      hasLink && typeof rec.title === "string" && rec.title.trim() === "";
+      hasLink && typeof raw.title === "string" && raw.title.trim() === "";
     // Validation complète avant tout réseau ; un titre vide est remplacé par un témoin le temps de valider le reste.
-    const parsed = parseAddInput(emptyTitle ? { ...raw, title: "x" } : raw);
+    link = parseAddInput(emptyTitle ? { ...raw, title: "x" } : raw).url;
+  } catch (error) {
+    return refused(error);
+  }
 
-    const preview = parsed.url
-      ? await previewOf(session.userId, parsed.url)
-      : null;
+  const preview = link ? await previewOf(session.userId, link) : null;
+  // Titre d'aperçu : gardé seulement s'il est valide ; sinon le titre reste vide et le module refuse.
+  const emptyTitle =
+    link !== undefined &&
+    typeof raw.title === "string" &&
+    raw.title.trim() === "";
+  const title = emptyTitle ? (preview?.title ?? "") : raw.title;
 
-    // Titre d'aperçu : gardé seulement s'il est valide ; sinon le titre reste vide et le module refuse.
-    let title = rec.title;
-    if (emptyTitle) title = preview?.title ?? "";
-    const item = await createItem(token, session.workspaceId, {
-      ...raw,
-      title,
-    } as AddItemInput);
-    if (!parsed.url) return { ok: true, item };
-    return {
-      ok: true,
-      item: await applyImage(
-        token,
-        session.workspaceId,
-        item,
-        preview?.imageUrl ?? null,
-        parsed.url,
-      ),
-    };
+  const out = await run(token, session.workspaceId, "wishlist.addItem", {
+    ...raw,
+    title,
   });
+  if (!out.ok) return out;
+  const item = out.result as WishlistItem;
+  if (!link) return { ok: true, item };
+  return {
+    ok: true,
+    item: await applyImage(
+      token,
+      session.workspaceId,
+      item,
+      preview?.imageUrl ?? null,
+      link,
+    ),
+  };
 }
 
 /**
- * Modifie un souhait. L'écriture d'abord (transaction courte, qui relit le lien d'avant), puis, seulement si le
- * lien a CHANGÉ (updateItem efface alors l'image), l'aperçu du nouveau lien et sa pose (forUrl). Lien inchangé ou
- * retiré : aucun aperçu. Un prix vide (après retrait des espaces) efface le prix.
+ * Modifie un souhait par `wishlist.updateItem`, qui dit si le lien a CHANGÉ (il efface alors l'image). Alors
+ * seulement : aperçu du nouveau lien canonique et pose de l'image (forUrl). Lien inchangé ou retiré : aucun
+ * aperçu. Un prix vide (après retrait des espaces) efface le prix.
  */
 export async function updateWishlistItem(
   itemId: string,
   patch: unknown,
 ): Promise<WishlistActionResult> {
   const { session, token } = await requireSessionWithToken();
-  return guarded("updateItem", async () => {
-    const raw = withTrimmedPrice(patch, true);
-    if (
-      typeof raw === "object" &&
-      raw !== null &&
-      (raw as Record<string, unknown>).price === ""
-    ) {
+  let raw: unknown;
+  try {
+    raw = withTrimmedPrice(patch, true);
+    if ((raw as Record<string, unknown> | null)?.price === "") {
       (raw as Record<string, unknown>).price = null;
     }
     parseUpdateInput(raw);
-    const { before, item } = await editItem(
+  } catch (error) {
+    return refused(error);
+  }
+
+  const out = await run(token, session.workspaceId, "wishlist.updateItem", {
+    ...(raw as Record<string, unknown>),
+    itemId,
+  });
+  if (!out.ok) return out;
+  const { item, linkChanged, link } = out.result as {
+    item: WishlistItem;
+    linkChanged: boolean;
+    link: string | null;
+  };
+  if (!linkChanged || link === null) return { ok: true, item };
+  const preview = await previewOf(session.userId, link);
+  return {
+    ok: true,
+    item: await applyImage(
       token,
       session.workspaceId,
-      itemId,
-      raw as UpdateItemInput,
-    );
-    if (item.url === null || item.url === before?.url)
-      return { ok: true, item };
-    const preview = await previewOf(session.userId, item.url);
-    return {
-      ok: true,
-      item: await applyImage(
-        token,
-        session.workspaceId,
-        item,
-        preview?.imageUrl ?? null,
-        item.url,
-      ),
-    };
-  });
+      item,
+      preview?.imageUrl ?? null,
+      link,
+    ),
+  };
 }
 
 /** Marque acheté ou non (idempotent : `purchased_at` d'un souhait déjà acheté est conservé). */
@@ -259,15 +265,11 @@ export async function markPurchased(
   purchased: boolean,
 ): Promise<WishlistActionResult> {
   const { session, token } = await requireSessionWithToken();
-  return guarded("markPurchased", async () => ({
-    ok: true,
-    item: await markItemPurchased(
-      token,
-      session.workspaceId,
-      itemId,
-      purchased,
-    ),
-  }));
+  const out = await run(token, session.workspaceId, "wishlist.markPurchased", {
+    itemId,
+    purchased,
+  });
+  return out.ok ? { ok: true, item: out.result as WishlistItem } : out;
 }
 
 /** Supprime un souhait. Idempotent : un souhait déjà supprimé (autre onglet) n'est pas une erreur. */
@@ -275,14 +277,11 @@ export async function removeWishlistItem(
   itemId: string,
 ): Promise<WishlistActionResult> {
   const { session, token } = await requireSessionWithToken();
-  return guarded("removeItem", async () => {
-    try {
-      await deleteItem(token, session.workspaceId, itemId);
-    } catch (error) {
-      unstable_rethrow(error);
-      if (!(error instanceof WishlistError && error.code === "item_not_found"))
-        throw error;
-    }
-    return { ok: true };
+  const out = await run(token, session.workspaceId, "wishlist.removeItem", {
+    itemId,
   });
+  if (out.ok) return { ok: true };
+  if (out.code !== "item_not_found") return out;
+  refresh();
+  return { ok: true };
 }

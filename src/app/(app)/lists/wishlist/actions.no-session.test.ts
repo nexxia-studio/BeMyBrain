@@ -5,12 +5,14 @@ import { describe, expect, it, vi } from "vitest";
 // Vraies gardes de session, vrai redirect de Next ; seule la lecture du jeton est simulée.
 const getSessionToken = vi.hoisted(() => vi.fn(async () => null));
 const resolveMembership = vi.hoisted(() => vi.fn());
-const createItem = vi.hoisted(() => vi.fn());
+const attachImage = vi.hoisted(() => vi.fn());
+const withUserDb = vi.hoisted(() => vi.fn());
 const fetchLinkPreview = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/auth/server", () => ({ getSessionToken }));
 vi.mock("@/modules/core/membership", () => ({ resolveMembership }));
-vi.mock("@/modules/wishlist/service", () => ({ createItem }));
+vi.mock("@/modules/wishlist/service", () => ({ attachImage }));
+vi.mock("@/db/client", () => ({ withUserDb }));
 vi.mock("@/modules/wishlist/link-preview", () => ({ fetchLinkPreview }));
 vi.mock("next/headers", () => ({
   headers: async () =>
@@ -42,7 +44,8 @@ describe("Server Actions de la wishlist sans session", () => {
 
       expect(isRedirectError(error)).toBe(true);
       expect((error as { digest: string }).digest).toContain(";/login;");
-      expect(createItem).not.toHaveBeenCalled();
+      expect(attachImage).not.toHaveBeenCalled();
+      expect(withUserDb).not.toHaveBeenCalled();
       expect(fetchLinkPreview).not.toHaveBeenCalled();
     },
   );

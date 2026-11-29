@@ -1,33 +1,42 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+// Vrai registre, vrai runWebAction et vraie validation zod : seuls la base (withUserDb), les fonctions du
+// module wishlist, l'aperçu réseau et la pose de l'image sont simulés.
 const requireSession = vi.hoisted(() => vi.fn());
 const requireSessionWithToken = vi.hoisted(() => vi.fn());
 const redirectIfRejectedToken = vi.hoisted(() => vi.fn());
 const refresh = vi.hoisted(() => vi.fn());
 const captureException = vi.hoisted(() => vi.fn());
 const fetchLinkPreview = vi.hoisted(() => vi.fn());
-const createItem = vi.hoisted(() => vi.fn());
-const editItem = vi.hoisted(() => vi.fn());
-const markItemPurchased = vi.hoisted(() => vi.fn());
-const deleteItem = vi.hoisted(() => vi.fn());
+const addItem = vi.hoisted(() => vi.fn());
+const getWishlistItem = vi.hoisted(() => vi.fn());
+const updateItem = vi.hoisted(() => vi.fn());
+const setItemPurchased = vi.hoisted(() => vi.fn());
+const removeItem = vi.hoisted(() => vi.fn());
 const attachImage = vi.hoisted(() => vi.fn());
+const withUserDb = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/session", () => ({
   requireSession,
   requireSessionWithToken,
   redirectIfRejectedToken,
 }));
+vi.mock("@/db/client", () => ({ withUserDb }));
 vi.mock("next/cache", () => ({ refresh }));
 vi.mock("@sentry/nextjs", () => ({ captureException }));
 vi.mock("@/modules/wishlist/link-preview", () => ({ fetchLinkPreview }));
-vi.mock("@/modules/wishlist/service", () => ({
-  createItem,
-  editItem,
-  markItemPurchased,
-  deleteItem,
-  attachImage,
+vi.mock("@/modules/wishlist/mutations", () => ({
+  addItem,
+  updateItem,
+  setItemPurchased,
+  removeItem,
 }));
+vi.mock("@/modules/wishlist/queries", () => ({
+  getWishlistItem,
+  listWishlistItems: vi.fn(),
+}));
+vi.mock("@/modules/wishlist/service", () => ({ attachImage }));
 
 import { WishlistError } from "@/modules/wishlist/errors";
 
@@ -68,15 +77,19 @@ beforeEach(() => {
   redirectIfRejectedToken.mockResolvedValue(undefined);
   requireSession.mockResolvedValue(SESSION);
   requireSessionWithToken.mockResolvedValue({ session: SESSION, token: "jwt" });
-  createItem.mockImplementation(async (_t, _w, input) =>
+  withUserDb.mockImplementation(
+    async (_token: string, fn: (tx: unknown, id: unknown) => unknown) =>
+      fn({ tx: true }, { userId: SESSION.userId }),
+  );
+  addItem.mockImplementation(async (_w, input) =>
     wish({ title: input.title, url: input.url ?? null }),
   );
-  editItem.mockImplementation(async (_t, _w, _i, patch) => ({
-    before: wish(),
-    item: wish({ url: patch.url === undefined ? LINK : patch.url }),
-  }));
-  markItemPurchased.mockResolvedValue(wish());
-  deleteItem.mockResolvedValue(undefined);
+  getWishlistItem.mockResolvedValue(wish());
+  updateItem.mockImplementation(async (_w, _i, patch) =>
+    wish({ url: patch.url === undefined ? LINK : patch.url }),
+  );
+  setItemPurchased.mockResolvedValue(wish());
+  removeItem.mockResolvedValue(undefined);
   attachImage.mockResolvedValue({ applied: true });
   fetchLinkPreview.mockResolvedValue({
     ok: true,
@@ -92,7 +105,7 @@ describe("addWishlistItem", () => {
     const out = await actions.addWishlistItem({ title: "Vélo", url: LINK });
 
     expect(out).toMatchObject({ ok: true, item: { imageUrl: null } });
-    expect(createItem).toHaveBeenCalledTimes(1);
+    expect(addItem).toHaveBeenCalledTimes(1);
     expect(attachImage).not.toHaveBeenCalled();
   });
 
@@ -102,7 +115,7 @@ describe("addWishlistItem", () => {
     const out = await actions.addWishlistItem({ title: "Vélo", url: LINK });
 
     expect(out.ok).toBe(true);
-    expect(createItem).toHaveBeenCalledTimes(1);
+    expect(addItem).toHaveBeenCalledTimes(1);
   });
 
   it("une image non posée (erreur base) garde le souhait créé", async () => {
@@ -117,10 +130,10 @@ describe("addWishlistItem", () => {
 
   it("le titre n'est pré-rempli par l'aperçu que si le champ est vide", async () => {
     await actions.addWishlistItem({ title: "Mon titre", url: LINK });
-    expect(createItem.mock.calls[0]![2].title).toBe("Mon titre");
+    expect(addItem.mock.calls[0]![1].title).toBe("Mon titre");
 
     await actions.addWishlistItem({ title: "   ", url: LINK });
-    expect(createItem.mock.calls[1]![2].title).toBe("Titre de la page");
+    expect(addItem.mock.calls[1]![1].title).toBe("Titre de la page");
   });
 
   it("titre vide et aperçu sans titre : erreur de validation, aucun souhait", async () => {
@@ -129,14 +142,14 @@ describe("addWishlistItem", () => {
       title: null,
       imageUrl: null,
     });
-    createItem.mockImplementation(async () => {
+    addItem.mockImplementation(async () => {
       throw new WishlistError("invalid_params");
     });
 
     const out = await actions.addWishlistItem({ title: "", url: LINK });
 
     expect(out).toEqual({ ok: false, code: "invalid_params" });
-    expect(createItem.mock.calls[0]![2].title).toBe("");
+    expect(addItem.mock.calls[0]![1].title).toBe("");
   });
 
   it("titre vide sans lien : refusé avant tout réseau", async () => {
@@ -144,7 +157,7 @@ describe("addWishlistItem", () => {
 
     expect(out).toEqual({ ok: false, code: "invalid_params" });
     expect(fetchLinkPreview).not.toHaveBeenCalled();
-    expect(createItem).not.toHaveBeenCalled();
+    expect(addItem).not.toHaveBeenCalled();
   });
 
   it("n'appelle aucun aperçu sans lien, ni sur un lien refusé", async () => {
@@ -193,10 +206,10 @@ describe("addWishlistItem", () => {
     await actions.addWishlistItem({ title: "Vélo", url: LINK });
 
     expect(fetchLinkPreview.mock.invocationCallOrder[0]).toBeLessThan(
-      createItem.mock.invocationCallOrder[0]!,
+      addItem.mock.invocationCallOrder[0]!,
     );
     // l'image est posée par un appel séparé, après la création
-    expect(createItem.mock.invocationCallOrder[0]).toBeLessThan(
+    expect(addItem.mock.invocationCallOrder[0]).toBeLessThan(
       attachImage.mock.invocationCallOrder[0]!,
     );
   });
@@ -223,14 +236,14 @@ describe("addWishlistItem", () => {
   it("retire les espaces autour du prix avant le module", async () => {
     await actions.addWishlistItem({ title: "V", price: "  19,90 " });
 
-    expect(createItem.mock.calls[0]![2].price).toBe("19,90");
+    expect(addItem.mock.calls[0]![1].price).toBe("19,90");
   });
 
   it("un prix vide (espaces seuls) est absent à l'ajout, pas une erreur", async () => {
     const out = await actions.addWishlistItem({ title: "V", price: "   " });
 
     expect(out.ok).toBe(true);
-    expect(createItem.mock.calls[0]![2]).toEqual({ title: "V" });
+    expect(addItem.mock.calls[0]![1]).toEqual({ title: "V" });
   });
 
   it.each([
@@ -243,13 +256,13 @@ describe("addWishlistItem", () => {
     const out = await actions.addWishlistItem({ title: "V", ...extra });
 
     expect(out).toEqual({ ok: false, code: "invalid_params" });
-    expect(createItem).not.toHaveBeenCalled();
+    expect(addItem).not.toHaveBeenCalled();
   });
 
   it("le workspaceId vient de la session", async () => {
     await actions.addWishlistItem({ title: "V" });
 
-    expect(createItem.mock.calls[0]![1]).toBe(SESSION.workspaceId);
+    expect(addItem.mock.calls[0]![0]).toBe(SESSION.workspaceId);
   });
 
   it("rafraîchit la route après une écriture réussie, pas après un refus", async () => {
@@ -261,7 +274,7 @@ describe("addWishlistItem", () => {
   });
 
   it("aucune erreur brute n'est renvoyée (erreur du pilote : { ok: false } seul)", async () => {
-    createItem.mockRejectedValue(
+    addItem.mockRejectedValue(
       Object.assign(
         new Error("password authentication failed host ep-secret"),
         {
@@ -284,7 +297,7 @@ describe("addWishlistItem", () => {
 
   it("relance les erreurs de contrôle de Next (redirect) au lieu de les avaler", async () => {
     const { redirect } = await import("next/navigation");
-    createItem.mockImplementation(async () => redirect("/login"));
+    addItem.mockImplementation(async () => redirect("/login"));
 
     await expect(actions.addWishlistItem({ title: "V" })).rejects.toMatchObject(
       { digest: expect.stringContaining("NEXT_REDIRECT") },
@@ -292,7 +305,7 @@ describe("addWishlistItem", () => {
   });
 
   it("jeton refusé par la base : renvoi vers /login (redirectIfRejectedToken), pas une panne muette", async () => {
-    createItem.mockRejectedValue(new Error("jeton"));
+    addItem.mockRejectedValue(new Error("jeton"));
     redirectIfRejectedToken.mockRejectedValue(new Error("NEXT_REDIRECT"));
 
     await expect(actions.addWishlistItem({ title: "V" })).rejects.toThrow();
@@ -303,10 +316,7 @@ describe("updateWishlistItem", () => {
   const NEW_LINK = "https://boutique.example/velo-2";
 
   it("relance l'aperçu quand le lien change et pose l'image avec forUrl", async () => {
-    editItem.mockResolvedValue({
-      before: wish(),
-      item: wish({ url: NEW_LINK }),
-    });
+    updateItem.mockResolvedValue(wish({ url: NEW_LINK }));
 
     const out = await actions.updateWishlistItem(ITEM_ID, { url: NEW_LINK });
 
@@ -333,17 +343,14 @@ describe("updateWishlistItem", () => {
 
   it("aucun aperçu si le lien n'est pas dans la modification, ni s'il est retiré", async () => {
     await actions.updateWishlistItem(ITEM_ID, { title: "Autre" });
-    editItem.mockResolvedValue({ before: wish(), item: wish({ url: null }) });
+    updateItem.mockResolvedValue(wish({ url: null }));
     await actions.updateWishlistItem(ITEM_ID, { url: null });
 
     expect(fetchLinkPreview).not.toHaveBeenCalled();
   });
 
   it("la modification n'est pas perdue si l'aperçu échoue", async () => {
-    editItem.mockResolvedValue({
-      before: wish(),
-      item: wish({ url: NEW_LINK }),
-    });
+    updateItem.mockResolvedValue(wish({ url: NEW_LINK }));
     fetchLinkPreview.mockResolvedValue({ ok: false });
 
     const out = await actions.updateWishlistItem(ITEM_ID, { url: NEW_LINK });
@@ -354,10 +361,10 @@ describe("updateWishlistItem", () => {
 
   it("retire les espaces du prix ; un prix vide l'efface", async () => {
     await actions.updateWishlistItem(ITEM_ID, { price: " 5 " });
-    expect(editItem.mock.calls[0]![3]).toEqual({ price: "5" });
+    expect(updateItem.mock.calls[0]![2]).toEqual({ price: "5" });
 
     await actions.updateWishlistItem(ITEM_ID, { price: "  " });
-    expect(editItem.mock.calls[1]![3]).toEqual({ price: null });
+    expect(updateItem.mock.calls[1]![2]).toEqual({ price: null });
   });
 
   it("refuse un champ inconnu avant toute écriture", async () => {
@@ -366,11 +373,11 @@ describe("updateWishlistItem", () => {
     });
 
     expect(out).toEqual({ ok: false, code: "invalid_params" });
-    expect(editItem).not.toHaveBeenCalled();
+    expect(updateItem).not.toHaveBeenCalled();
   });
 
   it("souhait introuvable : code item_not_found", async () => {
-    editItem.mockRejectedValue(new WishlistError("item_not_found"));
+    updateItem.mockRejectedValue(new WishlistError("item_not_found"));
 
     expect(await actions.updateWishlistItem(ITEM_ID, { title: "A" })).toEqual({
       ok: false,
@@ -383,17 +390,17 @@ describe("markPurchased et removeWishlistItem", () => {
   it("markPurchased passe le workspace de la session et le booléen", async () => {
     const out = await actions.markPurchased(ITEM_ID, true);
 
-    expect(markItemPurchased).toHaveBeenCalledWith(
-      "jwt",
+    expect(setItemPurchased).toHaveBeenCalledWith(
       SESSION.workspaceId,
       ITEM_ID,
       true,
+      { tx: true },
     );
     expect(out.ok).toBe(true);
   });
 
   it("markPurchased : souhait absent → code générique item_not_found", async () => {
-    markItemPurchased.mockRejectedValue(new WishlistError("item_not_found"));
+    setItemPurchased.mockRejectedValue(new WishlistError("item_not_found"));
 
     expect(await actions.markPurchased(ITEM_ID, false)).toEqual({
       ok: false,
@@ -402,17 +409,51 @@ describe("markPurchased et removeWishlistItem", () => {
   });
 
   it("removeWishlistItem est idempotent : déjà supprimé → ok", async () => {
-    deleteItem.mockRejectedValue(new WishlistError("item_not_found"));
+    removeItem.mockRejectedValue(new WishlistError("item_not_found"));
 
     expect(await actions.removeWishlistItem(ITEM_ID)).toEqual({ ok: true });
   });
 
+  it("removeWishlistItem déjà supprimé : la route est quand même rafraîchie", async () => {
+    removeItem.mockRejectedValue(new WishlistError("item_not_found"));
+
+    await actions.removeWishlistItem(ITEM_ID);
+
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
   it("removeWishlistItem : une panne reste une panne générique", async () => {
-    deleteItem.mockRejectedValue(
+    removeItem.mockRejectedValue(
       Object.assign(new Error("boom"), { code: "08006" }),
     );
 
     expect(await actions.removeWishlistItem(ITEM_ID)).toEqual({ ok: false });
+  });
+});
+
+describe("passage par le registre", () => {
+  it("chaque écriture ouvre une transaction du jeton de la session, jamais pendant l'aperçu", async () => {
+    await actions.addWishlistItem({ title: "V", url: LINK });
+    await actions.updateWishlistItem(ITEM_ID, { title: "A" });
+    await actions.markPurchased(ITEM_ID, true);
+    await actions.removeWishlistItem(ITEM_ID);
+
+    expect(withUserDb.mock.calls.map((c) => c[0])).toEqual([
+      "jwt",
+      "jwt",
+      "jwt",
+      "jwt",
+    ]);
+    expect(fetchLinkPreview.mock.invocationCallOrder[0]).toBeLessThan(
+      withUserDb.mock.invocationCallOrder[0]!,
+    );
+  });
+
+  it("un identifiant qui n'est pas un uuid est refusé par le schéma, rien n'est écrit", async () => {
+    const out = await actions.markPurchased("pas-un-uuid", true);
+
+    expect(out).toEqual({ ok: false, code: "invalid_params" });
+    expect(withUserDb).not.toHaveBeenCalled();
   });
 });
 
@@ -426,7 +467,7 @@ describe("previewLink", () => {
       imageUrl: "https://cdn.example/a.png",
     });
     expect(fetchLinkPreview.mock.calls[0]).toEqual([LINK]);
-    expect(createItem).not.toHaveBeenCalled();
+    expect(addItem).not.toHaveBeenCalled();
     expect(refresh).not.toHaveBeenCalled();
   });
 
@@ -483,6 +524,6 @@ describe("previewLink", () => {
 
     expect(out.ok).toBe(true);
     expect(fetchLinkPreview).not.toHaveBeenCalled();
-    expect(createItem).toHaveBeenCalled();
+    expect(addItem).toHaveBeenCalled();
   });
 });
