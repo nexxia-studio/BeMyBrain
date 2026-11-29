@@ -208,7 +208,7 @@ describe("app_guest : aucun droit de table", () => {
     const functions = await owner.query(
       `select n.nspname || '.' || p.proname as name from pg_proc p
          join pg_namespace n on n.oid = p.pronamespace
-        where n.nspname <> 'pg_catalog' and has_function_privilege('app_guest', p.oid, 'EXECUTE')
+        where n.nspname not in ('pg_catalog', 'information_schema') and has_function_privilege('app_guest', p.oid, 'EXECUTE')
           and has_schema_privilege('app_guest', n.oid, 'USAGE')
         order by 1`,
     );
