@@ -48,4 +48,5 @@ Ably plutôt que Pusher : le **jeton à capacités** (`subscribe` seul, sur un s
 - Un compte et une clé chez Ably : Antoine les crée avant la PR « partage et temps réel » (le plan l'indique en tête de ce bloc).
 - Nouvelle dépendance : le SDK Ably (justification au plan, avec taille et chargement différé).
 - ADR-002, dernière puce des conséquences, corrigée : le lien de partage n'ouvre **pas** une policy dédiée mais passe par un rôle sans accès aux tables et des fonctions `SECURITY DEFINER` (spec `listes`, § Partage sans compte).
-- Risque résiduel accepté : un invité révoqué reçoit encore des signaux sans contenu pendant 10 minutes au plus.
+- Risque résiduel accepté (précisé le 2026-11-29) : un invité révoqué ne reçoit que le signal de révocation, publié sur l'ancien canal avant sa rotation. Le canal tourne à la révocation : aucun signal ultérieur ne lui parvient, même pendant les 10 minutes de son jeton. Aucun contenu dans aucun cas.
+- Précision d'implémentation (2026-11-29) : le SDK Ably ne sert que le navigateur (chargement différé). Côté serveur, pas de SDK : publication par l'API REST, jeton d'abonnement signé à la main, vérifié par un test contre le SDK. Raison : aucune dépendance Node chargée par les fonctions Vercel.

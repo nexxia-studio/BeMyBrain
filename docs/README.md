@@ -17,6 +17,7 @@ Index lu par Claude au démarrage (via `@docs/README.md` dans CLAUDE.md). Une li
 | `decisions/ADR-011-temps-reel-listes.md` | Synchro instantanée des listes : Ably en simple signal, la donnée passe par nos chemins sécurisés ; Neon Realtime et SSE écartés | Avant tout temps réel |
 | `runbooks/restauration-production.md` | Restaurer la production Neon, fenêtre de 6 h, test du 2026-11-18 | En cas de perte de données en production |
 | `runbooks/sentry.md` | Sentry : projet, activation, données personnelles, alerte e-mail, limite du chargement différé | Avant de toucher à Sentry, en cas d'erreur en production |
+| `runbooks/partage-liste.md` | Lien invité des Courses : geste de `app_guest` après fusion et en dev, pare-feu `/l/*`, essais iPhone | Après la fusion de la PR B, avant de toucher au partage |
 | `runbooks/veille-base.md` | Écran d'erreur après une veille de la base (BRAIN-50) : cause, nouvelle tentative, script de reproduction, vérification sur preview | En cas de `DatabaseError` à l'ouverture, avant de toucher au pool |
 | `features/<nom>/` | `spec.md`, `plan.md`, `qa-report.md` d'une feature | Pendant la feature |
 | `features/_template/` | Modèles de spec et de plan | Au `/feature` |
