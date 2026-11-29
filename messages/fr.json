@@ -619,5 +619,13 @@
       "label_required": "Une catégorie que tu as créée doit garder un nom.",
       "category_in_use": "Un élément vient d'être ajouté à cette catégorie. Réessaie."
     }
+  },
+  "bucket": {
+    "errors": {
+      "invalid_params": "Intitulé ou date invalide.",
+      "title_too_long": "L'intitulé est limité à 120 caractères.",
+      "category_not_found": "Cette catégorie n'existe plus.",
+      "item_not_found": "Cet élément n'existe plus."
+    }
   }
 }
