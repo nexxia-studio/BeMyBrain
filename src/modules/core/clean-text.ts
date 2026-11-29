@@ -19,12 +19,12 @@ export function cleanText(value: unknown, rules: CleanTextRules): string {
   if (typeof value !== "string") throw rules.invalid();
   const clean = value
     .normalize("NFC")
-    .replace(/­/gu, "")
+    .replace(/\u00AD/gu, "")
     .replace(/\s+/gu, " ")
     .trim();
   // ZWJ entre deux pictogrammes (emoji composés) : conservé ; ailleurs il reste refusé (\p{Cf}).
   const withoutZwj = clean.replace(
-    /(?<=\p{Extended_Pictographic}[\u{FE0F}\u{1F3FB}-\u{1F3FF}]*)‍(?=\p{Extended_Pictographic})/gu,
+    /(?<=\p{Extended_Pictographic}[\u{FE0F}\u{1F3FB}-\u{1F3FF}]*)\u200D(?=\p{Extended_Pictographic})/gu,
     "",
   );
   if (/[\p{Cc}\p{Cf}]/u.test(withoutZwj)) throw rules.invalid();

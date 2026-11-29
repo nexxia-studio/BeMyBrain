@@ -272,6 +272,7 @@
 - [ ] **42. Server Action d'aperçu et intégration à l'ajout** [security]
   - Fichiers : `src/app/(app)/lists/wishlist/actions.ts` (`previewLink`, `addWishlistItem`, `updateWishlistItem`, `markPurchased`, `removeWishlistItem`), `src/modules/wishlist/mutations.ts`
   - Test à écrire d'abord : `actions.test.ts` — « l'échec de l'aperçu crée le souhait sans image et sans erreur bloquante », « le titre n'est pré-rempli que si le champ est vide », « refuse sans session », « l'URL d'image stockée est une URL https revérifiée »
+  - Consignes (relecture tâche 39) : `updateWishlistItem` doit relancer l'aperçu quand le lien change (`updateItem` efface `image_url`) ; l'action et l'écran retirent les espaces autour du prix avant `parsePriceCents` (le module les refuse).
   - Fini quand : tests verts, `unstable_rethrow` en tête des `catch`, `settleAction` côté client
 - [ ] **43. Actions du registre : souhaits, bucket, catégories** [security]
   - Fichiers : `src/modules/wishlist/actions.ts`, `src/modules/bucket/actions.ts`, `src/modules/categories/actions.ts`, `src/modules/actions/registry.ts`, descriptions FR/EN

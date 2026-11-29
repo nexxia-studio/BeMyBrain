@@ -251,6 +251,23 @@ describe("image d'aperçu (fonction réservée)", () => {
     expect(other.imageUrl).toBeNull();
   });
 
+  it("passer à url: null efface l'image", async () => {
+    const item = await add({
+      title: "Lien retiré",
+      url: "https://exemple.com/a",
+    });
+    await db.asUser(f.userA, (tx) =>
+      setItemImage(f.workspaceA, item.id, "https://exemple.com/a.png", tx),
+    );
+
+    const updated = await db.asUser(f.userA, (tx) =>
+      updateItem(f.workspaceA, item.id, { url: null }, tx),
+    );
+
+    expect(updated.url).toBeNull();
+    expect(updated.imageUrl).toBeNull();
+  });
+
   it("setItemImage refuse une image http://", async () => {
     const item = await add({ title: "Image http" });
 

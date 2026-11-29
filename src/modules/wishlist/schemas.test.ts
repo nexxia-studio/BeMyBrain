@@ -109,8 +109,8 @@ describe("parseLink", () => {
       "https://exemple.com/\u0000",
       "https://exemple.com/a\nb",
       "https://exemple.com/a b",
-      "https://exemple.com/​",
-      "https://exemple.com/‮",
+      "https://exemple.com/\u200B",
+      "https://exemple.com/\u202E",
     ]) {
       expect(
         codeOf(() => parseLink(bad)),
@@ -164,7 +164,7 @@ describe("cleanTitle", () => {
   });
 
   it("refuse contrôle, caractère de format, vide", () => {
-    for (const bad of ["a\u0007b", "a​b", "", "   ", 12, null]) {
+    for (const bad of ["a\u0007b", "a\u200Bb", "", "   ", 12, null]) {
       expect(codeOf(() => cleanTitle(bad))).toBe("invalid_params");
     }
   });

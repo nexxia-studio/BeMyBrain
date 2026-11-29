@@ -40,11 +40,11 @@ describe("cleanText (nettoyage de libellé partagé)", () => {
     ["espaces seuls", "   "],
     ["contrôle", "a\u0007b"],
     ["NUL", "a\u0000b"],
-    ["largeur nulle", "a​b"],
-    ["inversion bidirectionnelle", "a‮b"],
-    ["isolat", "a⁦b"],
-    ["ZWJ hors pictogrammes", "a‍b"],
-    ["aucun caractère visible", "­"],
+    ["largeur nulle", "a\u200Bb"],
+    ["inversion bidirectionnelle", "a\u202Eb"],
+    ["isolat", "a\u2066b"],
+    ["ZWJ hors pictogrammes", "a\u200Db"],
+    ["aucun caractère visible", "\u00AD"],
     ["nombre", 42],
     ["null", null],
   ])("refuse : %s", (_cas, value) => {
@@ -52,8 +52,8 @@ describe("cleanText (nettoyage de libellé partagé)", () => {
   });
 
   it("garde un emoji composé et retire U+00AD", () => {
-    const family = "Famille 👨‍👩‍👧";
+    const family = "Famille 👨\u200D👩\u200D👧";
     expect(cleanText(family, rules(40))).toBe(family);
-    expect(cleanText("Ca­deaux", rules(40))).toBe("Cadeaux");
+    expect(cleanText("Ca\u00ADdeaux", rules(40))).toBe("Cadeaux");
   });
 });
