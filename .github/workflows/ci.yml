@@ -129,8 +129,8 @@ jobs:
           node-version: 24
           cache: pnpm
       # URL propriétaire (DATABASE_URL : seed et compte e2e), app_backend (DATABASE_AUTHENTICATED_URL : l'app)
-      # et NEON_AUTH_* de la branche. Puis http://localhost:3100 est ajouté aux domaines de confiance de Neon Auth
-      # de la branche (connexion du navigateur de test).
+      # et NEON_AUTH_* de la branche. Pas de domaine de confiance : `neon-branch.mjs trust` refuse une origine http,
+      # et localhost reste à prouver (voir la PR).
       - name: Retrouver la branche Neon du run
         env:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
@@ -138,12 +138,9 @@ jobs:
           NEON_PARENT_BRANCH: ${{ vars.NEON_CI_PARENT_BRANCH || 'test' }}
           NEON_DATABASE: ${{ vars.NEON_DATABASE }}
           NEON_OWNER_ROLE: ${{ vars.NEON_OWNER_ROLE }}
-          TRUSTED_ORIGIN: http://localhost:3100
           NODE_OPTIONS: ""
           BASH_ENV: ""
-        run: |
-          node scripts/ci/neon-branch.mjs create "$CI_BRANCH" --owner-env DATABASE_URL --app-env DATABASE_AUTHENTICATED_URL --auth-env --ttl-hours 2
-          node scripts/ci/neon-branch.mjs trust "$CI_BRANCH"
+        run: node scripts/ci/neon-branch.mjs create "$CI_BRANCH" --owner-env DATABASE_URL --app-env DATABASE_AUTHENTICATED_URL --auth-env --ttl-hours 2
       # Plus aucun secret d'API dans ce job à partir d'ici.
       - run: pnpm install --frozen-lockfile
       # app_guest : mot de passe réinitialisé par la réutilisation de la branche, reposé par ALTER ROLE.
@@ -160,7 +157,7 @@ jobs:
         env:
           NODE_OPTIONS: ""
           BASH_ENV: ""
-        run: node scripts/ci/e2e-account.mjs --owner-env DATABASE_URL --origin http://localhost:3100
+        run: node scripts/ci/e2e-account.mjs --owner-env DATABASE_URL
       - name: Créer le workspace du compte e2e
         env:
           NODE_OPTIONS: ""
