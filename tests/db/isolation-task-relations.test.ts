@@ -377,6 +377,24 @@ describe("isolation de task_relations : suppression et modification", () => {
     expect(removed).toEqual({ userB: [], memberOfA: [{ id: relationA }] });
   });
 
+  // Sans WHERE ni RETURNING : l'utilisateur de B n'atteint que les lignes de B (décompte égal au nombre
+  // de ses relations) ; la relation de A reste en place à la relecture propriétaire.
+  it("DELETE sans WHERE ni RETURNING par l'utilisateur de B : n'affecte que les relations de B", async () => {
+    const { ownRows, affected } = await asUser(f.userB, async (db) => ({
+      ownRows: await countRelations(db, [f.workspaceB]),
+      affected: (await db.query("delete from task_relations")).rowCount,
+    }));
+
+    const left = await tagged(
+      owner.query("select id from task_relations where workspace_id = $1", [
+        f.workspaceA,
+      ]),
+    );
+    expect(ownRows).toBe(1);
+    expect(affected).toBe(ownRows);
+    expect(left.rows).toEqual([{ id: relationA }]);
+  });
+
   it.each([
     ["le type", "update task_relations set kind = 'related' where id = $1"],
     [

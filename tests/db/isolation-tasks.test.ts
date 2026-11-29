@@ -13,7 +13,8 @@ import {
   GRANT_REFUSAL as GRANT_TAG,
   OK,
   outcome,
-  RLS_REFUSAL as RLS_TAG,
+  refusalTag,
+  RLS_REFUSAL,
   tagged,
 } from "../factories/refusal";
 import { insertTasksFixture, newTasksFixture } from "../factories/tasks";
@@ -31,10 +32,8 @@ if (!ownerUrl || !backendUrl) {
   );
 }
 
-// 42501 couvre deux couches : WITH CHECK de la RLS (« row-level security ») et droit absent
-// (« permission denied »). Chaque refus vérifie aussi le message, pour l'attribuer à la bonne couche.
-const INSUFFICIENT_PRIVILEGE = "42501";
-const RLS_REFUSAL = /row-level security/;
+// 42501 couvre deux couches : WITH CHECK de la RLS et droit absent ; `refusalTag` les distingue et
+// reconnaît la RLS positivement (message « row-level security »).
 const FOREIGN_KEY_VIOLATION = "23503";
 
 const owner = createTestPool(ownerUrl, { max: 1, tagErrors: true });
@@ -143,7 +142,7 @@ describe("isolation de tasks, tags, task_tags : insertion", () => {
     async (_label, sql, params) => {
       const insert = asUser(f.userB, (db) => db.query(sql, params()));
 
-      expect(await outcome(tagged(insert))).toBe(RLS_TAG);
+      expect(await outcome(tagged(insert))).toBe(RLS_REFUSAL);
     },
   );
 
@@ -227,18 +226,17 @@ describe("isolation de tasks, tags, task_tags : insertion", () => {
              on conflict (workspace_id, lower(name)) ${action}`,
             [f.workspaceA, name],
           ),
-        ).catch((error) => ({
-          code: error.code,
-          rls: RLS_REFUSAL.test(error.message),
-        }));
+        ).then(
+          () => OK,
+          (error: unknown) => refusalTag(error),
+        );
 
       const codes = await Promise.all([
         attempt(`tag-A-${f.run}`),
         attempt(`absent-${f.run}`),
       ]);
 
-      const refusal = { code: INSUFFICIENT_PRIVILEGE, rls: true };
-      expect(codes).toEqual([refusal, refusal]);
+      expect(codes).toEqual([RLS_REFUSAL, RLS_REFUSAL]);
     },
   );
 });
@@ -300,6 +298,36 @@ describe("isolation de tasks, tags, task_tags : modification et suppression", ()
       };
 
       expect(affected).toEqual({ userB: 0, memberOfA: 1 });
+    },
+  );
+
+  // Instruction sans WHERE ni RETURNING : la policy SELECT ne peut pas « cacher » une cible choisie par un
+  // id. L'utilisateur de B n'atteint que les lignes de B (le nombre affecté est celui des lignes de B),
+  // celles de A restent intactes à la relecture propriétaire (la transaction de B est annulée : la
+  // relecture prouve l'absence d'effet pendant l'instruction par le décompte, pas après coup).
+  it.each([
+    ["la clé d'ordre", "update tasks set sort_key = 'a1'"],
+    ["le rattachement parent", "update tasks set parent_id = null"],
+  ])(
+    "UPDATE de %s sans WHERE ni RETURNING par l'utilisateur de B : n'affecte que les lignes de B",
+    async (_label, sql) => {
+      const before = await owner.query(
+        "select id, sort_key, parent_id from tasks where workspace_id = $1 order by id",
+        [f.workspaceA],
+      );
+
+      const { ownRows, affected } = await asUser(f.userB, async (db) => ({
+        ownRows: await countByWorkspace(db, "tasks", [f.workspaceB]),
+        affected: await rowCount(db, sql, []),
+      }));
+
+      const after = await owner.query(
+        "select id, sort_key, parent_id from tasks where workspace_id = $1 order by id",
+        [f.workspaceA],
+      );
+      expect(before.rows.length).toBeGreaterThan(0);
+      expect(affected).toBe(ownRows);
+      expect(after.rows).toEqual(before.rows);
     },
   );
 

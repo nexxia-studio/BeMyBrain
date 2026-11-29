@@ -8,19 +8,23 @@ export const OK = "ok";
 export const GRANT_REFUSAL = "42501:droit";
 /** 42501 par policy (RLS). */
 export const RLS_REFUSAL = "42501:rls";
+/** 42501 qui n'est ni un droit absent ni une policy (ex. « must be owner »). */
+export const OTHER_REFUSAL = "42501:autre";
 export const FOREIGN_KEY_VIOLATION = "23503";
 export const UNIQUE_VIOLATION = "23505";
 export const CHECK_VIOLATION = "23514";
 
 /**
- * Étiquette d'un refus : le SQLSTATE. 42501 couvre deux couches : « 42501:droit » (GRANT absent) ou
- * « 42501:rls » (policy).
+ * Étiquette d'un refus : le SQLSTATE. 42501 couvre trois cas : « 42501:droit » (GRANT absent),
+ * « 42501:rls » (policy, reconnue positivement par son message) ou « 42501:autre ».
  */
 export function refusalTag(error: unknown): string {
   const tag = errorTag(error);
   if (tag !== "42501") return tag;
   const message = String((error as { message?: unknown }).message);
-  return /permission denied/.test(message) ? `${tag}:droit` : `${tag}:rls`;
+  if (/permission denied/.test(message)) return GRANT_REFUSAL;
+  if (/row-level security/.test(message)) return RLS_REFUSAL;
+  return OTHER_REFUSAL;
 }
 
 /** Ne laisse jamais sortir l'erreur brute : un test qui échoue n'affiche que l'étiquette. */
