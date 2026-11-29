@@ -275,6 +275,7 @@
   - Fichiers : `src/app/(app)/lists/wishlist/actions.ts` (`previewLink`, `addWishlistItem`, `updateWishlistItem`, `markPurchased`, `removeWishlistItem`), `src/modules/wishlist/mutations.ts`
   - Test à écrire d'abord : `actions.test.ts` — « l'échec de l'aperçu crée le souhait sans image et sans erreur bloquante », « le titre n'est pré-rempli que si le champ est vide », « refuse sans session », « l'URL d'image stockée est une URL https revérifiée »
   - Consignes (relecture tâche 39) : `updateWishlistItem` doit relancer l'aperçu quand le lien change (`updateItem` efface `image_url`) ; l'action et l'écran retirent les espaces autour du prix avant `parsePriceCents` (le module les refuse).
+  - Consigne (audit tâche 41) : limite de débit par utilisateur sur `previewLink`.
   - Consignes (audit tâche 39) : appeler `setItemImage(workspaceId, itemId, imageUrl, forUrl, tx)` avec `forUrl` = le lien canonique dont l'aperçu vient ; `{ applied: false }` (lien changé pendant l'aperçu) n'est pas une erreur, l'action l'ignore.
   - Fini quand : tests verts, `unstable_rethrow` en tête des `catch`, `settleAction` côté client
 - [ ] **43. Actions du registre : souhaits, bucket, catégories** [security]
@@ -318,6 +319,7 @@
 - Courses hors ligne : BRAIN-74 (déjà créé).
 - Liste blanche d'origines pour le lien partagé si un domaine personnalisé est branché (`VERCEL_PROJECT_PRODUCTION_URL` peut rester le domaine Vercel du projet).
 - `shopping.listItems` est ouvert au canal assistant : délimiter les données, marquer `addedByGuest` ou exclure les articles invités avant tout branchement de l'assistant (reprise l.133).
+- Aperçu de lien (audit tâche 41) : (a) résolution DNS par `dns.promises.Resolver({ timeout, tries: 1 })`, annulable (c-ares), au lieu de `dns.lookup` qui occupe un fil de travail jusqu'à 30 s ; (b) Sentry : `beforeBreadcrumb` qui retire les fils `http` dont l'hôte n'est ni l'app ni Neon (le domaine d'un souhait peut partir chez Sentry) ; (c) verrou de `deps` par export séparé (`fetchLinkPreview(url)` public + variante de test) plutôt que par expression régulière ; (d) proxy d'images côté serveur si le risque « GET aveugle vers le réseau local depuis le navigateur » devient un sujet ; (e) exception gitleaks sur `tests/fixtures/tls-test-cert.ts` si un scanner arrive, et mention dans la PR ; (f) revérifier `NODE_USE_ENV_PROXY` si Vercel passe cette variable.
 - `pnpm test:build` à jouer avant la PR B (`initial-bundle`, `share-qr-bundle`).
 - Rotation de `SHARE_TOKEN_KEY` avec outil de re-chiffrement (le format `v1.` le permet).
 - Plafond du nombre de catégories par liste (`list_categories`, création sans limite aujourd'hui) : à poser avant le registre d'actions et l'assistant, comme `MAX_ITEMS_PER_LIST` (compté sous verrou consultatif du workspace).

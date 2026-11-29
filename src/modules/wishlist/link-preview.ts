@@ -106,6 +106,8 @@ function fetchOnce(
     port: target.port,
     path: `${hop.url.pathname}${hop.url.search}`,
     agent: false,
+    // Explicite : certificat toujours validé contre le nom (verrou : architecture.test.ts).
+    rejectUnauthorized: true,
     signal,
     ca: target.ca,
     headers: {

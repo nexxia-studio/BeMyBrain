@@ -117,6 +117,13 @@ const REFUSED_SUFFIXES = [
   ".internal",
   ".home.arpa",
   ".arpa",
+  // Domaines de réseaux privés courants (routeurs, entreprises) et TLD réservé.
+  ".lan",
+  ".home",
+  ".corp",
+  ".intranet",
+  ".private",
+  ".invalid",
 ];
 
 // Trie un hôte (tel que lu dans une URL) AVANT résolution : adresse littérale autorisée,

@@ -414,6 +414,7 @@ describe("fetchLinkPreview : image et titre", () => {
     ["IPv4 trompeuse", "https://0x7f.1/a.png"],
     ["IPv6 mappée", "https://[::ffff:7f00:1]/a.png"],
     ["trop longue", `https://cdn.example.com/${"a".repeat(2100)}`],
+    ["domaine de réseau privé", "https://router.lan/x.png"],
     ["schéma javascript", "javascript:alert(1)"],
     ["schéma data", "data:image/png;base64,AAAA"],
   ])("image refusée (%s) : imageUrl null, titre conservé", async (_nom, image) => {

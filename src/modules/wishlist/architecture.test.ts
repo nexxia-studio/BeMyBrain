@@ -100,4 +100,16 @@ describe("verrous du module wishlist", () => {
       }
     }
   });
+
+  it("link-preview pose rejectUnauthorized: true et ne le met jamais à false", () => {
+    const code = text("link-preview.ts");
+
+    expect(code).toMatch(/rejectUnauthorized:\s*true/);
+    const values = [...code.matchAll(/rejectUnauthorized\s*:\s*(\w+)/g)].map(
+      (m) => m[1],
+    );
+    expect(values.length).toBeGreaterThan(0);
+    expect(values.every((v) => v === "true")).toBe(true);
+    expect(code).not.toMatch(/NODE_TLS_REJECT_UNAUTHORIZED/);
+  });
 });
