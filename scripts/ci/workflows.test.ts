@@ -112,6 +112,34 @@ describe("job e2e de la CI (BRAIN-75)", () => {
     }
   });
 
+  it("autorise l'inscription sur la branche du run, dans l'étape à clé d'API, avant pnpm install", () => {
+    const step = e2e.slice(
+      at("- name: Retrouver la branche Neon du run"),
+      at("- run: pnpm install"),
+    );
+
+    expect(step).toContain('allow-sign-up "$CI_BRANCH"');
+    expect(step.indexOf("neon-branch.mjs create")).toBeLessThan(
+      step.indexOf("allow-sign-up"),
+    );
+    expect(e2e.match(/allow-sign-up/g)).toHaveLength(1);
+    expect(e2e.lastIndexOf("allow-sign-up")).toBeLessThan(
+      at("- run: pnpm install"),
+    );
+  });
+
+  it("chaque étape à commande (hors install) vide NODE_OPTIONS et BASH_ENV", () => {
+    const steps = e2e
+      .split("\n      - ")
+      .filter((step) => /\n {8}run:/.test(step));
+
+    expect(steps.length).toBeGreaterThanOrEqual(12);
+    for (const step of steps) {
+      expect(step).toContain('NODE_OPTIONS: ""');
+      expect(step).toContain('BASH_ENV: ""');
+    }
+  });
+
   it("enchaîne : branche, install, app_guest, compte e2e, seed, secret de cookie, build, serveur, e2e", () => {
     const order = [
       "scripts/ci/neon-branch.mjs create",
@@ -122,7 +150,7 @@ describe("job e2e de la CI (BRAIN-75)", () => {
       "scripts/seed.ts",
       "openssl rand -hex 32",
       "openssl rand -base64 32",
-      "- run: pnpm build",
+      "run: pnpm build",
       "next start -p 3100",
       "--project=desktop --project=mobile",
       "--project=langue --no-deps",

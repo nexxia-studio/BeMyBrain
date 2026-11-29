@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  allowSignUp,
   assertManagedBranchName,
   createBranch,
   deleteBranch,
@@ -958,5 +959,71 @@ describe("domaine de confiance Neon Auth", () => {
 
     expect(calls.some((c) => c.method === "POST")).toBe(true);
     expect(out.join("\n")).not.toContain("vercel.example");
+  });
+});
+
+describe("allowSignUp (inscription Neon Auth d'une branche éphémère)", () => {
+  const patchRoute: Route = {
+    method: "PATCH",
+    path: /\/branches\/br-ci\/auth\/email_and_password$/,
+    body: { secret: "ne-jamais-citer" },
+  };
+  const ciListing = listing([{ id: "br-ci", name: "ci/run-1" }]);
+
+  it("autorise l'inscription sans vérification d'e-mail sur la branche ci/", async () => {
+    const { api, calls } = fakeNeonApi([ciListing, patchRoute]);
+
+    await allowSignUp(api, "ci/run-1");
+
+    expect(calls.find((c) => c.method === "PATCH")).toEqual({
+      method: "PATCH",
+      path: "/api/v2/projects/p/branches/br-ci/auth/email_and_password",
+      body: { disable_sign_up: false, require_email_verification: false },
+    });
+  });
+
+  it.each(["production", "main", "test"])(
+    "refuse la branche non préfixée %s, sans appel à l'API",
+    async (name) => {
+      const { api, calls } = fakeNeonApi([ciListing, patchRoute]);
+
+      await expect(allowSignUp(api, name)).rejects.toThrow(/ci\/ ou preview\//);
+      expect(calls).toHaveLength(0);
+    },
+  );
+
+  it.each([{ default: true }, { protected: true }])(
+    "refuse une branche %o, sans l'écrire",
+    async (flags) => {
+      const { api, calls } = fakeNeonApi([
+        listing([{ id: "br-ci", name: "ci/run-1", ...flags }]),
+        patchRoute,
+      ]);
+
+      await expect(allowSignUp(api, "ci/run-1")).rejects.toThrow(
+        /protégée ou par défaut/,
+      );
+      expect(calls.some((c) => c.method === "PATCH")).toBe(false);
+    },
+  );
+
+  it("refuse une branche absente", async () => {
+    const { api } = fakeNeonApi([listing([])]);
+
+    await expect(allowSignUp(api, "ci/run-1")).rejects.toThrow(/introuvable/);
+  });
+
+  it("commande allow-sign-up : n'affiche aucun corps de réponse", async () => {
+    const { fetch, calls } = fakeNeonApi([ciListing, patchRoute]);
+    const out: string[] = [];
+
+    await run(
+      ["allow-sign-up", "ci/run-1"],
+      BASE_ENV,
+      { fetch, log: (l) => out.push(l), sleep: async () => {} },
+    );
+
+    expect(calls.some((c) => c.method === "PATCH")).toBe(true);
+    expect(out.join("\n")).not.toContain("ne-jamais-citer");
   });
 });

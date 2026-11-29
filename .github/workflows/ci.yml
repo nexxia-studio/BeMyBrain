@@ -117,6 +117,9 @@ jobs:
     steps:
       - name: Refuser une PR de fork
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
+        env:
+          NODE_OPTIONS: ""
+          BASH_ENV: ""
         run: |
           echo "::error::PR de fork : pas d'accès à Neon, e2e impossibles. Reprendre la branche dans le dépôt."
           exit 1
@@ -140,7 +143,11 @@ jobs:
           NEON_OWNER_ROLE: ${{ vars.NEON_OWNER_ROLE }}
           NODE_OPTIONS: ""
           BASH_ENV: ""
-        run: node scripts/ci/neon-branch.mjs create "$CI_BRANCH" --owner-env DATABASE_URL --app-env DATABASE_AUTHENTICATED_URL --auth-env --ttl-hours 2
+        run: |
+          node scripts/ci/neon-branch.mjs create "$CI_BRANCH" --owner-env DATABASE_URL --app-env DATABASE_AUTHENTICATED_URL --auth-env --ttl-hours 2
+          # Neon Auth de la branche, copié de `test`, interdit l'inscription (EMAIL_PASSWORD_SIGN_UP_DISABLED) :
+          # autorisée sur cette branche éphémère seulement, pour créer le compte e2e (BRAIN-75).
+          node scripts/ci/neon-branch.mjs allow-sign-up "$CI_BRANCH"
       # Plus aucun secret d'API dans ce job à partir d'ici.
       - run: pnpm install --frozen-lockfile
       # La branche du run peut être recréée sans les migrations de la PR : les appliquer (DATABASE_URL = branche du run).
@@ -187,12 +194,23 @@ jobs:
           key="$(openssl rand -base64 32)"
           echo "::add-mask::$key"
           echo "SHARE_TOKEN_KEY=$key" >> "$GITHUB_ENV"
-      - run: pnpm build
+      - name: Construire l'app
+        env:
+          NODE_OPTIONS: ""
+          BASH_ENV: ""
+        run: pnpm build
       # WebKit inutile : en http local, le projet mobile tourne sous Chromium (playwright.config.ts).
-      - run: pnpm exec playwright install --with-deps chromium
+      - name: Installer Chromium
+        env:
+          NODE_OPTIONS: ""
+          BASH_ENV: ""
+        run: pnpm exec playwright install --with-deps chromium
       # Binaire lancé directement (pas par pnpm) pour que le PID noté soit celui du serveur. Journal hors
       # artefacts. Attente bornée : 60 essais d'une seconde.
       - name: Démarrer le serveur de production
+        env:
+          NODE_OPTIONS: ""
+          BASH_ENV: ""
         run: |
           # `env -u DATABASE_URL` : l'app ne doit voir que DATABASE_AUTHENTICATED_URL (rôle app_backend), jamais
           # l'URL propriétaire de la branche (qui contourne la RLS).
@@ -208,20 +226,30 @@ jobs:
       - name: E2E ordinateur et mobile
         env:
           E2E_BASE_URL: http://localhost:3100
+          NODE_OPTIONS: ""
+          BASH_ENV: ""
         run: pnpm e2e --workers=1 --project=desktop --project=mobile --grep-invert @ably
       - name: E2E langue
         env:
           E2E_BASE_URL: http://localhost:3100
+          NODE_OPTIONS: ""
+          BASH_ENV: ""
         run: pnpm e2e --workers=1 --project=langue --no-deps --grep-invert @ably
       # Fin du journal du serveur, hôte, URL et mots de passe masqués par sed.
       - name: Journal du serveur (échec)
         if: failure()
+        env:
+          NODE_OPTIONS: ""
+          BASH_ENV: ""
         run: |
           if [ -f "$RUNNER_TEMP/next.log" ]; then
             tail -n 80 "$RUNNER_TEMP/next.log" | sed -E 's#postgres(ql)?://[^ ]*#[url masquée]#g; s#(password[^:=]*[:=] *)[^ ,}]*#\1[masqué]#g; s#ep-[a-z0-9-]+[a-z0-9.-]*#[hôte masqué]#g'
           fi
       - name: Arrêter le serveur
         if: always()
+        env:
+          NODE_OPTIONS: ""
+          BASH_ENV: ""
         run: |
           if [ -f "$RUNNER_TEMP/next.pid" ]; then kill "$(cat "$RUNNER_TEMP/next.pid")" || true; fi
       # Aucun rapport ni artefact envoyé : journaux et captures peuvent porter des données de la branche.
