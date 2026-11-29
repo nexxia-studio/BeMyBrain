@@ -8,6 +8,7 @@ import {
   CSP_NONCE_MARKER_HEADER,
   GUEST_PAGE_HEADERS,
   isShoppingPath,
+  isWishlistPath,
 } from "@/lib/security-headers";
 import { sentryDsnOrigin } from "@/lib/sentry-options";
 
@@ -50,6 +51,8 @@ export default async function proxy(request: NextRequest) {
     guestPage,
     // Origines Ably : seulement les pages qui ouvrent le canal temps réel.
     realtime: guestPage || isShoppingPath(request.nextUrl.pathname),
+    // Images distantes : seulement la Wishlist (hôtes revérifiés à l'enregistrement par checkImageUrl).
+    remoteImages: isWishlistPath(request.nextUrl.pathname),
   });
   const headers = new Headers(request.headers);
   headers.set("content-security-policy", policy);

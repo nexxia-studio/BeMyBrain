@@ -291,12 +291,14 @@
   - Fichiers : `src/lib/security-headers.ts`, `src/proxy.ts`
   - Test à écrire d'abord : `tests/security/csp-routes.test.ts` (étendu) — « `https:` figure dans `img-src` de `/lists/wishlist` et de ses sous-chemins, et nulle part ailleurs : `/l/[token]`, `/lists/shopping`, `/lists/bucket`, `/dashboard`, `/login`, `/settings` », « les autres directives de `/lists/wishlist` sont inchangées »
   - Consignes (audit tâche 39) : ne pas ouvrir `img-src` à `https:` sans la revérification de l'hôte d'image (tâche 41).
-  - Fini quand : tests verts ; vérifié sur `next start` avec une vraie image distante
+  - Fait (tâche 44) : `isWishlistPath` (`src/lib/security-headers.ts`) travaille sur le chemin brut de `request.nextUrl.pathname`, sans décodage : `/lists/wishlist` et sous-chemins à segments `[A-Za-z0-9_-]`, slash final admis ; `%`, `.`, `\`, `//`, casse différente refusés (CSP de base). Option `remoteImages` de `contentSecurityPolicy` (sans effet sur la page invitée), posée par `src/proxy.ts`. Aucun `connect-src` Ably sur la Wishlist.
+  - Risque résiduel : `img-src https:` autorise toute image https depuis le navigateur ; le nom d'hôte de l'image n'est pas résolu côté serveur (`checkImageUrl` refuse seulement les IP littérales et les noms locaux) : risque d'un GET aveugle depuis le navigateur vers un nom public résolvant vers le réseau local ; proxy d'images = ticket déjà noté.
+  - Fini quand : tests verts. Vérification « `next start` avec une vraie image distante » reportée aux tâches 45 et 49 (l'écran n'existe pas encore, pas d'accès internet) : e2e avec image servie par un serveur local, puis QA.
 - [ ] **45. Écran Wishlist**
   - Fichiers : `src/app/(app)/lists/wishlist/page.tsx`, `loading.tsx`, `error.tsx`, `src/components/wishlist/WishlistList.tsx`, `WishlistRow.tsx`, `WishlistForm.tsx` (coller un lien → aperçu, titre, prix, priorité, catégorie), `WishlistImage.tsx` (`referrerpolicy="no-referrer"`, chargement différé, repli visuel)
   - Test à écrire d'abord : `WishlistForm.test.tsx`, `WishlistImage.test.tsx` — « le lien collé lance l'aperçu et pré-remplit le titre vide », « l'échec laisse le formulaire utilisable », « l'image en erreur affiche le repli », « acheté déplace dans la section repliée », « prix saisi en euros affiché en euros » ; `e2e/listes-envies.spec.ts` (scénario 8)
   - Consigne (tâche 43) : la page appelle `bootstrapListCategories(token, workspaceId, "wishlist")` (`src/modules/categories/load.ts`, appelle `ensureBaseCategories` dans sa propre transaction d'écriture) AVANT de lister les catégories ; idempotent, sans effet si le jeu existe. La lecture `wishlist.listCategories` du registre n'écrit rien (liste vide sur un workspace neuf).
-  - Fini quand : mobile d'abord, charte DESIGN.md, tests verts
+  - Fini quand : mobile d'abord, charte DESIGN.md, tests verts ; image distante affichée sur `next start` sans violation CSP (reporté de la tâche 44)
 - [ ] **46. Gestion des catégories**
   - Fichiers : `src/components/lists/CategoryManager.tsx` (créer, renommer, supprimer ; partagé Wishlist et Bucket par le paramètre `kind`), actions web des catégories
   - Test à écrire d'abord : `CategoryManager.test.tsx` — « créer, renommer, supprimer reclasse en Autre », « « Autre » sans bouton de suppression », « libellés de base traduits tant qu'ils ne sont pas renommés » ; `e2e/listes-envies.spec.ts` (scénario 9)
@@ -314,7 +316,7 @@
 - [ ] **49. e2e des envies, QA, docs**
   - Fichiers : `e2e/listes-envies.spec.ts` (scénarios 8 à 11, 12 côté Wishlist et Bucket), `docs/architecture.md`
   - Test à écrire d'abord : le fichier e2e lui-même (le scénario `https://localhost:3000` prouve l'absence d'erreur bloquante)
-  - Fini quand : e2e vert, suite complète verte avant la PR, `/impeccable critique` passé, `/qa listes` sur les scénarios 8 à 11
+  - Fini quand : e2e vert, suite complète verte avant la PR, `/impeccable critique` passé, `/qa listes` sur les scénarios 8 à 11 ; e2e avec image servie par un serveur local sur `next start` (CSP `https:` de la tâche 44, reportée) et refus des images ailleurs que sur `/lists/wishlist`
 
 ## Corrections QA
 
