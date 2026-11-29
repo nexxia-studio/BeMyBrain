@@ -193,7 +193,10 @@ describe("AisleSortable", () => {
 
   it("rend la main au parent quand il est démonté (liste vidée pendant un glisser)", () => {
     const onDraggingChange = vi.fn();
-    const { unmount } = renderSortable(["produce", "dairy"], onDraggingChange);
+    const { unmount } = renderSortable(
+      ["produce", "dairyEggs"],
+      onDraggingChange,
+    );
 
     unmount();
 
