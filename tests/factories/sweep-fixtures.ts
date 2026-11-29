@@ -1,0 +1,72 @@
+import type { Pool } from "@neondatabase/serverless";
+
+// Balayage des workspaces de fixture laissés par un lancement interrompu (insertCoreFixture crée
+// `test-A-<run>` / `test-B-<run>`, run = 8 caractères hexadécimaux). Rôle propriétaire seulement.
+
+/** Motif EXACT des noms de fixture (`newCoreFixture` : run = 8 premiers caractères d'un uuid). */
+export const FIXTURE_NAME_PATTERN = /^test-[AB]-[0-9a-f]{8}$/;
+
+/** Même motif côté SQL (regex POSIX de Postgres), ancré aux deux bouts. */
+const FIXTURE_NAME_SQL = "^test-[AB]-[0-9a-f]{8}$";
+
+/** Seuil par défaut : une heure, très au-delà de la durée d'un run (même la CI, plus lente). */
+export const DEFAULT_OLDER_THAN_MS = 60 * 60 * 1000;
+
+export function isFixtureName(name: string): boolean {
+  return FIXTURE_NAME_PATTERN.test(name);
+}
+
+/** Vrai seulement si la création est strictement antérieure au seuil ; date invalide ou future : faux. */
+export function isOlderThan(
+  createdAt: Date,
+  olderThanMs: number,
+  now: Date = new Date(),
+): boolean {
+  const age = now.getTime() - createdAt.getTime();
+  return Number.isFinite(age) && age > olderThanMs;
+}
+
+// Aucune FK en cascade (toutes `no action`) : enfants avant parents. `shopping_items` et
+// `shopping_share_links` ont une FK composite vers `shopping_lists`, `tasks` vers `contexts`.
+const DELETE_ORDER = [
+  "shopping_share_links",
+  "shopping_items",
+  "shopping_aisle_order",
+  "shopping_aisle_overrides",
+  "shopping_lists",
+  "task_relations",
+  "task_tags",
+  "tasks",
+  "tags",
+  "contexts",
+  "workspace_members",
+] as const;
+
+/**
+ * Supprime les workspaces de fixture (nom conforme au motif ET créés avant `olderThanMs`) et leurs lignes.
+ * Un workspace dont le nom diffère, même d'un caractère, n'est jamais touché. Rend le nombre supprimé.
+ * `ownerPool` : pool propriétaire de la branche de test (createOwnerPool, erreurs étiquetées).
+ */
+export async function sweepOrphanFixtures(
+  ownerPool: Pool,
+  { olderThanMs = DEFAULT_OLDER_THAN_MS }: { olderThanMs?: number } = {},
+): Promise<number> {
+  const cutoff = new Date(Date.now() - olderThanMs);
+  const found = await ownerPool.query<{ id: string }>(
+    "select id from workspaces where name ~ $1 and created_at < $2",
+    [FIXTURE_NAME_SQL, cutoff],
+  );
+  const ids = found.rows.map((row) => row.id);
+  if (ids.length === 0) return 0;
+  for (const table of DELETE_ORDER) {
+    await ownerPool.query(`delete from ${table} where workspace_id = any($1)`, [
+      ids,
+    ]);
+  }
+  // Nom revérifié à la suppression : un workspace renommé entre-temps reste.
+  const deleted = await ownerPool.query(
+    "delete from workspaces where id = any($1) and name ~ $2",
+    [ids, FIXTURE_NAME_SQL],
+  );
+  return deleted.rowCount ?? 0;
+}
