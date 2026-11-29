@@ -39,7 +39,9 @@ afterEach(() => {
 });
 
 async function csp(path: string) {
-  const response = await proxy(new NextRequest(new URL(path, ORIGIN)));
+  // ORIGIN + path (et non `new URL(path, ORIGIN)`, où `//x` serait un hôte). `new URL` résout `..` et `.`
+  // avant le proxy, et c'est aussi ce que reçoit le vrai proxy : ces chemins arrivent déjà normalisés.
+  const response = await proxy(new NextRequest(new URL(ORIGIN + path)));
   return response.headers.get("content-security-policy")!;
 }
 function directives(policy: string) {
@@ -224,7 +226,7 @@ describe("CSP par route : images distantes de la Wishlist", () => {
     );
   });
 
-  it("l'option imagesFromHttps est sans effet sur la page invitée", () => {
+  it("l'option remoteImages est sans effet sur la page invitée", () => {
     const policy = contentSecurityPolicy({
       nonce: "N",
       isDevelopment: false,
