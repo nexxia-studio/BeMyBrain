@@ -311,7 +311,9 @@ describe("BucketList", () => {
     expect(actions.removeBucketItem).not.toHaveBeenCalled();
 
     const dialog = await screen.findByRole("dialog");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Supprimer" }));
+    const confirm = within(dialog).getByRole("button", { name: "Supprimer" });
+    expect(confirm.className).toContain("bg-destructive");
+    fireEvent.click(confirm);
 
     await waitFor(() =>
       expect(actions.removeBucketItem).toHaveBeenCalledWith("a"),

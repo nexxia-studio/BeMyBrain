@@ -137,6 +137,30 @@ describe("WishlistForm : aperçu du lien", () => {
     expect(previewLink).toHaveBeenCalledTimes(1);
   });
 
+  it("vider le lien retire l'image d'aperçu déjà affichée, et le même lien recollé est redemandé", async () => {
+    const { previewLink } = setup();
+    pasteLink(LINK);
+    await waitFor(() =>
+      expect(document.querySelector(`img[src="${IMAGE}"]`)).not.toBeNull(),
+    );
+
+    fireEvent.change(link(), { target: { value: "" } });
+
+    expect(document.querySelector(`img[src="${IMAGE}"]`)).toBeNull();
+    pasteLink(LINK);
+    await waitFor(() => expect(previewLink).toHaveBeenCalledTimes(2));
+  });
+
+  it("le formulaire est en noValidate : les erreurs viennent de nos messages, pas de la bulle du navigateur", () => {
+    setup();
+
+    expect(
+      document
+        .querySelector("form[data-wishlist-form]")
+        ?.hasAttribute("novalidate"),
+    ).toBe(true);
+  });
+
   it("un lien tapé à la main est aperçu à la sortie du champ", async () => {
     const { previewLink } = setup();
     fireEvent.change(link(), { target: { value: LINK } });

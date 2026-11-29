@@ -194,7 +194,7 @@ function RemoveSheet({
           type="button"
           disabled={pending}
           onClick={confirm}
-          className="min-h-11 cursor-pointer rounded-full bg-primary px-5 text-body font-semibold text-primary-foreground hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60"
+          className="min-h-11 cursor-pointer rounded-full bg-destructive px-5 text-body font-semibold text-primary-foreground disabled:cursor-not-allowed disabled:opacity-60"
         >
           {t("remove.confirm")}
         </button>

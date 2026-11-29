@@ -196,6 +196,7 @@ export function WishlistForm({
 
   return (
     <form
+      noValidate
       onSubmit={submit}
       data-wishlist-form={mode}
       className={cn(
@@ -257,6 +258,12 @@ export function WishlistForm({
                 onChange={(event) => {
                   latestUrl.current = event.target.value;
                   set("url", event.target.value);
+                  // Lien vidé : l'aperçu d'avant n'a plus lieu d'être, et le même lien recollé est redemandé.
+                  if (event.target.value.trim() === "") {
+                    setImage(null);
+                    setPreviewing(false);
+                    asked.current = null;
+                  }
                 }}
                 // Le champ est relu après le collage (le texte collé peut s'ajouter à ce qui y est).
                 onPaste={() =>

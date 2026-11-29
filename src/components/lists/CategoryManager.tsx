@@ -58,6 +58,8 @@ const SECONDARY_BUTTON_CLASSES =
   "min-h-11 cursor-pointer rounded-full border border-border bg-secondary px-5 text-body font-semibold text-secondary-foreground disabled:opacity-60";
 const PRIMARY_BUTTON_CLASSES =
   "min-h-11 cursor-pointer rounded-full bg-primary px-5 text-body font-semibold text-primary-foreground hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60";
+const DESTRUCTIVE_BUTTON_CLASSES =
+  "min-h-11 cursor-pointer rounded-full bg-destructive px-5 text-body font-semibold text-primary-foreground disabled:cursor-not-allowed disabled:opacity-60";
 
 export function CategoryManager({
   kind,
@@ -205,7 +207,7 @@ export function CategoryManager({
                   () => setRemoving(null),
                 )
               }
-              className={PRIMARY_BUTTON_CLASSES}
+              className={DESTRUCTIVE_BUTTON_CLASSES}
             >
               {t("removeConfirm")}
             </button>

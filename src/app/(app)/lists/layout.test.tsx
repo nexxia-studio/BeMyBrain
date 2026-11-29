@@ -82,6 +82,12 @@ describe("layout de /lists", () => {
     expect(current.map((a) => a.textContent)).toEqual([label]);
   });
 
+  it("la pilule est bornée à la largeur des listes (max-w-3xl)", async () => {
+    const nav = await renderLayout("/lists/shopping");
+
+    expect(nav.className).toContain("max-w-3xl");
+  });
+
   it("les zones tactiles font au moins 44 px", async () => {
     const nav = await renderLayout("/lists/shopping");
 

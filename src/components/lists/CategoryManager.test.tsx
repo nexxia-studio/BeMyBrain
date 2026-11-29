@@ -135,6 +135,11 @@ describe("CategoryManager", () => {
     expect(
       within(dialog()).getByText(/3 envies passeront en « Autre »/),
     ).toBeTruthy();
+    expect(
+      within(dialog())
+        .getByRole("button", { name: m.removeConfirm })
+        .className.includes("bg-destructive"),
+    ).toBe(true);
     await act(async () => {
       fireEvent.click(
         within(dialog()).getByRole("button", { name: m.removeConfirm }),

@@ -296,30 +296,31 @@
   - Décision (relecture, à confirmer par Antoine, signalée dans la PR) : la CSP est par document, un `next/link` ne la change pas. On garde la CSP stricte par route et toute navigation de notre périmètre qui ENTRE dans `/lists/wishlist` impose un rechargement complet (`<a href>` simple ou `window.location.assign`, pas `next/link`) : contrôle segmenté des Listes et tuile Wishlist du tableau de bord (tâche 48), et sortie de la Wishlist vers Courses/Bucket par ce même contrôle. La barre d'onglets et la barre latérale ne changent pas (hors périmètre, BRAIN-83) : l'onglet Listes mène à `/lists` puis `/lists/shopping`, l'accès normal à la Wishlist passe donc par le contrôle segmenté.
   - Limite assumée : quitter la Wishlist par la barre d'onglets ou la barre latérale (sans rechargement) laisse `img-src https:` actif sur la page suivante jusqu'au prochain rechargement (images seulement, ni script ni connexion). Même défaut déjà présent de `/dashboard` vers `/lists/shopping` (CSP Ably), hors de cette PR.
   - Fini quand : tests verts. Vérification « `next start` avec une vraie image distante » reportée aux tâches 45 et 49 (l'écran n'existe pas encore, pas d'accès internet) : e2e avec image servie par un serveur local, puis QA.
-- [ ] **45. Écran Wishlist**
+- [ ] **45. Écran Wishlist** (case laissée décochée : critères image distante / Referer / session expirée reportés à 49)
   - Fichiers : `src/app/(app)/lists/wishlist/page.tsx`, `loading.tsx`, `error.tsx`, `src/components/wishlist/WishlistList.tsx`, `WishlistRow.tsx`, `WishlistForm.tsx` (coller un lien → aperçu, titre, prix, priorité, catégorie), `WishlistImage.tsx` (`referrerpolicy="no-referrer"`, chargement différé, repli visuel)
   - Test à écrire d'abord : `WishlistForm.test.tsx`, `WishlistImage.test.tsx` — « le lien collé lance l'aperçu et pré-remplit le titre vide », « l'échec laisse le formulaire utilisable », « l'image en erreur affiche le repli », « acheté déplace dans la section repliée », « prix saisi en euros affiché en euros » ; `e2e/listes-envies.spec.ts` (scénario 8)
   - Consigne (tâche 43) : la page appelle `bootstrapListCategories(token, workspaceId, "wishlist")` (`src/modules/categories/load.ts`, appelle `ensureBaseCategories` dans sa propre transaction d'écriture) AVANT de lister les catégories ; idempotent, sans effet si le jeu existe. La lecture `wishlist.listCategories` du registre n'écrit rien (liste vide sur un workspace neuf).
   - Fini quand : mobile d'abord, charte DESIGN.md, tests verts ; image distante affichée sur `next start` sans violation CSP (reporté de la tâche 44), e2e « `/lists/shopping` → contrôle segmenté → Wishlist → image locale affichée (serveur d'image local) » et « tuile Wishlist du tableau de bord → image affichée » ; vérification `next start` avec image servie par un serveur local ; aucune redirection de Server Action ni commande de palette vers `/lists/wishlist` sans rechargement complet (ex. connexion `/login?next=/lists/wishlist` : l'action renvoie le chemin et le client fait `window.location.assign`) ; e2e : session expirée sur la Wishlist → connexion → image affichée ; test e2e ou unitaire : le serveur d'image local ne reçoit aucun en-tête `Referer`
-- [ ] **46. Gestion des catégories**
+- [ ] **46. Gestion des catégories** `[security]` (audit court : enveloppes minces sur le registre audité à la tâche 43 ; Server Actions qui écrivent : `src/app/(app)/lists/{wishlist,bucket}/category-actions.ts`)
   - Fichiers : `src/components/lists/CategoryManager.tsx` (créer, renommer, supprimer ; partagé Wishlist et Bucket par le paramètre `kind`), actions web des catégories
   - Test à écrire d'abord : `CategoryManager.test.tsx` — « créer, renommer, supprimer reclasse en Autre », « « Autre » sans bouton de suppression », « libellés de base traduits tant qu'ils ne sont pas renommés » ; `e2e/listes-envies.spec.ts` (scénario 9)
   - Consigne (tâche 43) : le gestionnaire s'appuie sur des catégories déjà posées par la page de sa liste (`bootstrapListCategories`, voir tâches 45 et 47) ; `saveCategory` et `removeCategory` restent au canal web.
   - Fini quand : tests verts
-- [ ] **47. Écran Bucket List**
+- [ ] **47. Écran Bucket List** `[security]` (audit court : enveloppes minces sur le registre audité à la tâche 43 ; Server Actions qui écrivent : `src/app/(app)/lists/bucket/actions.ts`, `category-actions.ts`)
   - Fichiers : `src/app/(app)/lists/bucket/page.tsx`, `loading.tsx`, `error.tsx`, `src/components/bucket/BucketList.tsx`, `BucketForm.tsx`
   - Test à écrire d'abord : `BucketList.test.tsx` — « un tap coche et range dans « Faits » », « tri par date, sans date en dernier », « date passée acceptée » ; `e2e/listes-envies.spec.ts` (scénario 10)
   - Consigne (tâche 43) : la page appelle `bootstrapListCategories(token, workspaceId, "bucket")` (`src/modules/categories/load.ts`) dans sa propre transaction AVANT de lister ; idempotent, sans effet si le jeu existe.
   - Fini quand : tests verts, mobile d'abord
-- [ ] **48. Contrôle segmenté complet, tuile Wishlist, i18n**
+- [ ] **48. Contrôle segmenté complet, tuile Wishlist, i18n** (case laissée décochée : critères image distante / Referer / session expirée reportés à 49 ; navigation, tuile et textes faits. e2e des Courses à rejouer avant la PR, informer la session BRAIN-83 : le contrôle segmenté s'ajoute au-dessus de `/lists/shopping`)
   - Fichiers : `src/app/(app)/lists/layout.tsx` (Courses · Wishlist · Bucket List), `src/modules/dashboard/tiles.ts`, `src/components/bento/WishlistTile.tsx`, `messages/{fr,en}.json`
   - Test à écrire d'abord : `layout.test.tsx` — « les trois segments mènent aux trois routes », `WishlistTile.test.tsx` — « nombre de souhaits non achetés, tuile vide propre », `tests/i18n` complet
   - Consigne (tâche 44) : tout lien qui entre dans `/lists/wishlist` (contrôle segmenté, tuile) est un `<a href>` simple, rechargement complet, jamais `next/link`.
   - Fini quand : navigation complète, aucun texte en dur, tests verts ; e2e « `/lists/shopping` → contrôle segmenté → Wishlist → image locale affichée (serveur d'image local) » et « tuile Wishlist du tableau de bord → image affichée » ; vérification `next start` avec image servie par un serveur local ; aucune redirection de Server Action ni commande de palette vers `/lists/wishlist` sans rechargement complet (ex. connexion `/login?next=/lists/wishlist` : l'action renvoie le chemin et le client fait `window.location.assign`) ; e2e : session expirée sur la Wishlist → connexion → image affichée ; test e2e ou unitaire : le serveur d'image local ne reçoit aucun en-tête `Referer`
-- [ ] **49. e2e des envies, QA, docs**
+- [ ] **49. e2e des envies, QA, docs** `[security]` (connexion `/login?next=/lists/wishlist` : touche l'auth et la session)
   - Fichiers : `e2e/listes-envies.spec.ts` (scénarios 8 à 11, 12 côté Wishlist et Bucket), `docs/architecture.md`
   - Test à écrire d'abord : le fichier e2e lui-même (le scénario `https://localhost:3000` prouve l'absence d'erreur bloquante)
   - Fini quand : e2e vert, suite complète verte avant la PR, `/impeccable critique` passé, `/qa listes` sur les scénarios 8 à 11 ; e2e avec image servie par un serveur local sur `next start` (CSP `https:` de la tâche 44, reportée) et refus des images ailleurs que sur `/lists/wishlist` ; e2e « `/lists/shopping` → contrôle segmenté → Wishlist → image locale affichée (serveur d'image local) » et « tuile Wishlist du tableau de bord → image affichée » ; vérification `next start` avec image servie par un serveur local ; aucune redirection de Server Action ni commande de palette vers `/lists/wishlist` sans rechargement complet (ex. connexion `/login?next=/lists/wishlist` : l'action renvoie le chemin et le client fait `window.location.assign`) ; e2e : session expirée sur la Wishlist → connexion → image affichée ; test e2e ou unitaire : le serveur d'image local ne reçoit aucun en-tête `Referer`
+  - Connexion `/login?next=/lists/wishlist` : un `redirect()` d'action est une navigation sans rechargement (CSP de `/login` sans `https:`) ; faire recharger la page (l'action renvoie le chemin, le client appelle `window.location.assign`) ; e2e session expirée → connexion → image affichée.
 
 ## Corrections QA
 
@@ -327,6 +328,7 @@
 
 ## Tickets à créer (hors de cette feature)
 
+- Doublons de la PR C à factoriser : hook de coche différée partagé (`WishlistList`, `BucketList`, Courses), Menu de ligne partagé, `error.tsx` et `category-actions` dupliqués.
 - Courses hors ligne : BRAIN-74 (déjà créé).
 - CSP Wishlist (audit tâche 44) : n'ouvrir `https:` que si `nextUrl.pathname` ET `new URL(request.url).pathname` correspondent (cas `/_next/data/…/lists/wishlist.json`) ; bfcache/popstate : aucun cas mixte constaté.
 - `wishlist.listItems` et `bucket.listItems` ouverts au canal assistant (tâche 43) : titres d'aperçu de pages web et libellés saisis, même traitement que `shopping.listItems` (délimiter les données) avant tout branchement de l'assistant.

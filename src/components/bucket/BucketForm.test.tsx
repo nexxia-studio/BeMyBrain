@@ -50,6 +50,16 @@ describe("BucketForm", () => {
     );
   });
 
+  it("catégorie et date passent sur deux colonnes au point de rupture de la charte, jamais par une valeur arbitraire", () => {
+    renderForm();
+
+    const grid = (screen.getByLabelText("Catégorie") as HTMLElement).closest(
+      ".grid",
+    );
+    expect(grid?.className).toContain("sm:grid-cols-2");
+    expect(grid?.className).not.toMatch(/\[\d+px\]/);
+  });
+
   it("envoie intitulé nettoyé, catégorie et date ; la date vide est omise à l'ajout", async () => {
     const onSubmit = renderForm();
     fireEvent.change(title(), { target: { value: "  Aurores  " } });

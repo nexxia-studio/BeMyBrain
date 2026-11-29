@@ -25,7 +25,7 @@ export function ListsSegments() {
   const pathname = usePathname();
 
   return (
-    <nav aria-label={t("label")} className="glass rounded-full">
+    <nav aria-label={t("label")} className="glass w-full max-w-3xl rounded-full">
       <ul className="flex gap-1 rounded-full bg-pill-track p-1">
         {SEGMENTS.map(({ key, href }) => {
           const active = pathname === href || pathname.startsWith(`${href}/`);
