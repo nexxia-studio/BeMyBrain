@@ -9,6 +9,7 @@
 // Position : au-dessus de la barre d'onglets, qui descend avec elle quand elle se cache (`data-tabbar-hidden`).
 // `lg:hidden` : le rendu serveur montre toujours ce bouton (jsdom aussi : pas de matchMedia) ; dès 1024 px le CSS le
 // masque avant l'hydratation, qui bascule ensuite vers le champ collant.
+// Glisser d'un rayon (`AisleDragContext`) : le bouton s'efface et devient inerte, sans animation en mouvement réduit.
 // Fermeture : le focus est rendu au bouton rond s'il n'est plus nulle part. Ne dépend que du contexte de la barre (faux par défaut, page
 // invitée comprise) : aucun import de `src/app/(app)` (bundle de /l/<jeton>). `reserveTabBar` : faux côté invité.
 import { ShoppingCartPlus } from "lucide-react";
@@ -16,6 +17,7 @@ import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 
 import { useTabBarHidden } from "../shell/TabBarVisibility";
+import { useAisleDragging } from "./aisle-drag-context";
 import { QuickAddField } from "./QuickAddField";
 
 type AddItemLauncherProps = {
@@ -29,6 +31,7 @@ export function AddItemLauncher({
 }: AddItemLauncherProps) {
   const t = useTranslations("shopping");
   const tabBarHidden = useTabBarHidden();
+  const dragging = useAisleDragging();
   const [open, setOpen] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const relayRef = useRef<HTMLInputElement>(null);
@@ -60,7 +63,10 @@ export function AddItemLauncher({
         onClick={openField}
         aria-label={t("quickAdd.open")}
         data-tabbar-hidden={tabBarHidden ? "true" : "false"}
-        className={`fixed right-page z-(--z-sticky) flex size-14 lg:hidden items-center justify-center rounded-full bg-primary text-primary-foreground shadow-fab transition-[bottom] duration-250 ease-(--ease-out-expo) outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
+        data-dragging={dragging ? "true" : "false"}
+        // Pendant un glisser de rayon : invisible et inerte (ne recouvre ni la poignée ni la cible du dépôt).
+        inert={dragging}
+        className={`fixed right-page z-(--z-sticky) flex size-14 lg:hidden items-center justify-center rounded-full bg-primary text-primary-foreground shadow-fab transition-[bottom,opacity] duration-250 ease-(--ease-out-expo) data-[dragging=true]:opacity-0 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
           reserveTabBar
             ? "bottom-tabbar-reserve data-[tabbar-hidden=true]:bottom-tabbar-offset"
             : "bottom-tabbar-offset"

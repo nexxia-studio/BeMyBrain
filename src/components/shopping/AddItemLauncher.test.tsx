@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import messages from "../../../messages/fr.json";
 import { TabBarHiddenContext } from "../shell/TabBarVisibility";
+import { AisleDragContext } from "./aisle-drag-context";
 import { AddItemLauncher } from "./AddItemLauncher";
 
 function renderLauncher(
@@ -148,5 +149,26 @@ describe("AddItemLauncher", () => {
     unmount();
     renderLauncher(async () => null, true);
     expect(button().getAttribute("data-tabbar-hidden")).toBe("true");
+  });
+
+  it("s'efface (invisible et inerte) pendant un glisser de rayon, et revient ensuite", () => {
+    const ui = (dragging: boolean) => (
+      <NextIntlClientProvider locale="fr" messages={messages}>
+        <AisleDragContext value={dragging}>
+          <AddItemLauncher onSubmit={async () => null} />
+        </AisleDragContext>
+      </NextIntlClientProvider>
+    );
+    const { rerender } = render(ui(false));
+    expect(button().hasAttribute("inert")).toBe(false);
+    expect(button().getAttribute("data-dragging")).toBe("false");
+
+    rerender(ui(true));
+    expect(button().hasAttribute("inert")).toBe(true);
+    expect(button().getAttribute("data-dragging")).toBe("true");
+    expect(button().className).toContain("data-[dragging=true]:opacity-0");
+
+    rerender(ui(false));
+    expect(button().hasAttribute("inert")).toBe(false);
   });
 });

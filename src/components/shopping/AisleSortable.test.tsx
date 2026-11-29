@@ -16,12 +16,16 @@ import { AisleSortable } from "./AisleSortable";
 
 const group = (aisleKey: AisleKey): AisleGroup => ({ aisleKey, items: [] });
 
-function renderSortable(keys: AisleKey[]) {
+function renderSortable(
+  keys: AisleKey[],
+  onDraggingChange?: (dragging: boolean) => void,
+) {
   return render(
     <NextIntlClientProvider locale="fr" messages={fr}>
       <AisleSortable
         aisles={keys.map(group)}
         order={[...AISLE_KEYS]}
+        onDraggingChange={onDraggingChange}
         renderAisle={(aisle, handle) => (
           <section data-testid={`aisle-${aisle.aisleKey}`}>
             {handle}
@@ -91,6 +95,25 @@ async function moveDown(key: AisleKey) {
 }
 
 describe("AisleSortable", () => {
+  it("signale le début et la fin d'un glisser, et son annulation par Échap", async () => {
+    let resolve!: (value: { ok: true; result: null }) => void;
+    setShoppingAisleOrder.mockReturnValue(new Promise((r) => (resolve = r)));
+    const changes: boolean[] = [];
+    renderSortable(["produce", "drinks"], (d) => changes.push(d));
+
+    handle("produce").focus();
+    await press(handle("produce"), "Space");
+    expect(changes).toEqual([true]);
+    await press(handle("produce"), "Escape");
+    expect(changes).toEqual([true, false]);
+
+    await press(handle("produce"), "Space");
+    await press(handle("produce"), "ArrowDown");
+    await press(handle("produce"), "Space");
+    expect(changes).toEqual([true, false, true, false]);
+    await act(async () => resolve({ ok: true, result: null }));
+  });
+
   it("l'ordre change et est enregistré par setAisleOrder, avec les 12 clés", async () => {
     // Action en attente : sans rendu serveur, `useOptimistic` retomberait sur la prop dès qu'elle se résout
     // (gotcha) ; l'ordre se lit donc pendant l'enregistrement.
