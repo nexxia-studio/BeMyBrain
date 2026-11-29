@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import fr from "../messages/fr.json";
 import { signIn } from "./session";
@@ -144,6 +144,26 @@ const aisleHandle = (page: Page, key: keyof typeof fr.shopping.aisles) =>
     ),
   });
 
+async function scrollUntilGrabbable(page: Page, handle: Locator) {
+  await page.mouse.move(120, 400);
+  for (let guard = 0; guard < 40; guard++) {
+    const state = await handle.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const cx = r.x + r.width / 2;
+      const cy = r.y + r.height / 2;
+      if (cy < 0) return "above";
+      if (cy > innerHeight) return "below";
+      const hit = document.elementFromPoint(cx, cy);
+      return hit !== null && el.contains(hit) ? "ok" : "covered";
+    });
+    if (state === "ok") return;
+    // Poignée cachée sous le bouton rond ou la barre : on remonte la page d'un cran (elle repasse au-dessus).
+    await page.mouse.wheel(0, state === "below" ? 150 : -150);
+    await page.waitForTimeout(350);
+  }
+  throw new Error("poignée de rayon jamais atteignable en défilant");
+}
+
 // Un cran à la fois, vers le rayon voisin : à 390 px la page est plus haute que la fenêtre, le bord de liste n'est
 // pas à l'écran en même temps que la poignée, mais le voisin l'est (une ligne par rayon).
 async function dragHandle(
@@ -159,10 +179,11 @@ async function dragHandle(
     const index = texts.indexOf(target);
     const next = toward === "top" ? index - 1 : index + 1;
     if (index < 0 || next < 0 || next >= texts.length) return;
-    // Au centre de la fenêtre : au bord, la poignée (à droite) passerait sous le bouton rond (BRAIN-83).
-    await handle.evaluate((el) => el.scrollIntoView({ block: "center" }));
-    const handleBox = await handle.boundingBox();
+    // Comme un utilisateur : molette jusqu'à ce que la poignée soit sous le doigt (ni hors écran, ni sous le bouton
+    // rond ou la barre d'onglets), sans aucun défilement programmatique.
+    await scrollUntilGrabbable(page, handle);
     const neighbour = await headings.nth(next).boundingBox();
+    const handleBox = await handle.boundingBox();
     if (!handleBox || !neighbour)
       throw new Error("rayon introuvable à l'écran");
     const startX = handleBox.x + handleBox.width / 2;
@@ -199,13 +220,6 @@ test("l'ordre des rayons glissé est gardé après rechargement", async ({
     await expect(
       page.getByRole("checkbox", { name: label, exact: true }),
     ).toBeVisible();
-  }
-  // Sous 1024 px, la saisie ouverte (fixe) recouvre le bas de la liste : on la ferme avant de glisser un rayon.
-  if (await launcher(page).count()) {
-    await page
-      .getByRole("button", { name: fr.shopping.quickAdd.close })
-      .click();
-    await expect(launcher(page)).toBeVisible();
   }
   const frozen = fr.shopping.aisles.frozen;
   const names = async () => aisleHeadings(page).allTextContents();
@@ -575,7 +589,9 @@ test("@mobile liste plus haute que l'écran : le dernier article reste au-dessus
   await page.getByRole("button", { name: fr.shopping.quickAdd.close }).click();
   await expect(launcher(page)).toBeVisible();
 
-  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  // Vraie molette : un défilement sans geste ne cache pas la barre (VoiceOver).
+  await page.mouse.move(120, 400);
+  await page.mouse.wheel(0, 100000);
   // La barre d'onglets se cache au défilement : le bouton rond descend avec elle, laisser finir sa transition.
   await expect
     .poll(async () => launcher(page).getAttribute("data-tabbar-hidden"))
@@ -586,6 +602,52 @@ test("@mobile liste plus haute que l'écran : le dernier article reste au-dessus
   expect(last).not.toBeNull();
   expect(fab).not.toBeNull();
   if (last && fab) expect(last.y + last.height).toBeLessThanOrEqual(fab.y);
+});
+
+test("@mobile la bulle « Article supprimé » se pose 12 px au-dessus du bouton rond, barre visible puis cachée", async ({
+  page,
+}) => {
+  await signIn(page);
+  await page.goto("/lists/shopping");
+  await expect(page.getByTestId("shopping-frost")).toHaveCount(0);
+  await launcher(page).click();
+  const label = uniqueTitle("Bulle");
+  created.push(label);
+  await page.keyboard.type(label);
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByRole("checkbox", { name: label, exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: fr.shopping.quickAdd.close }).click();
+  await expect(launcher(page)).toBeVisible();
+
+  await openItemMenu(page, label);
+  await page
+    .getByRole("menuitem", { name: fr.shopping.itemMenu.remove })
+    .click();
+  await expect(removedToast(page)).toBeVisible();
+  const gap = async () => {
+    const toast = await removedToast(page).boundingBox();
+    const fab = await launcher(page).boundingBox();
+    if (!toast || !fab) throw new Error("bulle ou bouton introuvable");
+    return fab.y - (toast.y + toast.height);
+  };
+  // Barre visible : la bulle est juste au-dessus du bouton (12 px d'air, jamais recouvert).
+  // (la bulle finit de descendre de la saisie fermée vers le bouton : on attend la fin de la transition)
+  await expect.poll(gap).toBeCloseTo(12, 0);
+
+  // Barre cachée (page rendue longue par une cale, vraie molette) : la bulle descend avec le bouton.
+  await page.evaluate(() => {
+    const spacer = document.createElement("div");
+    spacer.style.setProperty("height", "3000px");
+    document.body.append(spacer);
+  });
+  await page.mouse.move(120, 400);
+  await page.mouse.wheel(0, 300);
+  await expect
+    .poll(async () => launcher(page).getAttribute("data-tabbar-hidden"))
+    .toBe("true");
+  await expect.poll(gap).toBeCloseTo(12, 0);
 });
 
 test("@desktop ordinateur : champ collant présent, pas de bouton rond", async ({
