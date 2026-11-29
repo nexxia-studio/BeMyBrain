@@ -83,11 +83,8 @@ function isPublicIPv4([a, b, c]: V4): boolean {
 }
 
 function isPublicIPv6(g: number[]): boolean {
-  // IPv4 mappée (::ffff:a.b.c.d ou ::ffff:hhhh:hhhh) : on applique la règle IPv4 à l'adresse
-  // embarquée. ::ffff:8.8.8.8 est donc accepté, ::ffff:10.0.0.1 refusé.
-  if (g.slice(0, 5).every((x) => x === 0) && g[5] === 0xffff) {
-    return isPublicIPv4([g[6] >> 8, g[6] & 255, g[7] >> 8, g[7] & 255]);
-  }
+  // IPv4 mappée en IPv6 (::ffff:0:0/96, toutes formes) : refusée sans exception, même pour une
+  // IPv4 publique (décision de la spec). Elle sort de 2000::/3 et tombe dans le refus ci-dessous.
   // Tout le reste doit être dans 2000::/3. Cela refuse ::, ::1, IPv4-compatible (::a.b.c.d),
   // NAT64 (64:ff9b::/96, refusé sans interpréter l'adresse embarquée), unique-local fc00::/7
   // (dont fd00:ec2::254), lien-local fe80::/10 et multicast ff00::/8.
@@ -109,7 +106,9 @@ export function isAllowedAddress(ip: string): boolean {
 }
 
 export type HostClass =
-  { kind: "ip"; ip: string } | { kind: "name" } | { kind: "refused" };
+  | { kind: "ip"; ip: string }
+  | { kind: "name"; name: string }
+  | { kind: "refused" };
 
 const REFUSED_SUFFIXES = [
   ".localhost",
@@ -146,5 +145,5 @@ export function classifyHost(host: string): HostClass {
     return refused;
   if (name === "localhost" || REFUSED_SUFFIXES.some((s) => name.endsWith(s)))
     return refused;
-  return { kind: "name" };
+  return { kind: "name", name };
 }

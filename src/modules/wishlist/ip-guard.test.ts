@@ -92,6 +92,10 @@ describe("isAllowedAddress : IPv6", () => {
     ["mappée en majuscules", "::FFFF:C0A8:101"],
     ["mappée 0.0.0.0", "::ffff:0:0"],
     ["SIIT ::ffff:0:0/96", "::ffff:0:8.8.8.8"],
+    ["mappée publique pointée", "::ffff:8.8.8.8"],
+    ["mappée publique hexadécimale", "::ffff:808:808"],
+    ["mappée publique forme longue", "0:0:0:0:0:ffff:808:808"],
+    ["mappée publique en majuscules", "::FFFF:8.8.8.8"],
   ])("refuse %s (%s)", (_nom, ip) => {
     expect(isAllowedAddress(ip)).toBe(false);
   });
@@ -103,11 +107,6 @@ describe("isAllowedAddress : IPv6", () => {
     "2001:200::1",
   ])("accepte %s", (ip) => {
     expect(isAllowedAddress(ip)).toBe(true);
-  });
-
-  it("accepte une IPv4 publique mappée, la règle IPv4 s'applique à l'adresse embarquée", () => {
-    expect(isAllowedAddress("::ffff:8.8.8.8")).toBe(true);
-    expect(isAllowedAddress("::ffff:808:808")).toBe(true);
   });
 });
 
@@ -139,7 +138,7 @@ describe("isAllowedAddress : entrées invalides", () => {
   });
 });
 
-describe("isAllowedAddress : propriété sur les IPv4 privées mappées en IPv6", () => {
+describe("isAllowedAddress : propriété sur les IPv4 mappées en IPv6", () => {
   const hex = (a: number, b: number, c: number, d: number) =>
     `::ffff:${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`;
 
@@ -155,9 +154,10 @@ describe("isAllowedAddress : propriété sur les IPv4 privées mappées en IPv6"
   for (let b = 16; b < 32; b += 1) privees.push([172, b, 7, 9]);
   for (let b = 64; b < 128; b += 1) privees.push([100, b, 7, 9]);
 
-  it("refuse chaque adresse privée sous les formes mappées, pointée et hexadécimale", () => {
+  it("refuse toute IPv4 mappée, privée ou publique, en forme pointée et hexadécimale", () => {
+    privees.push([8, 8, 8, 8], [1, 1, 1, 1], [93, 184, 216, 34]);
+
     for (const [a, b, c, d] of privees) {
-      expect(isAllowedAddress(`${a}.${b}.${c}.${d}`)).toBe(false);
       expect(isAllowedAddress(`::ffff:${a}.${b}.${c}.${d}`)).toBe(false);
       expect(isAllowedAddress(hex(a, b, c, d))).toBe(false);
     }
@@ -184,6 +184,8 @@ describe("classifyHost : adresses littérales", () => {
     "[fd00:ec2::254]",
     "[::ffff:10.0.0.1]",
     "[::ffff:a00:1]",
+    "[::ffff:8.8.8.8]",
+    "[::ffff:808:808]",
     "[fe80::1%eth0]",
     "[fe80::1%25eth0]",
   ])("refuse l'adresse privée %s", (host) => {
@@ -205,7 +207,7 @@ describe("classifyHost : adresses littérales", () => {
   });
 });
 
-describe("classifyHost : formes trompeuses refusées avant résolution", () => {
+describe("classifyHost : formes d'adresse trompeuses refusées avant résolution", () => {
   it.each([
     ["octal", "0177.0.0.1"],
     ["octal partiel", "0177.1"],
@@ -219,7 +221,21 @@ describe("classifyHost : formes trompeuses refusées avant résolution", () => {
     ["forme abrégée à trois parties", "127.0.1"],
     ["zéros en tête", "010.0.0.1"],
     ["cinq parties", "1.2.3.4.5"],
-    ["point final", "127.0.0.1."],
+  ])("refuse %s (%j)", (_nom, host) => {
+    expect(classifyHost(host)).toEqual({ kind: "refused" });
+  });
+
+  it("accepte 8.8.8.8. avec un point final, rendu sans le point", () => {
+    expect(classifyHost("8.8.8.8.")).toEqual({ kind: "ip", ip: "8.8.8.8" });
+  });
+
+  it("refuse 127.0.0.1. avec un point final parce que l'adresse est privée", () => {
+    expect(classifyHost("127.0.0.1.")).toEqual({ kind: "refused" });
+  });
+});
+
+describe("classifyHost : syntaxe d'hôte refusée", () => {
+  it.each([
     ["chiffres non ASCII", "８.８.８.８"],
     ["chiffres arabes", "٨.٨.٨.٨"],
     ["espace", "exa mple.com"],
@@ -233,6 +249,21 @@ describe("classifyHost : formes trompeuses refusées avant résolution", () => {
     ["barre", "example.com/chemin"],
     ["pourcent", "example.com%2e"],
     ["lettres non ASCII", "exämple.com"],
+    ["libellé vide", "example..com"],
+    ["tiret en tête", "-a.example.com"],
+    ["tiret en fin", "a-.example.com"],
+    ["libellé trop long", `${"a".repeat(64)}.com`],
+    [
+      "nom trop long",
+      `${"a".repeat(60)}.${"b".repeat(60)}.${"c".repeat(60)}.${"d".repeat(60)}.${"e".repeat(20)}.com`,
+    ],
+  ])("refuse %s (%j)", (_nom, host) => {
+    expect(classifyHost(host)).toEqual({ kind: "refused" });
+  });
+});
+
+describe("classifyHost : noms locaux refusés", () => {
+  it.each([
     ["nom à un seul libellé", "intranet"],
     ["localhost", "localhost"],
     ["localhost en majuscules", "LOCALHOST"],
@@ -243,14 +274,6 @@ describe("classifyHost : formes trompeuses refusées avant résolution", () => {
     [".home.arpa", "box.home.arpa"],
     [".localdomain", "host.localdomain"],
     ["arpa", "1.0.0.127.in-addr.arpa"],
-    ["libellé vide", "example..com"],
-    ["tiret en tête", "-a.example.com"],
-    ["tiret en fin", "a-.example.com"],
-    ["libellé trop long", `${"a".repeat(64)}.com`],
-    [
-      "nom trop long",
-      `${"a".repeat(60)}.${"b".repeat(60)}.${"c".repeat(60)}.${"d".repeat(60)}.${"e".repeat(20)}.com`,
-    ],
   ])("refuse %s (%j)", (_nom, host) => {
     expect(classifyHost(host)).toEqual({ kind: "refused" });
   });
@@ -265,11 +288,24 @@ describe("classifyHost : noms", () => {
     "a-b.c1.io",
     "sub.domaine.example.",
   ])("rend un nom pour %s, à résoudre", (host) => {
-    expect(classifyHost(host)).toEqual({ kind: "name" });
+    expect(classifyHost(host).kind).toBe("name");
+  });
+
+  it("rend le nom normalisé, en minuscules et sans point final", () => {
+    expect(classifyHost("Sub.Example.COM.")).toEqual({
+      kind: "name",
+      name: "sub.example.com",
+    });
   });
 
   it("n'est pas piégé par un nom qui commence par des chiffres", () => {
-    expect(classifyHost("1password.com")).toEqual({ kind: "name" });
-    expect(classifyHost("123.example.com")).toEqual({ kind: "name" });
+    expect(classifyHost("1password.com")).toEqual({
+      kind: "name",
+      name: "1password.com",
+    });
+    expect(classifyHost("123.example.com")).toEqual({
+      kind: "name",
+      name: "123.example.com",
+    });
   });
 });
