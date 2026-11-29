@@ -8,7 +8,14 @@ import {
   newCoreFixture,
 } from "../factories/core";
 import { createAsUser } from "../factories/backend-tx";
-import { OK, outcome, tagged } from "../factories/refusal";
+import { rejectionTag } from "../factories/error-tag";
+import {
+  GRANT_REFUSAL as GRANT_TAG,
+  OK,
+  outcome,
+  RLS_REFUSAL as RLS_TAG,
+  tagged,
+} from "../factories/refusal";
 import { insertTasksFixture, newTasksFixture } from "../factories/tasks";
 
 // Isolation de la to-do au niveau de la base (ADR-002) : tasks, tags, task_tags, en app_backend,
@@ -27,7 +34,6 @@ if (!ownerUrl || !backendUrl) {
 // (« permission denied »). Chaque refus vérifie aussi le message, pour l'attribuer à la bonne couche.
 const INSUFFICIENT_PRIVILEGE = "42501";
 const RLS_REFUSAL = /row-level security/;
-const GRANT_REFUSAL = /permission denied/;
 const FOREIGN_KEY_VIOLATION = "23503";
 
 const owner = new Pool({ connectionString: ownerUrl, max: 1 });
@@ -136,10 +142,7 @@ describe("isolation de tasks, tags, task_tags : insertion", () => {
     async (_label, sql, params) => {
       const insert = asUser(f.userB, (db) => db.query(sql, params()));
 
-      await expect(insert).rejects.toMatchObject({
-        code: INSUFFICIENT_PRIVILEGE,
-        message: expect.stringMatching(RLS_REFUSAL),
-      });
+      expect(await outcome(tagged(insert))).toBe(RLS_TAG);
     },
   );
 
@@ -167,9 +170,7 @@ describe("isolation de tasks, tags, task_tags : insertion", () => {
   ])("refuse %s (clé étrangère composite)", async (_label, sql, params) => {
     const insert = asUser(f.userB, (db) => db.query(sql, params()));
 
-    await expect(insert).rejects.toMatchObject({
-      code: FOREIGN_KEY_VIOLATION,
-    });
+    expect(await rejectionTag(insert)).toBe(FOREIGN_KEY_VIOLATION);
   });
 
   // Avec une clé (task_id, tag_id), l'insertion (workspace_B, tâche_A, tag_A) heurtait le lien de A
@@ -350,10 +351,7 @@ describe("isolation de tasks, tags, task_tags : modification et suppression", ()
     async (_label, sql, params) => {
       const move = asUser(f.userB, (db) => db.query(sql, params()));
 
-      await expect(move).rejects.toMatchObject({
-        code: INSUFFICIENT_PRIVILEGE,
-        message: expect.stringMatching(GRANT_REFUSAL),
-      });
+      expect(await outcome(tagged(move))).toBe(GRANT_TAG);
     },
   );
 });
@@ -445,8 +443,6 @@ describe("limite documentée : espace de la sous-tâche non lié à celui de la 
       ]);
     });
 
-    await expect(change).rejects.toMatchObject({
-      code: FOREIGN_KEY_VIOLATION,
-    });
+    expect(await rejectionTag(change)).toBe(FOREIGN_KEY_VIOLATION);
   });
 });

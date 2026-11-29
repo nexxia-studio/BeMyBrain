@@ -3,6 +3,7 @@ import { Pool, type PoolClient } from "@neondatabase/serverless";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { createAsUser } from "../factories/backend-tx";
+import { rejectionTag } from "../factories/error-tag";
 import {
   deleteCoreFixture,
   insertCoreFixture,
@@ -57,7 +58,7 @@ describe("couleur des espaces (contexts.color)", () => {
       db.query("update contexts set color = 'red' where id = $1", [f.contextA]),
     );
 
-    await expect(update).rejects.toMatchObject({ code: CHECK_VIOLATION });
+    expect(await rejectionTag(update)).toBe(CHECK_VIOLATION);
   });
 
   it("un espace créé sans couleur est neutral", async () => {
@@ -91,9 +92,7 @@ describe("couleur des espaces (contexts.color)", () => {
       ]),
     );
 
-    await expect(update).rejects.toMatchObject({
-      code: INSUFFICIENT_PRIVILEGE,
-    });
+    expect(await rejectionTag(update)).toBe(INSUFFICIENT_PRIVILEGE);
   });
 
   it("app_backend ne peut pas fixer la couleur à la création d'un espace", async () => {
@@ -104,8 +103,6 @@ describe("couleur des espaces (contexts.color)", () => {
       ),
     );
 
-    await expect(insert).rejects.toMatchObject({
-      code: INSUFFICIENT_PRIVILEGE,
-    });
+    expect(await rejectionTag(insert)).toBe(INSUFFICIENT_PRIVILEGE);
   });
 });
