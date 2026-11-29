@@ -1,0 +1,41 @@
+# Spec — Fiabilité : e2e en CI et tests de base
+
+**Créée le** : 2026-11-29 · **Statut** : validée par Claude (session de nuit, sans Antoine) · **Plan** : `plan.md`
+
+## Objectif
+Que les e2e et les tests de base protègent chaque PR sans dépendre de l'état d'un compte local, et qu'aucun test ne puisse plus afficher un secret de connexion.
+
+## Tickets (ordre d'exécution)
+BRAIN-52 → BRAIN-75 → BRAIN-56 → BRAIN-62 → BRAIN-51.
+
+## Hors périmètre
+- Aucune migration (`drizzle/`), donc aucun changement de schéma ni de rôle Postgres.
+- Pas de CSP, pas de middleware (`src/proxy.ts`), pas de `docs/handoff.md` (autres sessions).
+- Tests de `src/**` hors ceux de BRAIN-62 (`src/db/client.test.ts`, `guest-db.test.ts`, `actions/isolation.test.ts`, `core.test.ts` gardent leurs assertions brutes ; le verrou BRAIN-56 couvre `tests/db` comme demandé).
+- BRAIN-51 points 3 (`statement_timeout` d'`app_backend`, demande une migration ou un `ALTER ROLE`) et 4 (`pg_terminate_backend`) : documentés, pas codés.
+- Nettoyage des 2 tâches restées sur la base `dev` (données d'Antoine, pas touchées de nuit).
+
+## Critères d'acceptation
+- [ ] BRAIN-52 : `todo-aujourdhui` ne dépend plus des 3 places de la tuile : sur compte propre il passe ; sur compte encombré il échoue avec un message qui dit quoi nettoyer, au lieu d'un échec de visibilité obscur. `todo-sous-taches-corbeille` ne met plus deux fois à la corbeille les mêmes ids.
+- [ ] BRAIN-75 : un job `e2e` de `ci.yml` joue desktop, mobile puis langue sur `next start`, avec `--workers=1`, sur la branche Neon éphémère de la PR, avec un compte e2e créé dans le job, sans donnée réelle et sans nouveau secret stocké.
+- [ ] BRAIN-56 : aucune assertion de `tests/db` ne reçoit une erreur brute ; un test verrou échoue sur un exemple fautif et passe sur le dépôt.
+- [ ] BRAIN-62 : une fabrique de pool de test unique (écouteurs pool + client) ; requêtes de fixture enveloppées ; `refusalTag` reconnaît `row-level security` ; deux tests d'isolation prouvent la policy sans `WHERE` ni `RETURNING` ; balayage des workspaces de fixture orphelins ; filtre de code des écritures kanban verrouillé.
+- [ ] BRAIN-51 : `createPool` typé en union fermée, `connectionTimeoutMillis` posé et traduit en `DatabaseError`, erreur de rollback des scripts masquée.
+
+## Scénarios (QA)
+Pas de parcours utilisateur nouveau : la preuve est la CI de la PR (job `e2e` vert ou documenté) et `pnpm test` ciblé.
+
+## Données et sécurité
+- Aucune table touchée. Tâches [security] : CI (secrets, branche Neon), `src/db/pool.ts`, tests d'isolation.
+- Secrets : le mot de passe e2e et `NEON_AUTH_COOKIE_SECRET` sont générés par le job (`openssl rand`), masqués (`::add-mask::`) avant écriture dans `$GITHUB_ENV`, jamais stockés.
+- Respect de `ci.yml` : secrets d'API avant `pnpm install`, `NODE_OPTIONS: ""` et `BASH_ENV: ""` sur les étapes à secret.
+
+## Choix faits à la place d'Antoine (à valider)
+1. **BRAIN-52** : compte e2e propre garanti par la CI (compte créé à chaque run) ; en local, précondition explicite qui échoue avec un message si le compte porte déjà des tâches dues, plutôt qu'une assertion conditionnelle qui masquerait un vrai défaut. Je n'ai pas touché aux 2 tâches de `dev`.
+2. **BRAIN-75** : job `e2e` séparé, `needs: tests`, qui réutilise la branche éphémère (`create` la retrouve) ; `delete-ci-branch` attend aussi `e2e`. Compte e2e créé par l'API d'inscription de Neon Auth de la branche (mot de passe aléatoire), workspace par `scripts/seed.ts`. Aucun secret GitHub ajouté. Si le job ne passe pas vert de nuit, il est laissé en `continue-on-error: true` avec un commentaire, et la PR le dit.
+3. **BRAIN-56** : verrou en test Vitest qui lit les fichiers de `tests/db` (pas une règle eslint : plus simple à prouver sur un exemple fautif, même style que `tests/lint/server-actions.test.ts`).
+4. **BRAIN-51** : délai de connexion de 10 s (à ajuster) ; points 3 et 4 laissés au ticket, point 5 vérifié et consigné dans la PR.
+5. Aucune nouvelle dépendance.
+
+## Questions ouvertes
+- Neon Auth de la branche accepte-t-il l'inscription sans origine de confiance ni vérification d'e-mail ? À prouver par la CI (voir plan, tâche 3).
