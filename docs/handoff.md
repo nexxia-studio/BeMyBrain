@@ -2,6 +2,10 @@
 
 **Dernière mise à jour** : 2026-11-29 — PR B listes (partage, temps réel) codée sur `feat/listes-partage` (`313c0d4`), PR en brouillon, non fusionnée.
 
+## En cours : BRAIN-83 Défilement (2026-11-29)
+- Spec et plan sur `feat/brain-83-defilement` (`docs/features/brain-83-defilement/`), en attente de relecture d'Antoine (3 questions ouvertes dans la spec).
+- Après validation : `/clear`, `/model sonnet`, puis `Exécute docs/features/brain-83-defilement/plan.md avec subagent-driven-development, en dispatchant subagent_type implementer pour chaque tâche et subagent_type reviewer par bloc de tâches (une par une pour les tâches [security] et les migrations), puis security-auditor après le reviewer de chaque tâche [security]. Tests ciblés pendant les tâches, suite complète une seule fois avant la PR.`
+
 ## Où on en est
 - `main` : PR A Courses livrée (#19, `9e9da98`), migration 0011 en production.
 - PR B : tâches 19 à 32 et 34 codées ; 33 codée (`f1868f7`), essai QR sur iPhone à faire ; 35 ouverte (pare-feu, e2e du partage, QA) ; 18 partielle (`ABLY_API_KEY` et `SHARE_TOKEN_KEY` posées, `DATABASE_GUEST_URL` non posée).
