@@ -23,7 +23,7 @@ export async function getGuestRealtimeToken(
     return { ok: false, code: "rate-limited" };
   try {
     const list = await guestReadList(tokenHash);
-    const auth = createSubscribeAuth(list.channel_id);
+    const auth = createSubscribeAuth(list.channel_id, "guest");
     return auth ? { ok: true, ...auth } : { ok: false, code: "unavailable" };
   } catch (error) {
     unstable_rethrow(error);

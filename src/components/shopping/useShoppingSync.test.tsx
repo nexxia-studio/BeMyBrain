@@ -33,6 +33,7 @@ const REQUEST = {
   capability: "{}",
   timestamp: 1,
   nonce: "n",
+  clientId: "owner-0123456789abcdef",
   mac: "m",
 };
 const OK: RealtimeTokenResult = {

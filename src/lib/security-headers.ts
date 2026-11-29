@@ -16,17 +16,16 @@ type CspOptions = {
 };
 
 /**
- * Origines contactées par le SDK navigateur ably 2.30.0 (point d'entrée par défaut, endpoint « main ») :
+ * Origines contactées par le SDK navigateur @ably/pubsub-device 3.1.0 (mêmes hôtes qu'ably 2.30.0 ; point d'entrée par défaut, endpoint « main ») :
  * HTTPS (REST : jeton, historique) et WSS (connexion), hôte principal `main.realtime.ably.net` et cinq
- * hôtes de repli `main.{a-e}.fallback.ably-realtime.com`. Source : node_modules/ably/src/common/lib/util/
- * defaults.ts (`getPrimaryDomainFromEndpoint`, `getEndpointFallbackHosts`). Aucun joker : les hôtes
+ * hôtes de repli `main.{a-e}.fallback.ably-realtime.com`. Source : chaînes de
+ * node_modules/@ably/pubsub-device/dist/modular.mjs (`${endpoint}.realtime.ably.net`, `main.{a-e}.fallback…`). Aucun joker : les hôtes
  * `rest.ably.io` / `realtime.ably.io` ne servent qu'aux options historiques `restHost`/`realtimeHost`,
  * que nous ne posons pas. Les mêmes pour tous les canaux : le préfixe d'environnement n'y change rien.
- * Plus l'hôte du test de connectivité (HTTPS seulement) : `connectivityCheckUrl`, node_modules/ably/src/
- * platform/web/lib/util/defaults.ts, appelé avant les hôtes de repli et quand le WebSocket tarde (> 4 s) ;
+ * Plus l'hôte du test de connectivité (HTTPS seulement) : `connectivityCheckUrl` du même fichier, appelé avant les hôtes de repli et quand le WebSocket tarde (> 4 s) ;
  * bloqué, le temps réel tomberait sur un mobile lent. Le `wsConnectivityCheckUrl` n'est pas ouvert : il ne
  * sert qu'à une méthode de diagnostic que nous n'appelons pas.
- * À revoir à toute montée de version d'ably (tests/security/csp-routes.test.ts).
+ * À revoir à toute montée de version du SDK Ably (tests/security/csp-routes.test.ts).
  */
 const ABLY_HOSTS = [
   "main.realtime.ably.net",

@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { Rest } from "ably";
+import { createHttpClient } from "@ably/pubsub-server";
 import {
   afterEach,
   beforeEach,
@@ -71,6 +71,14 @@ describe("publishRev", () => {
     );
     expect(init.method).toBe("POST");
     expect(JSON.parse(init.body)).toEqual({ data: { rev: 7 } });
+  });
+
+  it("déclare le côté serveur (sinon un compte MAU refuse la publication)", async () => {
+    await publishRev(ID, 7);
+
+    expect(fetchMock.mock.calls[0]![1].headers["ably-agent"]).toBe(
+      "ably-pubsub-server",
+    );
   });
 
   it("le préfixe suit VERCEL_ENV : production → prod:, absent → dev:", async () => {
@@ -190,8 +198,8 @@ describe("publishRev", () => {
 type Capability = Record<string, string[]>;
 
 describe("createSubscribeAuth", () => {
-  it("jeton subscribe seul, sur le seul canal préfixé, 10 minutes, sans clientId", () => {
-    const auth = createSubscribeAuth(ID)!;
+  it("jeton subscribe seul, sur le seul canal préfixé, 10 minutes", () => {
+    const auth = createSubscribeAuth(ID, "owner")!;
 
     expect(auth.channel).toBe(`preview:shopping:${ID}`);
     expect(JSON.parse(auth.tokenRequest.capability)).toEqual({
@@ -199,12 +207,11 @@ describe("createSubscribeAuth", () => {
     });
     expect(auth.tokenRequest.ttl).toBe(TOKEN_TTL_MS);
     expect(TOKEN_TTL_MS).toBe(10 * 60 * 1000);
-    expect(auth.tokenRequest).not.toHaveProperty("clientId");
   });
 
   it("un jeton émis sur une preview ne couvre aucun canal prod: ni dev:", () => {
     const capability = JSON.parse(
-      createSubscribeAuth(ID)!.tokenRequest.capability,
+      createSubscribeAuth(ID, "owner")!.tokenRequest.capability,
     ) as Capability;
 
     const channels = Object.keys(capability);
@@ -216,25 +223,27 @@ describe("createSubscribeAuth", () => {
 
   it("le jeton d'une liste ne couvre pas le canal d'une autre liste", () => {
     const capability = JSON.parse(
-      createSubscribeAuth(ID)!.tokenRequest.capability,
+      createSubscribeAuth(ID, "owner")!.tokenRequest.capability,
     ) as Capability;
 
     expect(capability[`preview:shopping:${OTHER_ID}`]).toBeUndefined();
   });
 
   it("ni publish, ni presence, ni history", () => {
-    const raw = createSubscribeAuth(ID)!.tokenRequest.capability;
+    const raw = createSubscribeAuth(ID, "owner")!.tokenRequest.capability;
 
     expect(raw).not.toMatch(/publish|presence|history|\*/);
   });
 
   it("la signature est celle du SDK Ably (même texte signé, même HMAC)", async () => {
-    const auth = createSubscribeAuth(ID)!;
-    const { keyName, ttl, capability, timestamp, nonce, mac } =
+    const auth = createSubscribeAuth(ID, "owner")!;
+    const { keyName, ttl, capability, clientId, timestamp, nonce, mac } =
       auth.tokenRequest;
 
-    const reference = await new Rest({ key: FAKE_KEY }).auth.createTokenRequest(
-      { ttl, capability, timestamp, nonce },
+    const reference = await createHttpClient({
+      key: FAKE_KEY,
+    }).auth.createTokenRequest(
+      { ttl, capability, clientId, timestamp, nonce },
       { key: FAKE_KEY },
     );
 
@@ -242,24 +251,44 @@ describe("createSubscribeAuth", () => {
       keyName,
       ttl,
       capability,
+      clientId,
       timestamp,
       nonce,
       mac,
     });
   });
 
+  it("clientId pseudonyme et stable : même liste et même rôle = même identifiant, rôles et listes distincts", () => {
+    const first = createSubscribeAuth(ID, "owner")!.tokenRequest.clientId;
+    const again = createSubscribeAuth(ID, "owner", Date.now() + 1)!.tokenRequest
+      .clientId;
+    const guest = createSubscribeAuth(ID, "guest")!.tokenRequest.clientId;
+    const other = createSubscribeAuth(
+      "0f0e0d0c-0b0a-4908-8706-050403020100",
+      "owner",
+    )!.tokenRequest.clientId;
+
+    expect(first).toMatch(/^owner-[0-9a-f]{16}$/);
+    expect(guest).toMatch(/^guest-[0-9a-f]{16}$/);
+    expect(again).toBe(first);
+    expect(other).not.toBe(first);
+    expect(first).not.toContain(ID);
+  });
+
   it("le résultat ne contient ni la clé ni son secret", () => {
-    expect(JSON.stringify(createSubscribeAuth(ID))).not.toContain(FAKE_SECRET);
+    expect(JSON.stringify(createSubscribeAuth(ID, "owner"))).not.toContain(
+      FAKE_SECRET,
+    );
   });
 
   it("sans ABLY_API_KEY : null, sans erreur ni signalement", () => {
     vi.stubEnv("ABLY_API_KEY", "");
 
-    expect(createSubscribeAuth(ID)).toBeNull();
+    expect(createSubscribeAuth(ID, "owner")).toBeNull();
     expect(captureException).not.toHaveBeenCalled();
   });
 
   it("identifiant de canal invalide : refusé (aucun jeton)", () => {
-    expect(() => createSubscribeAuth("prod:shopping:x")).toThrow();
+    expect(() => createSubscribeAuth("prod:shopping:x", "owner")).toThrow();
   });
 });

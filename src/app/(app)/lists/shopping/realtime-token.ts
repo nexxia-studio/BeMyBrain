@@ -20,7 +20,7 @@ export async function getShoppingRealtimeToken(): Promise<RealtimeTokenResult> {
   try {
     const list = await loadShoppingChannel(token, session.workspaceId);
     if (!list) return { ok: false, code: "unavailable" };
-    const auth = createSubscribeAuth(list.channelId);
+    const auth = createSubscribeAuth(list.channelId, "owner");
     return auth ? { ok: true, ...auth } : { ok: false, code: "unavailable" };
   } catch (error) {
     unstable_rethrow(error);

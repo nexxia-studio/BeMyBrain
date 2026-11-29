@@ -10,7 +10,7 @@ allowBuilds:
   # Dépendance de drizzle-kit ; binaire précompilé via @esbuild/<plateforme> (dépendance optionnelle), le postinstall ne fait que le vérifier.
   esbuild: false
 # Chaîne d'approvisionnement : ws 8.23.1 (publiée le 2026-11-27) a moins de 14 jours, et la règle du projet interdit
-# toute exclusion de minimumReleaseAge. ws est une dépendance indirecte d'ably 2.30.0 (range ^8.17.1).
+# toute exclusion de minimumReleaseAge. ws est une dépendance indirecte de @ably/pubsub-server et @ably/pubsub-device 3.1.0 (range ^8.17.1).
 # À retirer quand la 8.23.1 aura 14 jours (2026-12-11), avec `minimumReleaseAge: 20160` posé ici (ticket du plan listes).
 overrides:
   ws: 8.23.0
