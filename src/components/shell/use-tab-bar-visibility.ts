@@ -39,9 +39,31 @@ function isEditable(element: Element | null): boolean {
   return false;
 }
 
+// Un défilement n'est « de l'utilisateur » que si un geste l'a précédé de moins de 500 ms. VoiceOver et Switch
+// Control font défiler la page sans aucun de ces événements : la barre ne se cache alors pas (elle resterait
+// `inert`, donc plus de navigation). Limite : l'inertie d'un lancer au doigt dépasse 500 ms, mais la barre est déjà
+// cachée par le début du geste ; un défilement d'inertie seul ne la cache jamais.
+const GESTURE_WINDOW_MS = 500;
+const SCROLL_KEYS = new Set([
+  "ArrowUp",
+  "ArrowDown",
+  " ",
+  "Spacebar",
+  "PageUp",
+  "PageDown",
+  "Home",
+  "End",
+]);
+
+function isInTabBar(element: Element | null): boolean {
+  return element?.closest("[data-tab-bar]") != null;
+}
+
 function isBlocked(): boolean {
   return (
     isEditable(document.activeElement) ||
+    // Le focus est dans la barre : ne jamais la cacher (elle deviendrait `inert` et perdrait le focus).
+    isInTabBar(document.activeElement) ||
     document.querySelector(OVERLAY_SELECTOR) !== null
   );
 }
@@ -55,6 +77,7 @@ export function useTabBarVisibility(): boolean {
     let state: Visibility = initialVisibility;
     let pending = false;
     let frame = 0;
+    let lastGesture = Number.NEGATIVE_INFINITY;
 
     const update = () => {
       pending = false;
@@ -65,16 +88,33 @@ export function useTabBarVisibility(): boolean {
             viewportHeight: window.innerHeight,
             scrollHeight: document.documentElement.scrollHeight,
             blocked: isBlocked(),
+            userDriven: Date.now() - lastGesture <= GESTURE_WINDOW_MS,
           });
       state = next;
       setHidden(next.hidden);
     };
+    const markGesture = () => {
+      lastGesture = Date.now();
+    };
+    const markKey = (event: KeyboardEvent) => {
+      if (SCROLL_KEYS.has(event.key)) markGesture();
+    };
+    const gestures = ["touchmove", "wheel", "pointerdown"] as const;
     const schedule = () => {
       if (pending) return;
       pending = true;
       frame = requestAnimationFrame(update);
     };
 
+    for (const type of gestures)
+      window.addEventListener(type, markGesture, {
+        passive: true,
+        capture: true,
+      });
+    window.addEventListener("keydown", markKey, {
+      passive: true,
+      capture: true,
+    });
     window.addEventListener("scroll", schedule, { passive: true });
     window.addEventListener("resize", schedule);
     document.addEventListener("focusin", schedule);
@@ -83,6 +123,9 @@ export function useTabBarVisibility(): boolean {
     observer.observe(document.body, { childList: true, subtree: true });
     desktop?.addEventListener("change", schedule);
     return () => {
+      for (const type of gestures)
+        window.removeEventListener(type, markGesture, { capture: true });
+      window.removeEventListener("keydown", markKey, { capture: true });
       window.removeEventListener("scroll", schedule);
       window.removeEventListener("resize", schedule);
       document.removeEventListener("focusin", schedule);

@@ -15,8 +15,10 @@ const bar = (page: Page) => page.locator("[data-tab-bar]");
 const barTranslate = (page: Page) =>
   bar(page).evaluate((el) => getComputedStyle(el).translate);
 
+// Vraie molette : un défilement sans geste (`window.scrollBy`, VoiceOver) ne cache pas la barre.
 async function scrollBy(page: Page, y: number) {
-  await page.evaluate((dy) => window.scrollBy(0, dy), y);
+  await page.mouse.move(100, 300);
+  await page.mouse.wheel(0, y);
   await page.waitForTimeout(400);
 }
 
@@ -40,6 +42,20 @@ test("@mobile la barre se cache en descendant et revient près du haut", async (
   await scrollBy(page, -50);
   await expect(bar(page)).not.toHaveAttribute("data-hidden", "true");
   expect(await barTranslate(page)).toBe("none");
+});
+
+test("@mobile un défilement sans geste ne cache pas la barre", async ({
+  page,
+}) => {
+  await signIn(page);
+  await page.evaluate(() => {
+    const spacer = document.createElement("div");
+    spacer.style.setProperty("height", "4000px");
+    document.body.append(spacer);
+  });
+  await page.evaluate(() => window.scrollBy(0, 300));
+  await page.waitForTimeout(400);
+  await expect(bar(page)).not.toHaveAttribute("data-hidden", "true");
 });
 
 test("@mobile la barre reste visible sur une page courte", async ({ page }) => {

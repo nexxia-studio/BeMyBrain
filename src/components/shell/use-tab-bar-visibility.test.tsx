@@ -28,10 +28,12 @@ function setPage({
 
 function scrollTo(
   scrollY: number,
-  extra: { height?: number; scrollHeight?: number } = {},
+  extra: { height?: number; scrollHeight?: number; gesture?: boolean } = {},
 ) {
+  const { gesture = true, ...page } = extra;
   act(() => {
-    setPage({ scrollY, ...extra });
+    if (gesture) fireEvent.wheel(window);
+    setPage({ scrollY, ...page });
     fireEvent.scroll(window);
   });
 }
@@ -126,6 +128,83 @@ describe("useTabBarVisibility", () => {
       await Promise.resolve();
     });
     expect(result.current).toBe(false);
+  });
+
+  it("ne cache pas la barre sur un défilement sans geste", () => {
+    const { result } = renderHook(() => useTabBarVisibility());
+    scrollTo(100, { gesture: false });
+    scrollTo(400, { gesture: false });
+    expect(result.current).toBe(false);
+  });
+
+  it.each([
+    ["touchmove", () => fireEvent.touchMove(window)],
+    ["wheel", () => fireEvent.wheel(window)],
+    ["pointerdown", () => fireEvent.pointerDown(window)],
+    [
+      "keydown (flèche bas)",
+      () => fireEvent.keyDown(window, { key: "ArrowDown" }),
+    ],
+    ["keydown (Espace)", () => fireEvent.keyDown(window, { key: " " })],
+    [
+      "keydown (PageDown)",
+      () => fireEvent.keyDown(window, { key: "PageDown" }),
+    ],
+  ])(
+    "cache la barre quand le défilement suit un geste : %s",
+    (_name, gesture) => {
+      const { result } = renderHook(() => useTabBarVisibility());
+      act(() => gesture());
+      scrollTo(100, { gesture: false });
+      scrollTo(300, { gesture: false });
+      expect(result.current).toBe(true);
+    },
+  );
+
+  it("ignore une touche qui ne défile pas (lettre)", () => {
+    const { result } = renderHook(() => useTabBarVisibility());
+    act(() => {
+      fireEvent.keyDown(window, { key: "a" });
+    });
+    scrollTo(100, { gesture: false });
+    scrollTo(300, { gesture: false });
+    expect(result.current).toBe(false);
+  });
+
+  it("ne tient plus compte d'un geste vieux de plus de 500 ms", () => {
+    vi.useFakeTimers();
+    try {
+      const { result } = renderHook(() => useTabBarVisibility());
+      act(() => {
+        fireEvent.wheel(window);
+      });
+      vi.advanceTimersByTime(600);
+      scrollTo(100, { gesture: false });
+      scrollTo(300, { gesture: false });
+      expect(result.current).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("garde la barre visible tant que le focus est dans la barre", () => {
+    const { result } = renderHook(() => useTabBarVisibility());
+    const bar = document.createElement("nav");
+    bar.setAttribute("data-tab-bar", "");
+    const link = document.createElement("a");
+    link.href = "/x";
+    bar.append(link);
+    document.body.append(bar);
+    act(() => link.focus());
+
+    scrollTo(100);
+    scrollTo(400);
+    expect(result.current).toBe(false);
+
+    act(() => link.blur());
+    scrollTo(500);
+    scrollTo(700);
+    expect(result.current).toBe(true);
   });
 
   it("ne fait rien sur ordinateur", () => {

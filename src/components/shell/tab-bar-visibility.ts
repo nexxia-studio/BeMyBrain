@@ -13,18 +13,28 @@ export type VisibilityInput = {
   scrollHeight: number;
   /** Clavier, feuille, dialogue, menu ou palette ouverts. */
   blocked: boolean;
+  /** Un geste de l'utilisateur (toucher, molette, clavier, pointeur) a eu lieu juste avant ce défilement. */
+  userDriven: boolean;
 };
 
 export const initialVisibility: Visibility = { hidden: false, anchor: 0 };
 
 export function nextVisibility(
   state: Visibility,
-  { scrollY, viewportHeight, scrollHeight, blocked }: VisibilityInput,
+  {
+    scrollY,
+    viewportHeight,
+    scrollHeight,
+    blocked,
+    userDriven,
+  }: VisibilityInput,
 ): Visibility {
   if (blocked || scrollY <= 0 || scrollHeight <= viewportHeight + 1) {
     return { hidden: false, anchor: Math.max(scrollY, 0) };
   }
   if (!state.hidden) {
+    // Défilement sans geste (VoiceOver, Switch Control) : la barre ne se cache pas, la mesure repart d'ici.
+    if (!userDriven) return { hidden: false, anchor: scrollY };
     const anchor = Math.min(state.anchor, scrollY);
     return scrollY - anchor >= HYSTERESIS_PX
       ? { hidden: true, anchor: scrollY }

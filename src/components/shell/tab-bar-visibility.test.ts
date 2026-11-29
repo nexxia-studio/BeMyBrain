@@ -1,9 +1,25 @@
 import { describe, expect, it } from "vitest";
-import { initialVisibility, nextVisibility, type Visibility } from "./tab-bar-visibility";
+import {
+  initialVisibility,
+  nextVisibility,
+  type Visibility,
+} from "./tab-bar-visibility";
 
-const page = { viewportHeight: 800, scrollHeight: 5000, blocked: false };
-const run = (state: Visibility, ys: number[], over: Partial<typeof page> = {}) =>
-  ys.reduce((s, scrollY) => nextVisibility(s, { ...page, ...over, scrollY }), state);
+const page = {
+  viewportHeight: 800,
+  scrollHeight: 5000,
+  blocked: false,
+  userDriven: true,
+};
+const run = (
+  state: Visibility,
+  ys: number[],
+  over: Partial<typeof page> = {},
+) =>
+  ys.reduce(
+    (s, scrollY) => nextVisibility(s, { ...page, ...over, scrollY }),
+    state,
+  );
 
 describe("nextVisibility", () => {
   it("reste visible sous 8 px de descente", () => {
@@ -33,7 +49,9 @@ describe("nextVisibility", () => {
   });
 
   it("ne se cache jamais si la page ne défile pas", () => {
-    expect(run(initialVisibility, [0, 50, 100], { scrollHeight: 801 }).hidden).toBe(false);
+    expect(
+      run(initialVisibility, [0, 50, 100], { scrollHeight: 801 }).hidden,
+    ).toBe(false);
   });
 
   it("est visible de force quand bloquée", () => {
@@ -42,10 +60,30 @@ describe("nextVisibility", () => {
   });
 
   it("ignore les sauts de scrollY pendant un blocage", () => {
-    const blocked = run(initialVisibility, [100, 0, 400, 0, 900], { blocked: true });
+    const blocked = run(initialVisibility, [100, 0, 400, 0, 900], {
+      blocked: true,
+    });
     expect(blocked.hidden).toBe(false);
     // à la levée du blocage, la référence est la dernière position : pas de cache immédiat
     expect(run(blocked, [903]).hidden).toBe(false);
     expect(run(blocked, [909]).hidden).toBe(true);
+  });
+
+  it("ne se cache pas sur un défilement sans geste (lecteur d'écran, contacteur)", () => {
+    const state = run(initialVisibility, [100, 300, 600], {
+      userDriven: false,
+    });
+    expect(state.hidden).toBe(false);
+  });
+
+  it("repart de zéro après un défilement sans geste : 8 px de geste suivants suffisent, pas plus", () => {
+    const quiet = run(initialVisibility, [100, 600], { userDriven: false });
+    expect(run(quiet, [604]).hidden).toBe(false);
+    expect(run(quiet, [609]).hidden).toBe(true);
+  });
+
+  it("laisse toujours la barre revenir, même sans geste", () => {
+    const hidden = run(initialVisibility, [100, 400]);
+    expect(run(hidden, [380], { userDriven: false }).hidden).toBe(false);
   });
 });
