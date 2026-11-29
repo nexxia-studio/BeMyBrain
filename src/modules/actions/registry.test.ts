@@ -112,6 +112,22 @@ const VALID_PARAMS: Record<string, Record<string, unknown>> = {
   "shopping.revokeShareLink": {},
   "shopping.getShareStatus": {},
   "shopping.revealShareLink": {},
+  "wishlist.listItems": {},
+  "wishlist.addItem": { title: "Vélo", price: "19,90", priority: "high" },
+  "wishlist.updateItem": { itemId: TASK, url: null },
+  "wishlist.markPurchased": { itemId: TASK, purchased: true },
+  "wishlist.removeItem": { itemId: TASK },
+  "wishlist.listCategories": {},
+  "wishlist.saveCategory": { name: "Jardin" },
+  "wishlist.removeCategory": { categoryId: TASK },
+  "bucket.listItems": {},
+  "bucket.addItem": { title: "Voir les aurores boréales", dueOn: "2028-11-29" },
+  "bucket.updateItem": { itemId: TASK, dueOn: null },
+  "bucket.markDone": { itemId: TASK, done: true },
+  "bucket.removeItem": { itemId: TASK },
+  "bucket.listCategories": {},
+  "bucket.saveCategory": { name: "Voyages" },
+  "bucket.removeCategory": { categoryId: TASK },
   "tasks.listBoard": {
     side: "pro",
     contextId: THIRD_TASK,
@@ -128,6 +144,7 @@ const VALID_PARAMS: Record<string, Record<string, unknown>> = {
  * est une décision explicite, relue en review.
  */
 const ASSISTANT_WRITE_ACTIONS = [
+  "bucket.addItem",
   "core.setLocale",
   "shopping.addItem",
   "shopping.checkItem",
@@ -140,6 +157,7 @@ const ASSISTANT_WRITE_ACTIONS = [
   "tasks.restore",
   "tasks.setParent",
   "tasks.update",
+  "wishlist.addItem",
 ];
 
 /** Table exhaustive du registre : nom → accès. Une action ajoutée ou retirée sans passer ici fait échouer le test. */
@@ -160,6 +178,22 @@ const REGISTRY_ACCESS = {
   "shopping.revokeShareLink": "write",
   "shopping.getShareStatus": "read",
   "shopping.revealShareLink": "read",
+  "wishlist.listItems": "read",
+  "wishlist.addItem": "write",
+  "wishlist.updateItem": "write",
+  "wishlist.markPurchased": "write",
+  "wishlist.removeItem": "write",
+  "wishlist.listCategories": "read",
+  "wishlist.saveCategory": "write",
+  "wishlist.removeCategory": "write",
+  "bucket.listItems": "read",
+  "bucket.addItem": "write",
+  "bucket.updateItem": "write",
+  "bucket.markDone": "write",
+  "bucket.removeItem": "write",
+  "bucket.listCategories": "read",
+  "bucket.saveCategory": "write",
+  "bucket.removeCategory": "write",
   "tasks.list": "read",
   "tasks.get": "read",
   "tasks.listDueToday": "read",
@@ -300,6 +334,71 @@ describe("registre d'actions : déclaration", () => {
         .filter((n) => n.startsWith("shopping."))
         .sort(),
     ).toEqual(names);
+  });
+
+  it("le canal assistant ajoute exactement wishlist.addItem, bucket.addItem et les lectures de la spec", () => {
+    const names = (prefix: string) =>
+      [...registry.values()]
+        .filter(
+          (a) => a.name.startsWith(prefix) && a.channels.includes("assistant"),
+        )
+        .map((a) => a.name)
+        .sort();
+
+    expect(names("wishlist.")).toEqual([
+      "wishlist.addItem",
+      "wishlist.listCategories",
+      "wishlist.listItems",
+    ]);
+    expect(names("bucket.")).toEqual([
+      "bucket.addItem",
+      "bucket.listCategories",
+      "bucket.listItems",
+    ]);
+  });
+
+  it("wishlist.previewLink n'est pas au registre (appel réseau sortant), aucune action d'aperçu ni d'image", () => {
+    expect(registry.has("wishlist.previewLink")).toBe(false);
+    expect(
+      [...registry.keys()].filter((n) => /preview|image/i.test(n)),
+    ).toEqual([]);
+    for (const tool of toToolDefinitions("web").concat(
+      toToolDefinitions("assistant"),
+    )) {
+      if (!/^(wishlist|bucket)\./.test(tool.name)) continue;
+      const keys = propertyKeys(tool.inputSchema);
+      for (const forbidden of [
+        "imageUrl",
+        "kind",
+        "key",
+        "purchasedAt",
+        "doneAt",
+        "priceCents",
+      ]) {
+        expect(keys, `${tool.name} : ${forbidden}`).not.toContain(forbidden);
+      }
+    }
+  });
+
+  it("chaque action wishlist, bucket et catégories refuse un ctx incomplet", async () => {
+    for (const action of registry.values()) {
+      if (!/^(wishlist|bucket)\./.test(action.name)) continue;
+      const prepared = prepareAction(
+        registry,
+        action.name,
+        VALID_PARAMS[action.name],
+        "web",
+      );
+
+      await expect(
+        invokeAction(prepared, { ...CTX, workspaceId: "" }),
+        action.name,
+      ).rejects.toMatchObject({ code: "missing_context" });
+      await expect(
+        invokeAction(prepared, { ...CTX, tx: undefined as unknown as UserTx }),
+        action.name,
+      ).rejects.toMatchObject({ code: "missing_context" });
+    }
   });
 
   it("aucune action de partage (ShareLink, ShareStatus) n'est exposée à l'assistant, ni en lecture", () => {

@@ -188,6 +188,26 @@
       "revokeShareLink": "Désactiver le lien de partage de la liste de courses",
       "getShareStatus": "Dire si la liste de courses est partagée par un lien, et depuis quand",
       "revealShareLink": "Réafficher le lien de partage actif de la liste de courses"
+    },
+    "wishlist": {
+      "listItems": "Afficher la wishlist : les envies à acheter, classées par priorité, puis les envies déjà achetées",
+      "addItem": "Ajouter une envie à la wishlist : titre, lien, prix en euros, priorité et catégorie",
+      "updateItem": "Modifier une envie : titre, lien, prix, priorité ou catégorie",
+      "markPurchased": "Marquer une envie comme achetée, ou la remettre parmi les envies",
+      "removeItem": "Supprimer une envie de la wishlist",
+      "listCategories": "Lister les catégories de la wishlist",
+      "saveCategory": "Créer une catégorie de la wishlist, ou la renommer",
+      "removeCategory": "Supprimer une catégorie de la wishlist : ses envies passent dans Autre"
+    },
+    "bucket": {
+      "listItems": "Afficher la bucket list : les envies à réaliser, par date, puis celles déjà réalisées",
+      "addItem": "Ajouter une envie à la bucket list : titre, catégorie et date visée",
+      "updateItem": "Modifier une envie de la bucket list : titre, catégorie ou date visée",
+      "markDone": "Marquer une envie de la bucket list comme faite, ou la remettre parmi les envies",
+      "removeItem": "Supprimer une envie de la bucket list",
+      "listCategories": "Lister les catégories de la bucket list",
+      "saveCategory": "Créer une catégorie de la bucket list, ou la renommer",
+      "removeCategory": "Supprimer une catégorie de la bucket list : ses envies passent dans Autre"
     }
   },
   "palette": {

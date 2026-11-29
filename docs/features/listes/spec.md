@@ -177,7 +177,7 @@ Commun
 5. **Limites de l'invité** — dans cette fenêtre, aucune option pour supprimer, renommer ou vider ; la page n'a ni autre lien ni autre donnée ; l'URL `/lists/shopping` demande une connexion.
 6. **Régénérer et révoquer** — Antoine régénère le lien : l'ancien lien affiche « n'est plus valide » ; le nouveau est affiché et fonctionne ; l'invité de l'ancien lien ne reçoit plus rien. Antoine révoque : le nouveau meurt aussi, la feuille n'offre plus que « Créer un lien ». Variante preview (sans `SHARE_TOKEN_KEY`) : après création, la feuille rouverte affiche « Lien actif — régénérer pour l'afficher ici ».
 7. **Réseau coupé** — l'invité passe en mode avion, Antoine ajoute trois articles, le réseau revient : l'invité les voit sans action.
-8. **Wishlist avec lien** — Antoine colle le lien d'un produit ; titre et image apparaissent ; il saisit prix et priorité, choisit « Tech ». Variante : il colle `http://localhost:3000` : le souhait se crée sans image, aucun message d'erreur bloquant. Mobile : oui.
+8. **Wishlist avec lien** — Antoine colle le lien d'un produit ; titre et image apparaissent ; il saisit prix et priorité, choisit « Tech ». Variante : il colle `https://localhost:3000` (un lien en `http://` est refusé à l'enregistrement par `parseLink`) : le souhait se crée sans image, aucun message d'erreur bloquant. Mobile : oui.
 9. **Catégories** — Antoine crée « Jardin », renomme « Tech » en « Électronique », supprime « Jardin » : ses souhaits repassent en « Autre ».
 10. **Bucket List** — Antoine ajoute « Voir les aurores boréales » (Voyages, date dans 2 ans) et la coche : elle passe dans « Faits ». Mobile : oui.
 11. **Langue** — l'interface passe en anglais : rayons, catégories de base, boutons et page invitée (navigateur en anglais) suivent.

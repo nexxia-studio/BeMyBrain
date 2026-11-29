@@ -284,6 +284,8 @@
   - Consignes (audit tâche 39) : test d'architecture : seuls `link-preview.ts` et l'action d'aperçu importent `wishlist/image`.
   - Consignes (relecture tâche 41) : test d'architecture : seuls `link-preview.ts` et l'action d'aperçu importent `link-preview` et `wishlist/image` ; l'action d'aperçu appelle `fetchLinkPreview(url)` sans second argument (verrou `deps` posé dans `architecture.test.ts`).
   - Décision (relecture tâche 42) : les écritures wishlist (add/update/markPurchased/remove) passent par `runWebAction`/le registre comme les Courses ; `service.ts` se réduit à `attachImage` ; le résultat de l'action du registre indique si le lien a changé (pour relancer l'aperçu) ; test d'architecture : seuls `link-preview.ts`, l'action d'aperçu et `service.ts` (`attachImage`) importent `wishlist/image`.
+  - Consigne (tâche 43, assistant) : `wishlist.listItems` et `bucket.listItems` exposés à l'assistant portent du texte saisi ou tiers (titres d'aperçu de pages web) : même question ouverte que `shopping.listItems` (handoff) à traiter avant tout branchement de l'assistant (ticket ci-dessous).
+  - Forme retenue (tâche 43) : `wishlist.updateItem` rend `{ item, linkChanged, link }` (`link` = lien canonique nouveau si `linkChanged`, sinon `null`), calculé dans la même transaction que la modification ; jamais d'`imageUrl` en paramètre ni en champ à part. L'écran (`addWishlistItem`, `updateWishlistItem`, `markPurchased`, `removeWishlistItem`) passe par `runWebAction` ; `previewLink` reste une Server Action directe ; `service.ts` ne garde que `attachImage`. Les catégories sont une fabrique par `kind` (`src/modules/categories/actions.ts`). `web-action.ts` réduit l'erreur journalisée des actions `wishlist.*` et `bucket.*` (comme le partage), pour garder le test « aucune erreur brute » de l'écran.
   - Fini quand : noms de la spec déclarés, tests verts
 - [ ] **44. CSP `img-src https:` sur `/lists/wishlist` seulement** [security]
   - Fichiers : `src/lib/security-headers.ts`, `src/proxy.ts`
@@ -308,7 +310,7 @@
   - Fini quand : navigation complète, aucun texte en dur, tests verts
 - [ ] **49. e2e des envies, QA, docs**
   - Fichiers : `e2e/listes-envies.spec.ts` (scénarios 8 à 11, 12 côté Wishlist et Bucket), `docs/architecture.md`
-  - Test à écrire d'abord : le fichier e2e lui-même (le scénario `http://localhost:3000` prouve l'absence d'erreur bloquante)
+  - Test à écrire d'abord : le fichier e2e lui-même (le scénario `https://localhost:3000` prouve l'absence d'erreur bloquante)
   - Fini quand : e2e vert, suite complète verte avant la PR, `/impeccable critique` passé, `/qa listes` sur les scénarios 8 à 11
 
 ## Corrections QA
@@ -318,6 +320,7 @@
 ## Tickets à créer (hors de cette feature)
 
 - Courses hors ligne : BRAIN-74 (déjà créé).
+- `wishlist.listItems` et `bucket.listItems` ouverts au canal assistant (tâche 43) : titres d'aperçu de pages web et libellés saisis, même traitement que `shopping.listItems` (délimiter les données) avant tout branchement de l'assistant.
 - Liste blanche d'origines pour le lien partagé si un domaine personnalisé est branché (`VERCEL_PROJECT_PRODUCTION_URL` peut rester le domaine Vercel du projet).
 - `shopping.listItems` est ouvert au canal assistant : délimiter les données, marquer `addedByGuest` ou exclure les articles invités avant tout branchement de l'assistant (reprise l.133).
 - Aperçu de lien (audit tâche 41) : (a) résolution DNS par `dns.promises.Resolver({ timeout, tries: 1 })`, annulable (c-ares), au lieu de `dns.lookup` qui occupe un fil de travail jusqu'à 30 s ; (b) Sentry : `beforeBreadcrumb` qui retire les fils `http` dont l'hôte n'est ni l'app ni Neon (le domaine d'un souhait peut partir chez Sentry) ; (c) verrou de `deps` par export séparé (`fetchLinkPreview(url)` public + variante de test) plutôt que par expression régulière ; (d) proxy d'images côté serveur si le risque « GET aveugle vers le réseau local depuis le navigateur » devient un sujet ; (e) exception gitleaks sur `tests/fixtures/tls-test-cert.ts` si un scanner arrive, et mention dans la PR ; (f) revérifier `NODE_USE_ENV_PROXY` si Vercel passe cette variable.
