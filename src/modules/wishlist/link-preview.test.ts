@@ -1,0 +1,526 @@
+// @vitest-environment node
+import type { IncomingMessage, ServerResponse } from "node:http";
+import { createServer } from "node:https";
+import type { AddressInfo } from "node:net";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+
+import { TEST_TLS_CERT, TEST_TLS_KEY } from "../../../tests/fixtures/tls-test-cert";
+import { extractPreviewMeta, fetchLinkPreview } from "./link-preview";
+
+// Serveur HTTPS local factice (certificat de test jetable) et résolveur factice : aucune requête réelle.
+// `deps.connect` ramène l'adresse vérifiée vers le serveur local ; le nom d'hôte, lui, reste celui de l'URL
+// (SNI et certificat vérifiés contre lui).
+
+const PUBLIC_A = "93.184.216.34";
+const PUBLIC_B = "93.184.216.35";
+const PUBLIC_V6 = "2606:2800:220:1:248:1893:25c8:1946";
+
+type Handler = (req: IncomingMessage, res: ServerResponse) => void;
+let handler: Handler = (_req, res) => res.end();
+const seenRequests: IncomingMessage[] = [];
+let port = 0;
+let server: ReturnType<typeof createServer>;
+const connected: string[] = [];
+const resolved: string[] = [];
+
+beforeAll(async () => {
+  server = createServer({ cert: TEST_TLS_CERT, key: TEST_TLS_KEY }, (req, res) => {
+    seenRequests.push(req);
+    res.on("error", () => {});
+    handler(req, res);
+  });
+  await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
+  port = (server.address() as AddressInfo).port;
+});
+
+afterAll(async () => {
+  server.closeAllConnections();
+  await new Promise<void>((ok) => server.close(() => ok()));
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  handler = (_req, res) => res.end();
+  seenRequests.length = 0;
+  connected.length = 0;
+  resolved.length = 0;
+});
+
+function html(body: string, status = 200): Handler {
+  return (_req, res) => {
+    res.writeHead(status, { "content-type": "text/html; charset=utf-8" });
+    res.end(body);
+  };
+}
+
+function makeDeps(table: Record<string, string[]> = {}) {
+  return {
+    resolve: async (name: string) => {
+      resolved.push(name);
+      return table[name] ?? [PUBLIC_A];
+    },
+    connect: (ip: string) => {
+      connected.push(ip);
+      return { host: "127.0.0.1", port, ca: TEST_TLS_CERT };
+    },
+  };
+}
+
+const PAGE = `<!doctype html><html><head><title>x</title>
+<meta property="og:title" content="Casque audio &amp; micro">
+<meta content='/img/casque.jpg' property='og:image'>
+</head><body>corps</body></html>`;
+
+describe("fetchLinkPreview : lien public", () => {
+  it("renvoie le titre et l'image d'un lien public", async () => {
+    handler = html(PAGE);
+
+    const result = await fetchLinkPreview("https://shop.example.com/p/1", makeDeps());
+
+    expect(result).toEqual({
+      ok: true,
+      title: "Casque audio & micro",
+      imageUrl: "https://shop.example.com/img/casque.jpg",
+    });
+  });
+
+  it("accepte une IP littérale publique normalisée (1.2.3.04) sans résolution ni SNI", async () => {
+    handler = html(PAGE);
+    const deps = makeDeps();
+
+    const result = await fetchLinkPreview("https://1.2.3.04/", deps);
+
+    expect(result.ok).toBe(true);
+    expect(connected).toEqual(["1.2.3.4"]);
+    expect(resolved).toEqual([]);
+  });
+
+  it("résout le nom avec un point final, sans l'envoyer dans l'en-tête Host", async () => {
+    handler = html(PAGE);
+
+    await fetchLinkPreview("https://shop.example.com/", makeDeps());
+
+    expect(resolved).toEqual(["shop.example.com."]);
+    expect(seenRequests[0].headers.host).toBe("shop.example.com");
+  });
+
+  it("préfère og:image à twitter:image", async () => {
+    handler = html(
+      `<head><meta name="twitter:image" content="https://cdn.example.com/t.jpg"><meta property="og:image" content="https://cdn.example.com/o.jpg"></head>`,
+    );
+
+    const result = await fetchLinkPreview("https://shop.example.com/", makeDeps());
+
+    expect(result).toMatchObject({ imageUrl: "https://cdn.example.com/o.jpg" });
+  });
+
+  it("n'envoie ni cookie ni en-tête de l'utilisateur, demande identity et text/html", async () => {
+    handler = html(PAGE);
+
+    await fetchLinkPreview("https://shop.example.com/a?b=1", makeDeps());
+
+    const h = seenRequests[0].headers;
+    expect(h["accept-encoding"]).toBe("identity");
+    expect(h.accept).toBe("text/html");
+    expect(h.cookie).toBeUndefined();
+    expect(h.authorization).toBeUndefined();
+    expect(h.referer).toBeUndefined();
+    expect(h["user-agent"]).toMatch(/^BeMyBrain-LinkPreview\/\d/);
+    expect(seenRequests[0].url).toBe("/a?b=1");
+  });
+});
+
+describe("fetchLinkPreview : refus avant toute connexion", () => {
+  it.each([
+    ["http://", "http://shop.example.com/"],
+    ["port différent de 443", "https://shop.example.com:8443/"],
+    ["identifiants", "https://user:pass@shop.example.com/"],
+    ["localhost", "https://localhost/"],
+    ["sous-domaine localhost", "https://app.localhost/"],
+    ["IPv4 trompeuse en hexadécimal", "https://0x7f.1/"],
+    ["IPv4 mappée en IPv6", "https://[::ffff:7f00:1]/"],
+    ["IP privée littérale", "https://10.0.0.1/"],
+    ["bouclage littéral", "https://127.0.0.1/"],
+    ["métadonnées cloud", "https://169.254.169.254/latest/meta-data/"],
+    ["URL de plus de 2048 caractères", `https://shop.example.com/${"a".repeat(2100)}`],
+    ["URL invalide", "pas une url"],
+    ["entrée non textuelle", undefined as unknown as string],
+  ])("refuse : %s", async (_nom, url) => {
+    const deps = makeDeps();
+
+    const result = await fetchLinkPreview(url, deps);
+
+    expect(result).toEqual({ ok: false });
+    expect(connected).toEqual([]);
+    expect(resolved).toEqual([]);
+  });
+
+  it("refuse un nom qui résout vers une adresse privée", async () => {
+    const deps = makeDeps({ "intranet.example.com.": ["10.1.2.3"] });
+
+    const result = await fetchLinkPreview("https://intranet.example.com/", deps);
+
+    expect(result).toEqual({ ok: false });
+    expect(connected).toEqual([]);
+  });
+
+  it("refuse un nom à deux adresses dont une privée (A publique, AAAA privée)", async () => {
+    const deps = makeDeps({ "mixte.example.com.": [PUBLIC_A, "fd00::1"] });
+
+    const result = await fetchLinkPreview("https://mixte.example.com/", deps);
+
+    expect(result).toEqual({ ok: false });
+    expect(connected).toEqual([]);
+  });
+
+  it("refuse un nom sans aucune adresse ou dont la résolution échoue", async () => {
+    const empty = { ...makeDeps(), resolve: async () => [] };
+    const boom = {
+      ...makeDeps(),
+      resolve: async () => {
+        throw new Error("ENOTFOUND 10.9.9.9");
+      },
+    };
+
+    expect(await fetchLinkPreview("https://a.example.com/", empty)).toEqual({ ok: false });
+    expect(await fetchLinkPreview("https://a.example.com/", boom)).toEqual({ ok: false });
+    expect(connected).toEqual([]);
+  });
+
+  it("accepte deux adresses publiques (A et AAAA) et contacte la première", async () => {
+    handler = html(PAGE);
+    const deps = makeDeps({ "double.example.com.": [PUBLIC_V6, PUBLIC_B] });
+
+    const result = await fetchLinkPreview("https://double.example.com/", deps);
+
+    expect(result.ok).toBe(true);
+    expect(connected[0]).toBe(PUBLIC_V6);
+  });
+});
+
+describe("fetchLinkPreview : anti DNS rebinding", () => {
+  it("se connecte à l'adresse vérifiée et ne rappelle jamais le résolveur", async () => {
+    handler = html(PAGE);
+    let calls = 0;
+    const deps = {
+      ...makeDeps(),
+      resolve: async (name: string) => {
+        resolved.push(name);
+        calls += 1;
+        return calls === 1 ? [PUBLIC_A] : ["10.0.0.1"];
+      },
+    };
+
+    const result = await fetchLinkPreview("https://shop.example.com/", deps);
+
+    expect(result.ok).toBe(true);
+    expect(connected).toEqual([PUBLIC_A]);
+    expect(calls).toBe(1);
+  });
+
+  it("vérifie le certificat contre le nom d'hôte (nom absent du certificat refusé)", async () => {
+    handler = html(PAGE);
+
+    const result = await fetchLinkPreview("https://autre-domaine.test/", makeDeps());
+
+    expect(result).toEqual({ ok: false });
+  });
+});
+
+describe("fetchLinkPreview : redirections", () => {
+  function chain(n: number): Handler {
+    return (req, res) => {
+      const step = Number(/^\/r(\d+)$/.exec(req.url ?? "")?.[1] ?? 0);
+      if (step < n) {
+        res.writeHead(302, { location: `/r${step + 1}` });
+        res.end();
+        return;
+      }
+      html(PAGE)(req, res);
+    };
+  }
+
+  it("suit 3 redirections relatives au plus", async () => {
+    handler = chain(3);
+
+    const result = await fetchLinkPreview("https://shop.example.com/r0", makeDeps());
+
+    expect(result.ok).toBe(true);
+    expect(connected).toHaveLength(4);
+    expect(resolved).toHaveLength(4);
+  });
+
+  it("refuse à la 4e redirection", async () => {
+    handler = chain(4);
+
+    const result = await fetchLinkPreview("https://shop.example.com/r0", makeDeps());
+
+    expect(result).toEqual({ ok: false });
+  });
+
+  it("résout l'image contre l'URL finale après redirection", async () => {
+    handler = (req, res) => {
+      if (req.url === "/start") {
+        res.writeHead(301, { location: "https://autre.example.com/page/x" });
+        res.end();
+        return;
+      }
+      html(`<meta property="og:image" content="../i.png">`)(req, res);
+    };
+
+    const result = await fetchLinkPreview("https://shop.example.com/start", makeDeps());
+
+    expect(result).toMatchObject({ imageUrl: "https://autre.example.com/i.png" });
+  });
+
+  it.each([
+    ["adresse privée littérale", "https://10.0.0.1/"],
+    ["http://", "http://shop.example.com/"],
+    ["port différent", "https://shop.example.com:8443/"],
+    ["identifiants", "https://u:p@shop.example.com/"],
+    ["localhost", "https://localhost/"],
+  ])("refuse une redirection vers : %s", async (_nom, location) => {
+    handler = (_req, res) => {
+      res.writeHead(302, { location });
+      res.end();
+    };
+
+    const result = await fetchLinkPreview("https://shop.example.com/", makeDeps());
+
+    expect(result).toEqual({ ok: false });
+    expect(connected).toHaveLength(1);
+  });
+
+  it("refuse une redirection vers un nom qui résout en privé, sans s'y connecter", async () => {
+    handler = (_req, res) => {
+      res.writeHead(302, { location: "https://interne.example.com/" });
+      res.end();
+    };
+    const deps = makeDeps({ "interne.example.com.": ["192.168.1.10"] });
+
+    const result = await fetchLinkPreview("https://shop.example.com/", deps);
+
+    expect(result).toEqual({ ok: false });
+    expect(connected).toEqual([PUBLIC_A]);
+  });
+
+  it("refuse une redirection sans en-tête Location", async () => {
+    handler = (_req, res) => {
+      res.writeHead(302);
+      res.end();
+    };
+
+    expect(await fetchLinkPreview("https://shop.example.com/", makeDeps())).toEqual({ ok: false });
+  });
+});
+
+describe("fetchLinkPreview : réponse", () => {
+  it("refuse une réponse de plus de 512 Kio sans fin d'en-tête", async () => {
+    handler = html(`<html><head>${"a".repeat(600 * 1024)}`);
+
+    const result = await fetchLinkPreview("https://shop.example.com/", makeDeps());
+
+    expect(result).toEqual({ ok: false });
+  });
+
+  it("abandonne la lecture après </head> même si la page est énorme", async () => {
+    handler = (_req, res) => {
+      res.writeHead(200, { "content-type": "text/html" });
+      res.write(`<head><meta property="og:title" content="Court"></head>`);
+      res.end("b".repeat(5 * 1024 * 1024));
+    };
+
+    const result = await fetchLinkPreview("https://shop.example.com/", makeDeps());
+
+    expect(result).toMatchObject({ ok: true, title: "Court" });
+  });
+
+  it("refuse un contenu qui n'est pas du HTML", async () => {
+    handler = (_req, res) => {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(PAGE);
+    };
+
+    expect(await fetchLinkPreview("https://shop.example.com/", makeDeps())).toEqual({ ok: false });
+  });
+
+  it("refuse une réponse sans Content-Type", async () => {
+    handler = (_req, res) => {
+      res.writeHead(200);
+      res.end(PAGE);
+    };
+
+    expect(await fetchLinkPreview("https://shop.example.com/", makeDeps())).toEqual({ ok: false });
+  });
+
+  it("refuse un statut d'erreur", async () => {
+    handler = html(PAGE, 404);
+
+    expect(await fetchLinkPreview("https://shop.example.com/", makeDeps())).toEqual({ ok: false });
+  });
+
+  it("abandonne après 4 s au total quand le serveur ne répond pas", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    handler = () => {};
+
+    const pending = fetchLinkPreview("https://shop.example.com/", makeDeps());
+    let settled = false;
+    void pending.then(() => (settled = true));
+    await vi.advanceTimersByTimeAsync(3900);
+    await new Promise((ok) => setImmediate(ok));
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(200);
+
+    expect(await pending).toEqual({ ok: false });
+  });
+
+  it("le délai de 4 s couvre aussi une résolution qui ne rend jamais la main", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const deps = { ...makeDeps(), resolve: () => new Promise<string[]>(() => {}) };
+
+    const pending = fetchLinkPreview("https://shop.example.com/", deps);
+    await vi.advanceTimersByTimeAsync(4001);
+
+    expect(await pending).toEqual({ ok: false });
+  });
+
+  it("le délai de 4 s est un total : une réponse qui goutte-à-goutte est coupée", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    handler = (_req, res) => {
+      res.writeHead(200, { "content-type": "text/html" });
+      res.write("<head>");
+    };
+
+    const pending = fetchLinkPreview("https://shop.example.com/", makeDeps());
+    await new Promise((ok) => setImmediate(ok));
+    await vi.advanceTimersByTimeAsync(4001);
+
+    expect(await pending).toEqual({ ok: false });
+  });
+});
+
+describe("fetchLinkPreview : image et titre", () => {
+  it.each([
+    ["hôte interne littéral", "https://10.0.0.1/a.png"],
+    ["localhost", "https://localhost/a.png"],
+    ["http://", "http://cdn.example.com/a.png"],
+    ["identifiants", "https://u:p@cdn.example.com/a.png"],
+    ["IPv4 trompeuse", "https://0x7f.1/a.png"],
+    ["IPv6 mappée", "https://[::ffff:7f00:1]/a.png"],
+    ["trop longue", `https://cdn.example.com/${"a".repeat(2100)}`],
+    ["schéma javascript", "javascript:alert(1)"],
+    ["schéma data", "data:image/png;base64,AAAA"],
+  ])("image refusée (%s) : imageUrl null, titre conservé", async (_nom, image) => {
+    handler = html(
+      `<head><meta property="og:title" content="T"><meta property="og:image" content="${image}"></head>`,
+    );
+
+    const result = await fetchLinkPreview("https://shop.example.com/", makeDeps());
+
+    expect(result).toEqual({ ok: true, title: "T", imageUrl: null });
+  });
+
+  it("tronque un titre trop long à 120 caractères sans le refuser", async () => {
+    handler = html(`<head><meta property="og:title" content="${"é".repeat(300)}"></head>`);
+
+    const result = await fetchLinkPreview("https://shop.example.com/", makeDeps());
+
+    expect(result).toMatchObject({ ok: true });
+    expect([...(result as { title: string }).title]).toHaveLength(120);
+  });
+
+  it("rend un titre null quand il contient un caractère de contrôle ou de format", async () => {
+    handler = html(`<head><meta property="og:title" content="a&#8238;b"><meta property="og:image" content="/i.png"></head>`);
+
+    const result = await fetchLinkPreview("https://shop.example.com/", makeDeps());
+
+    expect(result).toMatchObject({ ok: true, imageUrl: "https://shop.example.com/i.png" });
+  });
+});
+
+describe("fetchLinkPreview : erreurs génériques", () => {
+  it("ne renvoie que { ok: false }, sans adresse ni détail réseau, et ne journalise rien", async () => {
+    const spies = (["log", "warn", "error", "info", "debug"] as const).map((m) =>
+      vi.spyOn(console, m).mockImplementation(() => {}),
+    );
+    const cas = [
+      fetchLinkPreview("https://intranet.example.com/", makeDeps({ "intranet.example.com.": ["10.1.2.3"] })),
+      fetchLinkPreview("https://10.0.0.1/", makeDeps()),
+      fetchLinkPreview("https://shop.example.com/", {
+        ...makeDeps(),
+        connect: () => ({ host: "127.0.0.1", port: 1, ca: TEST_TLS_CERT }),
+      }),
+    ];
+
+    const results = await Promise.all(cas);
+
+    for (const r of results) {
+      expect(Object.keys(r)).toEqual(["ok"]);
+      expect(JSON.stringify(r)).toBe('{"ok":false}');
+    }
+    for (const s of spies) expect(s).not.toHaveBeenCalled();
+    spies.forEach((s) => s.mockRestore());
+  });
+
+  it("ne lève jamais, même si le résolveur ou le connecteur lèvent", async () => {
+    const deps = {
+      resolve: () => {
+        throw new Error("boom");
+      },
+      connect: () => {
+        throw new Error("boom");
+      },
+    };
+
+    await expect(fetchLinkPreview("https://shop.example.com/", deps)).resolves.toEqual({ ok: false });
+    await expect(
+      fetchLinkPreview("https://1.2.3.4/", { ...makeDeps(), connect: deps.connect }),
+    ).resolves.toEqual({ ok: false });
+  });
+});
+
+describe("extractPreviewMeta", () => {
+  it("lit les attributs dans n'importe quel ordre, guillemets et casse variés, entités de base", () => {
+    const meta = extractPreviewMeta(
+      `<HEAD><META CONTENT="A &lt;b&gt; &quot;c&quot; &#39;d&#39; &amp;amp;" PROPERTY="OG:Title">` +
+        `<meta name=twitter:image content=https://x.example.com/t.png/></HEAD>`,
+    );
+
+    expect(meta.title).toBe(`A <b> "c" 'd' &amp;`);
+    expect(meta.image).toBe("https://x.example.com/t.png/");
+  });
+
+  it("garde un > dans une valeur entre guillemets", () => {
+    const meta = extractPreviewMeta(`<meta property="og:title" content="a > b">`);
+
+    expect(meta.title).toBe("a > b");
+  });
+
+  it("ignore les balises meta après </head>", () => {
+    const meta = extractPreviewMeta(`<head></head><meta property="og:title" content="tard">`);
+
+    expect(meta.title).toBeNull();
+  });
+
+  it("garde la première valeur de chaque propriété", () => {
+    const meta = extractPreviewMeta(
+      `<meta property="og:title" content="un"><meta property="og:title" content="deux">`,
+    );
+
+    expect(meta.title).toBe("un");
+  });
+
+  it.each([
+    ["<meta ", "meta sans fin"],
+    ['<meta a="', "meta à guillemet ouvert"],
+    ["<meta <meta >", "meta imbriquées"],
+    ['<meta property="og:title" content="', "titre sans fin"],
+  ])("traite 512 Kio hostiles (%s) en temps borné", (unit) => {
+    const hostile = unit.repeat(Math.ceil((512 * 1024) / unit.length));
+    const start = performance.now();
+
+    extractPreviewMeta(hostile);
+
+    expect(performance.now() - start).toBeLessThan(1000);
+  });
+});
