@@ -22,7 +22,7 @@ Le geste post-fusion ci-dessous (PR B déjà fusionnée, #21) ; ensuite PR C (t�
 
 ## Règles et tests rouges
 - Jamais `pnpm db:migrate:test` avant la fusion de la PR qui porte la migration.
-- Rouges attendus en local : `guest-read` et `guest-write` seulement (`DATABASE_TEST_GUEST_URL` absente : mot de passe `app_guest` non posé sur `test`). Les autres fichiers de base passent depuis la mise à niveau de `test` (156 tests). Hors PR : BRAIN-52 (`e2e/todo-aujourdhui.spec.ts`), `pnpm lint` (`qa-screenshots/`).
+- Rouges attendus en local : aucun fichier de base (`test` à niveau, `DATABASE_TEST_GUEST_URL` posée par `pnpm dev:guest-password --target test`, 2026-11-29). Hors PR : BRAIN-52 (`e2e/todo-aujourdhui.spec.ts`), `pnpm lint` (`qa-screenshots/`).
 
 ## Questions ouvertes
 - Débit : lectures invité (aucun pare-feu avant BRAIN-26 ; plafonds en base seulement), régénérations, publications Ably ; frein invité en mémoire d'instance.
