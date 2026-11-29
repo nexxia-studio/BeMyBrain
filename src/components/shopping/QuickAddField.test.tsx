@@ -318,6 +318,36 @@ describe("QuickAddField et clavier", () => {
   });
 });
 
+describe("QuickAddField, saisie ouverte (bouton Fermer)", () => {
+  function renderOpen(onClose: () => void) {
+    return render(
+      <NextIntlClientProvider locale="fr" messages={messages}>
+        <QuickAddField onSubmit={async () => null} onClose={onClose} />
+      </NextIntlClientProvider>,
+    );
+  }
+  const close = () => screen.getByRole("button", { name: "Fermer" });
+
+  it("Fermer est un bouton icône de 44 px, sans texte visible, hors de la ligne du champ", () => {
+    renderOpen(() => {});
+    expect(close().textContent).toBe("");
+    expect(close().querySelector("svg")).not.toBeNull();
+    expect(close().classList.contains("size-11")).toBe(true);
+    const row = field().parentElement as HTMLElement;
+    expect(row.contains(close())).toBe(false);
+    expect(screen.getByRole("button", { name: "Ajouter" }).parentElement).toBe(
+      row,
+    );
+  });
+
+  it("toucher Fermer appelle onClose", () => {
+    const onClose = vi.fn();
+    renderOpen(onClose);
+    fireEvent.click(close());
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("leavesForm", () => {
   it("ignore un focus qui reste dans le formulaire (tap sur « Ajouter »)", () => {
     const form = document.createElement("form");

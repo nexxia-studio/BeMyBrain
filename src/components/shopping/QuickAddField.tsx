@@ -23,7 +23,7 @@
 // Server Action, l'appelant fournit `onSubmit` (message d'échec traduit, ou null) ; il n'importe rien de
 // `src/app/(app)` (verrou eslint et test d'architecture : le bundle de /l/<jeton> n'embarque pas les actions
 // du propriétaire). `reserveTabBar` : faux sur la page invitée, qui n'a pas de barre d'onglets.
-import { Plus } from "lucide-react";
+import { Plus, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 
@@ -125,7 +125,7 @@ export function QuickAddField({
           : "sticky bottom-page mt-auto"
       }${reserveTabBar ? " max-lg:bottom-tabbar-reserve" : ""}`}
     >
-      <div className="flex min-h-5 items-baseline justify-between gap-2">
+      <div className="flex min-h-5 items-center justify-between gap-2">
         <label
           htmlFor={inputId}
           className="text-small font-medium text-muted-foreground"
@@ -133,7 +133,20 @@ export function QuickAddField({
           {t("quickAdd.label")}
         </label>
         {/* Hors du champ : région déjà montée, rien ne bouge quand le texte apparaît. */}
-        <SavingStatus pending={pending} />
+        <div className="flex items-center gap-1">
+          <SavingStatus pending={pending} />
+          {/* Fermer : icône de 44 px dans l'en-tête, à l'écart de « Ajouter » (contraste de l'encre : 11:1 sur le verre). */}
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={t("quickAdd.close")}
+              className="-my-3 -mr-2 flex size-11 shrink-0 items-center justify-center rounded-lg text-foreground outline-none focus-visible:outline-2 focus-visible:outline-ring"
+            >
+              <X aria-hidden="true" className="size-5" strokeWidth={2} />
+            </button>
+          )}
+        </div>
       </div>
       <div className="flex min-h-11 items-center rounded-lg border border-input bg-row has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring has-[input:read-only]:opacity-60">
         <label
@@ -157,15 +170,6 @@ export function QuickAddField({
           onChange={(event) => setLabel(event.target.value)}
           className="min-h-11 min-w-0 flex-1 bg-transparent text-base text-foreground outline-none placeholder:text-muted-foreground"
         />
-        {onClose && (
-          <button
-            type="button"
-            onClick={onClose}
-            className="min-h-11 shrink-0 rounded-lg px-3 text-body text-muted-foreground outline-none focus-visible:outline-2 focus-visible:outline-ring"
-          >
-            {t("quickAdd.close")}
-          </button>
-        )}
         <button
           type="submit"
           className="min-h-11 shrink-0 rounded-lg px-4 text-body font-medium text-link outline-none focus-visible:outline-2 focus-visible:outline-ring"
