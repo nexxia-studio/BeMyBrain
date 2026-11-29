@@ -80,7 +80,7 @@ export async function publishRev(
         headers: {
           authorization: `Basic ${Buffer.from(key).toString("base64")}`,
           "content-type": "application/json",
-          // Déclare le côté serveur (même valeur que `@ably/pubsub-server`) : sans elle, un compte MAU refuse la
+          // Déclare le côté serveur (même marqueur que `@ably/pubsub-server`, qui ajoute en plus l'agent de la bibliothèque) : sans elle, un compte MAU refuse la
           // publication par clé (40161 « requires an identified client », vérifié 2026-11-29, ADR-011).
           "ably-agent": SERVER_AGENT,
         },

@@ -34,7 +34,7 @@ Déjà posées (tâche 18) : `ABLY_API_KEY` (une par environnement) et `SHARE_TO
 - Test après chaque changement : 60 GET de `/l/<jeton inconnu>` passent et le 61ᵉ est refusé en 403 ; 10 POST passent et le 11ᵉ est refusé en 403.
 
 ## Essais iPhone d'Antoine, en production (à faire après les étapes 1 à 3, non joués)
-Synchro (4 et 9) : dépend de la décision sur Ably (package `ably` refusé par un compte MAU, code 40168) ; sans elle, les essais 1 à 3, 5 à 8 se jouent, la synchro est signalée en échec.
+Synchro (4 et 9) : Ably 3.x (`@ably/pubsub-device`, ADR-011), les e2e de synchro sont verts sur la clé de dev ; reste à la voir en production (clé de production, compte MAU).
 1. Partage depuis la feuille « Partager » : copier, feuille native « Envoyer le lien » (fermeture sans erreur).
 2. Scan du QR avec l'appareil photo d'un autre téléphone : ouvre `/l/<jeton>`.
 3. Page invitée sans compte : ajout enchaîné (clavier ouvert, pas de zoom, pas de saut), cochage.

@@ -14,7 +14,7 @@ Décision d'Antoine (2026-11-29) : **pas sur la preview**, protégée par la con
 ## Déjà prouvé avant la fusion
 - CI verte sur la PR (tests de base sur branche éphémère, migrations 0012 à 0015).
 - e2e sur `dev` (local, `pnpm dev:guest-password`) : page invitée, ajout, cochage, options interdites, régénérer/révoquer, 404 d'un lien inconnu, en-têtes ; desktop et mobile.
-- **Échec connu** : 3 e2e de synchro (instantanée dans les deux sens, ancien lien après régénération, desktop et mobile) : Ably refuse le package `ably` 2.30.0 pour un compte MAU (code 40168). À trancher avant de compter la synchro comme vérifiée.
+- Synchro : le package `ably` 2.30.0 était refusé par un compte MAU (code 40168) ; passage à `@ably/pubsub-device` / `@ably/pubsub-server` 3.1.0 (ADR-011), e2e de synchro (instantanée, réseau coupé, ancien lien après régénération) verts sur desktop et mobile avec la clé de dev. À revoir en production.
 
 ## À jouer en production (non joué)
 Liste dans `docs/runbooks/partage-liste.md`, section « Essais iPhone d'Antoine, en production » ; `/qa listes` (scénarios 4 à 7) se joue au même moment.
