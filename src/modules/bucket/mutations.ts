@@ -1,11 +1,10 @@
 import { and, eq, sql } from "drizzle-orm";
 
 import type { UserTx } from "@/db/client";
-import { bucketItems, listCategories } from "@/db/schema/lists";
-import { OTHER_KEY } from "@/modules/categories/base";
+import { bucketItems } from "@/db/schema/lists";
 import { pgCodeOf } from "@/modules/categories/errors";
 import { ensureBaseCategories } from "@/modules/categories/mutations";
-import { getCategory } from "@/modules/categories/queries";
+import { getCategory, getOtherCategoryId } from "@/modules/categories/queries";
 
 import { BucketError, parseItemId, parseWorkspace } from "./errors";
 import type { BucketItem } from "./order";
@@ -21,22 +20,6 @@ import {
 // utilisateur), transaction de withUserDb en dernier, filtre explicite sur workspaceId en plus de la RLS.
 // INSERT en SQL écrit : app_backend n'a le droit INSERT que sur certaines colonnes (GRANT par colonne), et
 // Drizzle émettrait `default` pour les colonnes omises. `kind` n'est jamais posé : défaut de colonne figé.
-
-/** Catégorie « Autre » de la bucket list du workspace (rétablie par ensureBaseCategories si elle manquait). */
-async function otherCategoryId(workspace: string, tx: UserTx): Promise<string> {
-  const [other] = await tx
-    .select({ id: listCategories.id })
-    .from(listCategories)
-    .where(
-      and(
-        eq(listCategories.workspaceId, workspace),
-        eq(listCategories.kind, "bucket"),
-        eq(listCategories.key, OTHER_KEY),
-      ),
-    );
-  if (!other) throw new BucketError("category_not_found");
-  return other.id;
-}
 
 /** Catégorie de la bucket list de CE workspace, sinon category_not_found (autre workspace ou autre liste). */
 async function requireCategory(
@@ -70,7 +53,9 @@ export async function addItem(
   await ensureBaseCategories(workspace, "bucket", tx);
   let category: string;
   if (categoryId === undefined) {
-    category = await otherCategoryId(workspace, tx);
+    const other = await getOtherCategoryId(workspace, "bucket", tx);
+    if (!other) throw new BucketError("category_not_found");
+    category = other;
   } else {
     await requireCategory(workspace, categoryId, tx);
     category = categoryId;

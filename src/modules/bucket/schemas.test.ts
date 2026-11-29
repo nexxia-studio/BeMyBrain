@@ -27,7 +27,7 @@ describe("cleanTitle", () => {
 
   it("compte en caractères NFC, pas en unités UTF-16", () => {
     expect(() => cleanTitle("é".repeat(120))).not.toThrow();
-    expect(() => cleanTitle("é".repeat(120))).not.toThrow();
+    expect(() => cleanTitle("e\u0301".repeat(120))).not.toThrow();
     expect(() => cleanTitle("😀".repeat(120))).not.toThrow();
   });
 
@@ -42,18 +42,24 @@ describe("cleanTitle", () => {
   });
 
   it("refuse les caractères de contrôle et la catégorie Cf", () => {
-    for (const bad of ["a\u0000b", "a\u0007b", "a​b", "a‮b", "a⁦b"]) {
+    for (const bad of [
+      "a\u0000b",
+      "a\u0007b",
+      "a\u200Bb",
+      "a\u202Eb",
+      "a\u2066b",
+    ]) {
       expect(codeOf(() => cleanTitle(bad))).toBe("invalid_params");
     }
   });
 
   it("retire U+00AD et accepte un emoji composé", () => {
-    expect(cleanTitle("a­b")).toBe("ab");
-    expect(() => cleanTitle("👨‍👩‍👧 Famille")).not.toThrow();
+    expect(cleanTitle("a\u00ADb")).toBe("ab");
+    expect(() => cleanTitle("👨\u200D👩\u200D👧 Famille")).not.toThrow();
   });
 
   it("refuse un titre sans caractère visible", () => {
-    expect(codeOf(() => cleanTitle("́"))).toBe("invalid_params");
+    expect(codeOf(() => cleanTitle("\u0301"))).toBe("invalid_params");
   });
 });
 

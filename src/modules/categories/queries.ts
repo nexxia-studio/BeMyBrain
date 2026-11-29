@@ -3,7 +3,7 @@ import { and, asc, eq } from "drizzle-orm";
 import type { UserTx } from "@/db/client";
 import { listCategories } from "@/db/schema/lists";
 
-import type { CategoryKind } from "./base";
+import { type CategoryKind, OTHER_KEY } from "./base";
 import { parseCategoryId, parseKind, parseWorkspace } from "./errors";
 
 // Lectures du module categories (ADR-004). workspaceId en premier, transaction de withUserDb en dernier,
@@ -74,4 +74,25 @@ export async function getCategory(
       ),
     );
   return row ? { ...row, kind: row.kind as CategoryKind } : null;
+}
+
+/** Id de « Autre » (clé `other`) de la liste du workspace, ou null si elle manque (ensureBaseCategories la rétablit). */
+export async function getOtherCategoryId(
+  workspaceId: string,
+  kind: CategoryKind,
+  tx: UserTx,
+): Promise<string | null> {
+  const workspace = parseWorkspace(workspaceId);
+  const k = parseKind(kind);
+  const [row] = await tx
+    .select({ id: listCategories.id })
+    .from(listCategories)
+    .where(
+      and(
+        eq(listCategories.workspaceId, workspace),
+        eq(listCategories.kind, k),
+        eq(listCategories.key, OTHER_KEY),
+      ),
+    );
+  return row?.id ?? null;
 }

@@ -11,7 +11,7 @@ import {
   parseWorkspace,
   pgCodeOf,
 } from "./errors";
-import { type Category, getCategory } from "./queries";
+import { type Category, getCategory, getOtherCategoryId } from "./queries";
 import { parseSaveCategoryInput, type SaveCategoryInput } from "./schemas";
 
 // Écritures du module categories (ADR-002) : workspaceId en premier, transaction de withUserDb en dernier,
@@ -135,23 +135,14 @@ export async function removeCategory(
   // « Autre » existe toujours avant de reclasser (rétablie seule si elle manque : aucune autre catégorie
   // de base supprimée ne revient).
   await ensureBaseCategories(workspace, k, tx);
-  const [other] = await tx
-    .select({ id: listCategories.id })
-    .from(listCategories)
-    .where(
-      and(
-        eq(listCategories.workspaceId, workspace),
-        eq(listCategories.kind, k),
-        eq(listCategories.key, OTHER_KEY),
-      ),
-    );
-  if (!other) throw new CategoriesError("category_not_found");
+  const otherId = await getOtherCategoryId(workspace, k, tx);
+  if (!otherId) throw new CategoriesError("category_not_found");
 
   try {
     if (k === "wishlist") {
       await tx
         .update(wishlistItems)
-        .set({ categoryId: other.id })
+        .set({ categoryId: otherId })
         .where(
           and(
             eq(wishlistItems.workspaceId, workspace),
@@ -161,7 +152,7 @@ export async function removeCategory(
     } else {
       await tx
         .update(bucketItems)
-        .set({ categoryId: other.id })
+        .set({ categoryId: otherId })
         .where(
           and(
             eq(bucketItems.workspaceId, workspace),

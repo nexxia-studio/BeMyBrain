@@ -17,11 +17,11 @@ export function cleanTitle(title: unknown): string {
   if (typeof title !== "string") throw new BucketError("invalid_params");
   const clean = title
     .normalize("NFC")
-    .replace(/­/gu, "")
+    .replace(/\u00AD/gu, "")
     .replace(/\s+/gu, " ")
     .trim();
   const withoutZwj = clean.replace(
-    /(?<=\p{Extended_Pictographic}[\u{FE0F}\u{1F3FB}-\u{1F3FF}]*)‍(?=\p{Extended_Pictographic})/gu,
+    /(?<=\p{Extended_Pictographic}[\u{FE0F}\u{1F3FB}-\u{1F3FF}]*)\u200D(?=\p{Extended_Pictographic})/gu,
     "",
   );
   if (/[\p{Cc}\p{Cf}]/u.test(withoutZwj)) {
