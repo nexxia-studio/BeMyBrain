@@ -32,7 +32,7 @@ export type ConnectTarget = { host: string; port: number; ca?: string };
 export type LinkPreviewDeps = {
   /** Toutes les adresses (A et AAAA) d'un nom ; reçoit le nom avec un point final. */
   resolve?: (hostname: string) => Promise<string[]>;
-  /** Test seulement : cible réellement jointe pour l'adresse vérifiée (serveur local, CA de test). */
+  /** ATTENTION, test seulement : ne jamais passer `connect` hors des tests (verrou : architecture.test.ts). Cible réellement jointe pour l'adresse vérifiée (serveur local, CA de test). */
   connect?: (verifiedIp: string) => ConnectTarget;
 };
 
@@ -109,7 +109,7 @@ function fetchOnce(
     signal,
     ca: target.ca,
     headers: {
-      Host: hop.url.hostname,
+      Host: hop.host.kind === "name" ? hop.host.name : hop.url.hostname,
       "User-Agent": USER_AGENT,
       Accept: "text/html",
       "Accept-Encoding": "identity",
@@ -175,8 +175,12 @@ function fetchOnce(
         chunks.push(chunk);
         total += chunk.length;
         // `</head` cherché sur les octets (latin1), avec le recouvrement du morceau précédent.
-        const window = tail + chunk.toString("latin1").toLowerCase();
-        if (window.includes("</head")) return finish(true);
+        const window = tail + chunk.toString("latin1");
+        const at = window.search(/<\/head/i);
+        // Position de `</head` dans la page entière : au-delà de 512 Kio, refus.
+        if (at !== -1) {
+          return finish(total - chunk.length - tail.length + at < MAX_BYTES);
+        }
         tail = window.slice(-5);
         // Fin de l'en-tête jamais vue dans les 512 Kio : refus (pas d'aperçu partiel).
         if (total >= MAX_BYTES) finish(false);
@@ -215,18 +219,54 @@ async function fetchHop(
 const ENTITIES: Record<string, string> = {
   amp: "&",
   quot: '"',
-  "#39": "'",
-  "#x27": "'",
   apos: "'",
   lt: "<",
   gt: ">",
+  nbsp: "\u00A0",
+  eacute: "é",
+  Eacute: "É",
+  egrave: "è",
+  Egrave: "È",
+  ecirc: "ê",
+  agrave: "à",
+  acirc: "â",
+  ccedil: "ç",
+  Ccedil: "Ç",
+  ocirc: "ô",
+  ucirc: "û",
+  icirc: "î",
+  rsquo: "\u2019",
+  lsquo: "\u2018",
+  rdquo: "\u201D",
+  ldquo: "\u201C",
+  hellip: "…",
+  ndash: "–",
+  mdash: "—",
+  euro: "€",
+  copy: "©",
+  reg: "®",
+  trade: "™",
 };
 
-// Une seule passe : « &amp;lt; » devient « &lt; », jamais « < ».
+// Une seule passe : « &amp;lt; » devient « &lt; », jamais « < ». Numériques : plage contrôlée (ni 0, ni
+// substitut, ni au-delà de U+10FFFF), sinon l'entité reste telle quelle. Les Cc/Cf obtenus sont refusés
+// ensuite par cleanText (titre) ou par parseLink (image).
 const decodeEntities = (text: string) =>
   text.replace(
-    /&(amp|quot|#39|#x27|apos|lt|gt);/gi,
-    (_m, name: string) => ENTITIES[name.toLowerCase()],
+    /&(#[0-9]{1,8}|#x[0-9a-f]{1,6}|[a-z][a-z0-9]{1,8});/gi,
+    (whole, body: string) => {
+      if (body[0] !== "#") {
+        return Object.hasOwn(ENTITIES, body) ? ENTITIES[body] : whole;
+      }
+      const code =
+        body[1] === "x" || body[1] === "X"
+          ? parseInt(body.slice(2), 16)
+          : parseInt(body.slice(1), 10);
+      if (code === 0 || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)) {
+        return whole;
+      }
+      return String.fromCodePoint(code);
+    },
   );
 
 type Attrs = Map<string, string>;
@@ -280,23 +320,27 @@ function readTag(
   return { attrs: null, next: Math.max(limit, from + 1) };
 }
 
+const META_TAG = /<meta/gi;
+
 /** Titre et image (bruts, entités décodées, non vérifiés) des <meta> du début de la page. */
 export function extractPreviewMeta(html: string): {
   title: string | null;
   image: string | null;
 } {
-  const lower = html.toLowerCase();
-  const headEnd = lower.indexOf("</head");
+  // Recherche insensible à la casse sur l'original : toLowerCase() peut allonger la chaîne (« İ ») et
+  // décaler les indices.
+  const headEnd = html.search(/<\/head/i);
   const head = headEnd === -1 ? html : html.slice(0, headEnd);
-  const headLower = headEnd === -1 ? lower : lower.slice(0, headEnd);
   let title: string | null = null;
   let og: string | null = null;
   let twitter: string | null = null;
   let i = 0;
   let tags = 0;
   while (tags < MAX_TAGS) {
-    const start = headLower.indexOf("<meta", i);
-    if (start === -1) break;
+    META_TAG.lastIndex = i;
+    const found = META_TAG.exec(head);
+    if (!found) break;
+    const start = found.index;
     const after = head[start + 5];
     if (after !== undefined && !/[\s/>]/.test(after)) {
       i = start + 5;
@@ -319,7 +363,7 @@ export function extractPreviewMeta(html: string): {
   return { title, image: og ?? twitter };
 }
 
-function cleanTitle(raw: string | null): string | null {
+function previewTitle(raw: string | null): string | null {
   if (raw === null) return null;
   try {
     const clean = cleanText(raw.slice(0, 2000), {
@@ -375,7 +419,7 @@ export async function fetchLinkPreview(
         const meta = extractPreviewMeta(outcome.html);
         return {
           ok: true,
-          title: cleanTitle(meta.title),
+          title: previewTitle(meta.title),
           imageUrl: cleanImage(meta.image, hop.url.href),
         };
       }

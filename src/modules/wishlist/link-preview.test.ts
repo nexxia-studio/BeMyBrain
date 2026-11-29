@@ -18,6 +18,7 @@ const PUBLIC_V6 = "2606:2800:220:1:248:1893:25c8:1946";
 type Handler = (req: IncomingMessage, res: ServerResponse) => void;
 let handler: Handler = (_req, res) => res.end();
 const seenRequests: IncomingMessage[] = [];
+const seenServernames: unknown[] = [];
 let port = 0;
 let server: ReturnType<typeof createServer>;
 const connected: string[] = [];
@@ -26,6 +27,7 @@ const resolved: string[] = [];
 beforeAll(async () => {
   server = createServer({ cert: TEST_TLS_CERT, key: TEST_TLS_KEY }, (req, res) => {
     seenRequests.push(req);
+    seenServernames.push((req.socket as { servername?: unknown }).servername);
     res.on("error", () => {});
     handler(req, res);
   });
@@ -42,6 +44,7 @@ afterEach(() => {
   vi.useRealTimers();
   handler = (_req, res) => res.end();
   seenRequests.length = 0;
+  seenServernames.length = 0;
   connected.length = 0;
   resolved.length = 0;
 });
@@ -84,7 +87,7 @@ describe("fetchLinkPreview : lien public", () => {
     });
   });
 
-  it("accepte une IP littérale publique normalisée (1.2.3.04) sans résolution ni SNI", async () => {
+  it("accepte une IP littérale publique normalisée (1.2.3.04), sans résolution et sans SNI", async () => {
     handler = html(PAGE);
     const deps = makeDeps();
 
@@ -93,15 +96,18 @@ describe("fetchLinkPreview : lien public", () => {
     expect(result.ok).toBe(true);
     expect(connected).toEqual(["1.2.3.4"]);
     expect(resolved).toEqual([]);
+    expect(seenServernames[0] || undefined).toBeUndefined();
+    expect(seenRequests[0].headers.host).toBe("1.2.3.4");
   });
 
-  it("résout le nom avec un point final, sans l'envoyer dans l'en-tête Host", async () => {
+  it("résout le nom avec un point final ; SNI et en-tête Host portent le nom sans point", async () => {
     handler = html(PAGE);
 
     await fetchLinkPreview("https://shop.example.com/", makeDeps());
 
     expect(resolved).toEqual(["shop.example.com."]);
     expect(seenRequests[0].headers.host).toBe("shop.example.com");
+    expect(seenServernames[0]).toBe("shop.example.com");
   });
 
   it("préfère og:image à twitter:image", async () => {
@@ -429,13 +435,53 @@ describe("fetchLinkPreview : image et titre", () => {
     expect([...(result as { title: string }).title]).toHaveLength(120);
   });
 
-  it("rend un titre null quand il contient un caractère de contrôle ou de format", async () => {
-    handler = html(`<head><meta property="og:title" content="a&#8238;b"><meta property="og:image" content="/i.png"></head>`);
+  const titleOf = async (content: string) => {
+    handler = html(`<head><meta property="og:title" content="${content}"></head>`);
+    const r = await fetchLinkPreview("https://shop.example.com/", makeDeps());
+    return r.ok ? r.title : "ÉCHEC";
+  };
 
-    const result = await fetchLinkPreview("https://shop.example.com/", makeDeps());
-
-    expect(result).toMatchObject({ ok: true, imageUrl: "https://shop.example.com/i.png" });
+  it("rend un titre null avec un caractère de format réellement présent (U+202E)", async () => {
+    expect(await titleOf("a\u202Eb")).toBeNull();
   });
+
+  it("rend un titre null avec un caractère de format obtenu par entité numérique", async () => {
+    expect(await titleOf("a&#8238;b")).toBeNull();
+    expect(await titleOf("a&#x202E;b")).toBeNull();
+    expect(await titleOf("a&#1;b")).toBeNull();
+  });
+
+  it("réduit les espaces et retours à la ligne du titre", async () => {
+    expect(await titleOf("  Un\n\n  titre\t\tlong  ")).toBe("Un titre long");
+  });
+
+  it("tronque le titre à 120 points de code, sans casser un emoji composé", async () => {
+    const title = (await titleOf("é".repeat(119) + "👨‍👩‍👧")) as string;
+
+    expect([...title]).toHaveLength(119);
+    expect(title.endsWith("é")).toBe(true);
+  });
+
+  it("tronque un titre de 130 caractères à exactement 120", async () => {
+    expect([...((await titleOf("x".repeat(130))) as string)]).toHaveLength(120);
+  });
+
+  it.each([
+    ["&#039;", "'"],
+    ["&#233;", "é"],
+    ["&#x2019;", "\u2019"],
+    ["&nbsp;", " "],
+    ["&eacute;&Eacute;&hellip;&euro;", "éÉ…€"],
+  ])("décode l'entité %s", async (entity, expected) => {
+    expect(await titleOf(`a${entity}b`)).toBe(`a${expected}b`);
+  });
+
+  it.each(["&#0;", "&#xD800;", "&#x110000;", "&inconnue;", "&#99999999;"])(
+    "laisse telle quelle l'entité invalide %s",
+    async (entity) => {
+      expect(await titleOf(`a${entity}b`)).toBe(`a${entity}b`);
+    },
+  );
 });
 
 describe("fetchLinkPreview : erreurs génériques", () => {
@@ -508,6 +554,14 @@ describe("extractPreviewMeta", () => {
     );
 
     expect(meta.title).toBe("un");
+  });
+
+  it("garde des indices justes quand « İ » précède la balise meta et </head", () => {
+    const meta = extractPreviewMeta(
+      `İİİİİİİİİİ<meta property="og:title" content="Ok"></head><meta property="og:image" content="/x.png">`,
+    );
+
+    expect(meta).toEqual({ title: "Ok", image: null });
   });
 
   it.each([

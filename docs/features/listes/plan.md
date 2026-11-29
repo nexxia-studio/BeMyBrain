@@ -281,6 +281,7 @@
   - Fichiers : `src/modules/wishlist/actions.ts`, `src/modules/bucket/actions.ts`, `src/modules/categories/actions.ts`, `src/modules/actions/registry.ts`, descriptions FR/EN
   - Test à écrire d'abord : `actions.test.ts` de chaque module, `registry.test.ts` — « le canal `assistant` ajoute exactement `wishlist.addItem`, `bucket.addItem` et les lectures de la spec », « `previewLink` n'est pas au registre (appel réseau sortant) », « chaque action refuse un `ctx` incomplet », « isolation »
   - Consignes (audit tâche 39) : test d'architecture : seuls `link-preview.ts` et l'action d'aperçu importent `wishlist/image`.
+  - Consignes (relecture tâche 41) : test d'architecture : seuls `link-preview.ts` et l'action d'aperçu importent `link-preview` et `wishlist/image` ; l'action d'aperçu appelle `fetchLinkPreview(url)` sans second argument (verrou `deps` posé dans `architecture.test.ts`).
   - Fini quand : noms de la spec déclarés, tests verts
 - [ ] **44. CSP `img-src https:` sur `/lists/wishlist` seulement** [security]
   - Fichiers : `src/lib/security-headers.ts`, `src/proxy.ts`

@@ -86,4 +86,18 @@ describe("verrous du module wishlist", () => {
       }
     }
   });
+
+  it("aucun fichier hors tests n'appelle fetchLinkPreview avec un second argument ni n'importe ConnectTarget", () => {
+    for (const root of ["src", "tests"]) {
+      const files = (readdirSync(join(DIR, "../../..", root), { recursive: true }) as string[])
+        .filter((n) => /\.tsx?$/.test(n) && !/\.test\.tsx?$/.test(n) && !n.startsWith("fixtures"))
+        .map((n) => join(DIR, "../../..", root, n));
+      for (const file of files) {
+        if (file.endsWith("wishlist/link-preview.ts")) continue;
+        const code = readFileSync(file, "utf8");
+        expect(code, file).not.toMatch(/\bConnectTarget\b/);
+        expect(code, file).not.toMatch(/fetchLinkPreview\s*\(([^()]|\([^()]*\))*,/);
+      }
+    }
+  });
 });
