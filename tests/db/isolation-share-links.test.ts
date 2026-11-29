@@ -321,22 +321,41 @@ describe("shopping_share_links : écriture", () => {
 
   it("app_backend peut poser l'id du lien (posé par le serveur, AAD du chiffrement) ; une collision est refusée en 23505", async () => {
     const id = randomUUID();
-    const insertWithId = (hash: string) =>
-      asUser(f.userA, async (db) => {
-        await db.query(
-          "update shopping_share_links set revoked_at = now() where workspace_id = $1 and revoked_at is null",
-          [f.workspaceA],
-        );
-        await db.query(
-          "insert into shopping_share_links (id, workspace_id, list_id, token_hash) values ($1, $2, $3, $4)",
-          [id, f.workspaceA, s.listA, hash],
-        );
-      });
+    const revokeActive = (db: {
+      query: (sql: string, params: unknown[]) => Promise<unknown>;
+    }) =>
+      db.query(
+        "update shopping_share_links set revoked_at = now() where workspace_id = $1 and revoked_at is null",
+        [f.workspaceA],
+      );
+    const insertWithId = (
+      db: { query: (sql: string, params: unknown[]) => Promise<unknown> },
+      hash: string,
+    ) =>
+      db.query(
+        "insert into shopping_share_links (id, workspace_id, list_id, token_hash) values ($1, $2, $3, $4)",
+        [id, f.workspaceA, s.listA, hash],
+      );
 
-    expect(await outcome(insertWithId(hashToken(newToken())))).toBe("ok");
-    expect(await outcome(insertWithId(hashToken(newToken())))).toBe(
-      UNIQUE_VIOLATION,
+    // asUser annule sa transaction : la collision se prouve dans UNE transaction, lien précédent révoqué entre
+    // les deux insertions (sinon l'index du lien actif refuserait aussi, pour une autre raison).
+    const single = outcome(
+      asUser(f.userA, async (db) => {
+        await revokeActive(db);
+        await insertWithId(db, hashToken(newToken()));
+      }),
     );
+    const twice = outcome(
+      asUser(f.userA, async (db) => {
+        await revokeActive(db);
+        await insertWithId(db, hashToken(newToken()));
+        await revokeActive(db);
+        await insertWithId(db, hashToken(newToken()));
+      }),
+    );
+
+    expect(await single).toBe("ok");
+    expect(await twice).toBe(UNIQUE_VIOLATION);
   });
 });
 

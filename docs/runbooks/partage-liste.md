@@ -4,7 +4,7 @@
 
 ## Geste post-fusion (production)
 1. Fusionner la PR B ; attendre « Migration production (job) » vert (crée `app_guest` sans mot de passe).
-2. Neon → branche `production` → Roles → `app_guest` → Reset password (pas l'éditeur SQL : il garde l'historique des requêtes). Copier le mot de passe vers 1Password.
+2. Neon → branche `production` → Roles → `app_guest` → Reset password (pas l'éditeur SQL : il garde l'historique des requêtes). Copier le mot de passe vers 1Password. Si la console refuse (rôle « no_login » : l'API Neon répond 422 à un rôle créé sans mot de passe, comme en CI), ne pas contourner par l'éditeur SQL sans en parler : prévenir, un geste par la CI est à prévoir. À tester d'abord sur `dev`.
 3. Construire l'URL : celle d'`app_backend` avec le rôle `app_guest`, même hôte et même base, mot de passe encodé. La ranger dans 1Password.
 4. Vercel → Settings → Environment Variables → `DATABASE_GUEST_URL` : Production seulement, Sensitive. Jamais `vercel env pull`.
 5. Redéployer après la pose (« Re-run failed jobs » ne suffit pas : la variable est lue au démarrage).

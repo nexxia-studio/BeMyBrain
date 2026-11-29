@@ -137,11 +137,12 @@ const TABLES = [
 
 describe("app_guest : aucun droit de table", () => {
   it("refuse tout SELECT, INSERT, UPDATE et DELETE direct sur une table", async () => {
+    // Qualifié : sans USAGE sur public, un nom nu donnerait 42P01 (relation introuvable) au lieu du refus de droit.
     const attempts = TABLES.flatMap((table) => [
-      `select 1 from ${table} limit 1`,
-      `insert into ${table} default values`,
-      `update ${table} set id = id`,
-      `delete from ${table}`,
+      `select 1 from public.${table} limit 1`,
+      `insert into public.${table} default values`,
+      `update public.${table} set id = id`,
+      `delete from public.${table}`,
     ]);
 
     const outcomes = await Promise.all(
@@ -208,6 +209,7 @@ describe("app_guest : aucun droit de table", () => {
       `select n.nspname || '.' || p.proname as name from pg_proc p
          join pg_namespace n on n.oid = p.pronamespace
         where n.nspname <> 'pg_catalog' and has_function_privilege('app_guest', p.oid, 'EXECUTE')
+          and has_schema_privilege('app_guest', n.oid, 'USAGE')
         order by 1`,
     );
 
@@ -418,24 +420,22 @@ describe("définitions des fonctions invité", () => {
         "guest.read_list",
         "guest.read_overrides",
         "guest.set_checked",
-      ].map(
-        (name) => ({
-          name,
-          definer: name !== "app.guest_link",
-          readsCipher: false,
-          searchPathSafe: true,
-        }),
-      ),
+      ].map((name) => ({
+        name,
+        definer: name !== "app.guest_link",
+        readsCipher: false,
+        searchPathSafe: true,
+      })),
     );
   });
 
   it("les trois fonctions appartiennent au propriétaire des tables shopping_*", async () => {
     const owners = await owner.query(
       `select
-         (select array_agg(distinct pg_get_userbyid(p.proowner)) from pg_proc p
+         (select to_jsonb(array_agg(distinct pg_get_userbyid(p.proowner))) from pg_proc p
             join pg_namespace n on n.oid = p.pronamespace
            where n.nspname = 'guest' or (n.nspname = 'app' and p.proname = 'guest_link')) as functions,
-         (select array_agg(distinct pg_get_userbyid(c.relowner)) from pg_class c
+         (select to_jsonb(array_agg(distinct pg_get_userbyid(c.relowner))) from pg_class c
             join pg_namespace n on n.oid = c.relnamespace
            where n.nspname = 'public' and c.relname like 'shopping\_%' and c.relkind = 'r') as tables`,
     );

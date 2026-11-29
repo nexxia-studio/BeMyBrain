@@ -113,7 +113,7 @@ afterAll(async () => {
   } finally {
     await Promise.all([owner.end(), guest.end()]);
   }
-});
+}, 120_000); // nettoyage de nombreux scénarios sur la base éphémère de la CI (environ 5 fois plus lente)
 
 /** Résultat d'un appel : la valeur JSON, ou « SQLSTATE:message » sans valeur du pilote. */
 async function call(sqlText: string, params: unknown[]) {
@@ -626,6 +626,7 @@ describe("droits d'app_guest", () => {
       `select n.nspname || '.' || p.proname as name from pg_proc p
          join pg_namespace n on n.oid = p.pronamespace
         where n.nspname <> 'pg_catalog' and has_function_privilege('app_guest', p.oid, 'EXECUTE')
+          and has_schema_privilege('app_guest', n.oid, 'USAGE')
         order by 1`,
     );
 
@@ -639,11 +640,11 @@ describe("droits d'app_guest", () => {
 
   it("n'accorde aucun droit de suppression, de renommage ni de vidage : tout DELETE, UPDATE et INSERT direct est refusé", async () => {
     const attempts = [
-      "delete from shopping_items",
-      "update shopping_items set label = 'x'",
-      "insert into shopping_items default values",
-      "delete from shopping_lists",
-      "update shopping_lists set rev = rev + 1",
+      "delete from public.shopping_items",
+      "update public.shopping_items set label = 'x'",
+      "insert into public.shopping_items default values",
+      "delete from public.shopping_lists",
+      "update public.shopping_lists set rev = rev + 1",
     ];
 
     const outcomes = await Promise.all(
@@ -750,7 +751,10 @@ describe("durcissement des fonctions invitées", () => {
       });
       expect({
         name: row.proname,
-        relation: /\b(from|join|into|update|table|cast)\b/i.test(source),
+        relation:
+          /\b(join|into|update|table|cast)\b|(?<!distinct )\bfrom\b/i.test(
+            source,
+          ),
       }).toEqual({ name: row.proname, relation: false });
     }
   });

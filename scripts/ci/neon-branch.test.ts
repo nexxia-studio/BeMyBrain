@@ -23,7 +23,7 @@ const HOST = `${ENDPOINT}.eu-central-1.aws.neon.example`;
 const TEMPLATE_URI = `postgresql://neondb_owner:hérité%2Fpw@${HOST}/neondb?sslmode=require&channel_binding=require`;
 const OWNER_PASSWORD = "npg_owner/neuf";
 const APP_PASSWORD = "npg_app+neuf";
-const GUEST_PASSWORD = "npg_guest/neuf+x";
+const GUEST_PASSWORD = "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a6978";
 const BASE_ENV = {
   NEON_API_KEY: "api-key",
   NEON_PROJECT_ID: "proj-fake",
@@ -112,7 +112,7 @@ const OPTIONS = {
 
 function newBranchApi(id = "br-new") {
   return fakeNeonApi([
-    resetRoute("app_guest", GUEST_PASSWORD),
+    { method: "POST", path: /\/sql$/, body: { rows: [] } },
     parentRoute("test"),
     parentRoute("production"),
     listing([]),
@@ -415,6 +415,7 @@ describe("commande create", () => {
       fetch,
       log: (line: string) => out.push(line),
       sleep: async () => {},
+      randomPassword: () => GUEST_PASSWORD,
     };
     return { fetch, out, env, io, githubEnv, githubOutput };
   }
@@ -459,14 +460,16 @@ describe("commande create", () => {
     expect(plain).not.toContain(OWNER_PASSWORD);
   });
 
-  it("--guest-env réinitialise le mot de passe d'app_guest sur la branche, le masque avant d'écrire DATABASE_GUEST_URL", async () => {
+  it("--guest-env pose le mot de passe d'app_guest sur la branche, le masque avant d'écrire DATABASE_GUEST_URL", async () => {
     const { fetch, out, env, io, githubEnv } = setup();
     const written: string[] = [];
     const watched = {
       ...io,
       log: (line: string) => {
         if (line.startsWith("::add-mask::")) {
-          written.push(existsSync(githubEnv) ? readFileSync(githubEnv, "utf8") : "");
+          written.push(
+            existsSync(githubEnv) ? readFileSync(githubEnv, "utf8") : "",
+          );
         }
         io.log(line);
       },
@@ -478,13 +481,25 @@ describe("commande create", () => {
       watched,
     );
 
-    const resets = fetch.mock.calls
-      .map(([input]) => new URL(String(input)).pathname)
-      .filter((path) => path.endsWith("/reset_password"));
-    expect(resets.some((p) => p.endsWith("/roles/app_guest/reset_password"))).toBe(true);
+    const paths = fetch.mock.calls.map(
+      ([input]) => new URL(String(input)).pathname,
+    );
+    // Jamais par l'API Neon (HTTP 422 pour un rôle sans mot de passe) : ALTER ROLE en SQL sur HTTP.
+    expect(paths.some((p) => p.includes("app_guest"))).toBe(false);
+    const sqlCall = fetch.mock.calls.find(([input]) =>
+      String(input).endsWith("/sql"),
+    );
+    expect(String(sqlCall?.[0])).toBe(`https://${HOST}/sql`);
+    expect(JSON.parse(String(sqlCall?.[1]?.body)).query).toBe(
+      `ALTER ROLE app_guest WITH PASSWORD '${GUEST_PASSWORD}'`,
+    );
     const guestUrl = withRole(TEMPLATE_URI, "app_guest", GUEST_PASSWORD);
-    expect(readFileSync(githubEnv, "utf8")).toBe(`DATABASE_GUEST_URL=${guestUrl}\n`);
-    const masks = out.filter((l) => l.startsWith("::add-mask::")).map((l) => l.slice(12));
+    expect(readFileSync(githubEnv, "utf8")).toBe(
+      `DATABASE_GUEST_URL=${guestUrl}\n`,
+    );
+    const masks = out
+      .filter((l) => l.startsWith("::add-mask::"))
+      .map((l) => l.slice(12));
     expect(masks).toEqual(
       expect.arrayContaining([
         GUEST_PASSWORD,
@@ -503,7 +518,9 @@ describe("commande create", () => {
 
     await run(["create", "ci/run-1-1", ...ARGS], env, io);
 
-    const paths = fetch.mock.calls.map(([input]) => new URL(String(input)).pathname);
+    const paths = fetch.mock.calls.map(
+      ([input]) => new URL(String(input)).pathname,
+    );
     expect(paths.some((p) => p.includes("app_guest"))).toBe(false);
   });
 
