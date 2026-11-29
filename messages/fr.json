@@ -656,6 +656,58 @@
       "invalid_url": "Le lien doit commencer par https:// (2048 caractères au plus, sans identifiants).",
       "category_not_found": "Cette catégorie n'existe plus.",
       "item_not_found": "Ce souhait n'existe plus."
+    },
+    "title": "Wishlist",
+    "loading": "Chargement de la wishlist",
+    "error": {
+      "title": "Wishlist indisponible",
+      "body": "La wishlist n'a pas pu être chargée. Tes envies sont en sécurité.",
+      "retry": "Réessayer"
+    },
+    "priorities": {
+      "high": "Haute",
+      "medium": "Moyenne",
+      "someday": "Un jour"
+    },
+    "form": {
+      "title": "Ajouter une envie",
+      "linkLabel": "Lien du produit",
+      "linkPlaceholder": "Colle un lien https://…",
+      "titleLabel": "Titre",
+      "titlePlaceholder": "Casque audio, lampe…",
+      "priceLabel": "Prix (€)",
+      "pricePlaceholder": "19,90",
+      "priorityLabel": "Priorité",
+      "categoryLabel": "Catégorie",
+      "previewing": "Aperçu du lien…",
+      "submit": "Ajouter",
+      "save": "Enregistrer",
+      "cancel": "Annuler",
+      "notSaved": "Pas enregistré, réessaie."
+    },
+    "list": {
+      "empty": "Ta wishlist est vide. Colle un lien ou saisis un titre pour ajouter une première envie.",
+      "toBuyTitle": "À acheter",
+      "toBuyCount": "{count, plural, one {# envie} other {# envies}}",
+      "purchasedTitle": "Acheté",
+      "purchasedCount": "{count, plural, one {# envie achetée} other {# envies achetées}}",
+      "allBought": "Tout est acheté.",
+      "openLink": "Ouvrir le lien de « {title} »",
+      "notSaved": "Pas enregistré, réessaie."
+    },
+    "itemMenu": {
+      "trigger": "Actions pour « {title} »",
+      "edit": "Modifier",
+      "remove": "Supprimer"
+    },
+    "edit": {
+      "title": "Modifier l'envie"
+    },
+    "remove": {
+      "title": "Supprimer cette envie ?",
+      "description": "« {title} » sera supprimée définitivement.",
+      "confirm": "Supprimer",
+      "cancel": "Annuler"
     }
   }
 }

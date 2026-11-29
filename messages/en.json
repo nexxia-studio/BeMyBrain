@@ -656,6 +656,58 @@
       "invalid_url": "The link must start with https:// (2048 characters at most, no credentials).",
       "category_not_found": "This category no longer exists.",
       "item_not_found": "This wish no longer exists."
+    },
+    "title": "Wishlist",
+    "loading": "Loading the wishlist",
+    "error": {
+      "title": "Wishlist unavailable",
+      "body": "The wishlist could not be loaded. Your wishes are safe.",
+      "retry": "Try again"
+    },
+    "priorities": {
+      "high": "High",
+      "medium": "Medium",
+      "someday": "Someday"
+    },
+    "form": {
+      "title": "Add a wish",
+      "linkLabel": "Product link",
+      "linkPlaceholder": "Paste an https:// link…",
+      "titleLabel": "Title",
+      "titlePlaceholder": "Headphones, lamp…",
+      "priceLabel": "Price (€)",
+      "pricePlaceholder": "19.90",
+      "priorityLabel": "Priority",
+      "categoryLabel": "Category",
+      "previewing": "Fetching the link preview…",
+      "submit": "Add",
+      "save": "Save",
+      "cancel": "Cancel",
+      "notSaved": "Not saved, try again."
+    },
+    "list": {
+      "empty": "Your wishlist is empty. Paste a link or type a title to add a first wish.",
+      "toBuyTitle": "To buy",
+      "toBuyCount": "{count, plural, one {# wish} other {# wishes}}",
+      "purchasedTitle": "Bought",
+      "purchasedCount": "{count, plural, one {# wish bought} other {# wishes bought}}",
+      "allBought": "Everything is bought.",
+      "openLink": "Open the link of “{title}”",
+      "notSaved": "Not saved, try again."
+    },
+    "itemMenu": {
+      "trigger": "Actions for “{title}”",
+      "edit": "Edit",
+      "remove": "Delete"
+    },
+    "edit": {
+      "title": "Edit wish"
+    },
+    "remove": {
+      "title": "Delete this wish?",
+      "description": "“{title}” will be deleted permanently.",
+      "confirm": "Delete",
+      "cancel": "Cancel"
     }
   }
 }
