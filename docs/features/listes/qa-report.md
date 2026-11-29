@@ -6,7 +6,7 @@
 Décision d'Antoine (2026-11-29) : **pas sur la preview**, protégée par la connexion Vercel (un invité sans compte n'y accède pas). Les essais (QR, ajout, cochage, régénérer/révoquer, synchro) se font **en production, juste après la fusion de la PR B**, dans cet ordre :
 1. Fusion de la PR B, migration et déploiement de production verts.
 2. Workflow « Poser le mot de passe app_guest » vert (mot de passe, `DATABASE_GUEST_URL`, redéploiement).
-3. Pare-feu `/l/*` posé et testé (GET 60/min, POST 10/min).
+3. Pare-feu `/l/*` : pas de limite de débit pour l'instant (Hobby, une seule règle, prise par `limite-connexion` ; BRAIN-26 : deux règles au passage en Pro). Rien à poser.
 4. Essais en production, avec un lien créé pour l'occasion.
 
 **Repli** : révoquer le lien (feuille Partager) ; si elle est inutilisable, retirer `DATABASE_GUEST_URL` de Vercel Production et redéployer (détail : runbook).

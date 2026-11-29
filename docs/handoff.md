@@ -13,7 +13,7 @@ Fusionner la PR B après CI verte et relecture d'Antoine, puis le geste ci-desso
 ## Geste post-fusion (aucune valeur écrite ici)
 1. Fusionner la PR B ; attendre « Migration production (job) » vert et le déploiement de production.
 2. Actions → « Poser le mot de passe app_guest » → Run workflow sur `main` : pose le mot de passe, `DATABASE_GUEST_URL` (Production, Sensitive) et redéploie. Aucun geste dans Neon ni Vercel (détail : `docs/runbooks/partage-liste.md`).
-3. Pare-feu Vercel, Path commence par `/l/` : GET 60/min et POST 10/min par IP, deux règles (détail et test : même runbook).
+3. Pare-feu `/l/*` : rien à poser (Hobby, une seule règle de limite de débit, déjà prise par `limite-connexion`). Deux règles (GET 60/min, POST 10/min) au passage en Pro, BRAIN-26 (détail : même runbook).
 4. Essais de la page invitée en production, après 1 à 3 seulement (pas sur la preview, protégée par la connexion Vercel) ; repli : révoquer le lien (`docs/features/listes/qa-report.md`).
 
 ## Règles et tests rouges
@@ -21,7 +21,7 @@ Fusionner la PR B après CI verte et relecture d'Antoine, puis le geste ci-desso
 - Rouges attendus en local (base de test requise) : `share.test`, `shopping/isolation.test`, `isolation-share-links`, `mutations*.test`, `actions/isolation.test`, `guest-read`, `guest-write`. Hors PR : BRAIN-52 (`e2e/todo-aujourdhui.spec.ts`), `pnpm lint` (`qa-screenshots/`).
 
 ## Questions ouvertes
-- Débit : lectures invité (pare-feu seulement), régénérations, publications Ably ; frein invité en mémoire d'instance.
+- Débit : lectures invité (aucun pare-feu avant BRAIN-26 ; plafonds en base seulement), régénérations, publications Ably ; frein invité en mémoire d'instance.
 - `shopping.listItems` ouvert à l'assistant (injection par libellés) : à traiter avant tout branchement de l'assistant.
 - Antoine : restreindre les capacités des clés Ably à leur préfixe ; retirer l'override `ws` 8.23.0 vers le 2026-12-11.
 - Hors listes, inchangé : BRAIN-73 (jetons CI), BRAIN-50, BRAIN-67, Kanban, BRAIN-64 à 66.

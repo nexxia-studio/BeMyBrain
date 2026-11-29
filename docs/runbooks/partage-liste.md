@@ -6,9 +6,9 @@
 Les essais de la page invitée ne se font PAS sur la preview (protégée par la connexion Vercel : un invité n'y accède pas). Ils se font en production, juste après la fusion de la PR B, dans cet ordre :
 1. Fusionner la PR B ; « Migration production (job) » vert, déploiement de production fait.
 2. Workflow « Poser le mot de passe app_guest » (détail ci-dessous), vert jusqu'au redéploiement.
-3. Pare-feu Vercel `/l/*` posé et testé (section plus bas) : jamais d'essai avant, la page invitée est publique.
+3. Pare-feu Vercel `/l/*` : **pas de limite de débit pour l'instant** (décision d'Antoine, 2026-11-29 ; offre Hobby, une seule règle par projet, déjà prise par `limite-connexion`). Rien à poser ni à tester ; protections en place : plafonds en base, jeton 256 bits, révocation, DDoS Vercel. Les deux règles ci-dessous se posent au passage en Pro, avant la commercialisation (BRAIN-26). La page invitée reste publique : pas d'essai avant les étapes 1 et 2.
 4. Essais en production (liste plus bas : QR, ajout, cochage, régénérer/révoquer, synchro), avec un lien créé pour l'occasion.
-5. Repli : au moindre doute (page invitée qui répond mal, limite de débit absente, comportement inattendu), révoquer le lien depuis la feuille Partager (« Révoquer le lien ») : `/l/<jeton>` répond alors « lien invalide », identique à un lien inconnu, et la page n'expose plus rien. Si la feuille est inutilisable, retirer `DATABASE_GUEST_URL` de Vercel Production et redéployer : la page invitée affiche sa page d'erreur neutre, le reste de l'app tourne.
+5. Repli : au moindre doute (page invitée qui répond mal, trafic anormal sur `/l/*`, comportement inattendu), révoquer le lien depuis la feuille Partager (« Révoquer le lien ») : `/l/<jeton>` répond alors « lien invalide », identique à un lien inconnu, et la page n'expose plus rien. Si la feuille est inutilisable, retirer `DATABASE_GUEST_URL` de Vercel Production et redéployer : la page invitée affiche sa page d'erreur neutre, le reste de l'app tourne.
 
 ## Geste post-fusion (production) : un workflow, aucun geste manuel
 1. Fusionner la PR B ; attendre « Migration production (job) » vert (crée `app_guest` sans mot de passe) et le déploiement de production.
@@ -26,7 +26,8 @@ Déjà posées (tâche 18) : `ABLY_API_KEY` (une par environnement) et `SHARE_TO
 - `pnpm db:migrate` (rôle `app_guest` et fonctions `guest.*`, 0013 à 0015), puis `pnpm dev:guest-password` : même mécanisme, écrit `DATABASE_GUEST_URL` dans `.env`, n'affiche rien. Il refuse la production, la branche `test`, GitHub Actions et Vercel, et exige que `DATABASE_AUTHENTICATED_URL` vise le même endpoint que `DATABASE_URL`. Rejouable.
 - Fait le 2026-11-29 (0015 appliquée sur `dev`).
 
-## Pare-feu Vercel sur `/l/*` (à régler au tableau de bord)
+## Pare-feu Vercel sur `/l/*` (à poser au passage en Pro, BRAIN-26 ; pas posé aujourd'hui)
+Limite Hobby : une seule règle de limite de débit par projet, prise par `limite-connexion`. Les deux règles suivantes attendent l'offre Pro.
 - Deux règles de limite de débit, par IP, condition « Path **commence par** `/l/` » (l'opérateur « égal » avec `/l/*` ne correspond à aucune URL réelle : aucune limite ne s'appliquerait) :
   - `limite-invite-lecture` : Method = GET, 60 requêtes par minute. Chaque GET lit la liste via `app_guest` : sans limite, un robot garde la base Neon éveillée et sature le pool (coût de calcul, pas de fuite : le jeton fait 256 bits).
   - `limite-invite-ecriture` : Method = POST, 10 requêtes par minute (les ajouts et cochages passent en Server Action POST sur la même URL).
