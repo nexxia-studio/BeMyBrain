@@ -42,6 +42,7 @@ export default async function proxy(request: NextRequest) {
     publicRoutes: PUBLIC_ROUTES,
   });
   const guestPage = isGuestPath(request.nextUrl.pathname);
+  const wishlistPage = isWishlistPath(request.nextUrl.pathname);
   const nonce = createNonce();
   const policy = contentSecurityPolicy({
     nonce,
@@ -52,7 +53,7 @@ export default async function proxy(request: NextRequest) {
     // Origines Ably : seulement les pages qui ouvrent le canal temps réel.
     realtime: guestPage || isShoppingPath(request.nextUrl.pathname),
     // Images distantes : seulement la Wishlist (hôtes revérifiés à l'enregistrement par checkImageUrl).
-    remoteImages: isWishlistPath(request.nextUrl.pathname),
+    remoteImages: wishlistPage,
   });
   const headers = new Headers(request.headers);
   headers.set("content-security-policy", policy);
@@ -71,6 +72,9 @@ export default async function proxy(request: NextRequest) {
     for (const { key, value } of GUEST_PAGE_HEADERS)
       response.headers.set(key, value);
   }
+  // Wishlist : les images distantes ne reçoivent aucun référent (l'URL de la page ne part pas chez des tiers).
+  // Les autres routes gardent l'en-tête commun de next.config.ts.
+  if (wishlistPage) response.headers.set("referrer-policy", "no-referrer");
   return response;
 }
 

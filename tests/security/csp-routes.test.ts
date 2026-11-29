@@ -260,3 +260,21 @@ describe("isWishlistPath", () => {
     expect(isWishlistPath(path)).toBe(false);
   });
 });
+
+describe("Referrer-Policy de la Wishlist", () => {
+  async function referrerPolicy(path: string) {
+    const response = await proxy(new NextRequest(new URL(ORIGIN + path)));
+    return response.headers.get("referrer-policy");
+  }
+
+  it.each(WISHLIST_ROUTES)("%s : no-referrer", async (path) => {
+    expect(await referrerPolicy(path)).toBe("no-referrer");
+  });
+
+  it.each(NO_HTTPS_ROUTES.filter((path) => !path.startsWith("/l/")))(
+    "%s : le proxy ne pose pas de Referrer-Policy (en-tête commun conservé)",
+    async (path) => {
+      expect(await referrerPolicy(path)).toBeNull();
+    },
+  );
+});
