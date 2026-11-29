@@ -35,11 +35,11 @@ describe("cleanCategoryName", () => {
     ["espaces seuls", "   "],
     ["caractère de contrôle", "a\u0007b"],
     ["NUL", "a\u0000b"],
-    ["espace de largeur nulle", "a​b"],
-    ["inversion bidirectionnelle", "a‮b"],
-    ["isolat", "a⁦b"],
-    ["ZWJ hors emoji", "a‍b"],
-    ["aucun caractère visible", "­"],
+    ["espace de largeur nulle", "a\u200Bb"],
+    ["inversion bidirectionnelle", "a\u202Eb"],
+    ["isolat", "a\u2066b"],
+    ["ZWJ hors emoji", "a\u200Db"],
+    ["aucun caractère visible", "\u00AD"],
     ["pas une chaîne", 42],
     ["null", null],
   ])("refuse : %s (invalid_params)", (_cas, value) => {
@@ -47,8 +47,10 @@ describe("cleanCategoryName", () => {
   });
 
   it("garde un emoji composé (ZWJ entre pictogrammes) et retire U+00AD", () => {
-    expect(cleanCategoryName("Famille 👨‍👩‍👧")).toBe("Famille 👨‍👩‍👧");
-    expect(cleanCategoryName("Ca­deaux")).toBe("Cadeaux");
+    expect(cleanCategoryName("Famille 👨\u200D👩\u200D👧")).toBe(
+      "Famille 👨\u200D👩\u200D👧",
+    );
+    expect(cleanCategoryName("Ca\u00ADdeaux")).toBe("Cadeaux");
   });
 });
 

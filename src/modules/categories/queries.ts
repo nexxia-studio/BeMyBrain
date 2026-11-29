@@ -4,7 +4,7 @@ import type { UserTx } from "@/db/client";
 import { listCategories } from "@/db/schema/lists";
 
 import type { CategoryKind } from "./base";
-import { parseKind, parseWorkspace } from "./errors";
+import { parseCategoryId, parseKind, parseWorkspace } from "./errors";
 
 // Lectures du module categories (ADR-004). workspaceId en premier, transaction de withUserDb en dernier,
 // filtre explicite sur workspaceId en plus de la RLS (ADR-002). Une lecture n'écrit rien : les catégories de
@@ -56,6 +56,7 @@ export async function getCategory(
 ): Promise<Category | null> {
   const workspace = parseWorkspace(workspaceId);
   const k = parseKind(kind);
+  const categoryId = parseCategoryId(id);
   const [row] = await tx
     .select({
       id: listCategories.id,
@@ -69,7 +70,7 @@ export async function getCategory(
       and(
         eq(listCategories.workspaceId, workspace),
         eq(listCategories.kind, k),
-        eq(listCategories.id, id),
+        eq(listCategories.id, categoryId),
       ),
     );
   return row ? { ...row, kind: row.kind as CategoryKind } : null;

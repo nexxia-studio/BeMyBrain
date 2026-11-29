@@ -1,5 +1,13 @@
 // @vitest-environment node
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
 import { createTestUserDb } from "../../../tests/factories/as-user";
 import {
@@ -9,6 +17,7 @@ import {
   newCoreFixture,
 } from "../../../tests/factories/core";
 import { errorTag } from "../../../tests/factories/error-tag";
+import { waitForLockWait } from "../../../tests/factories/lock-wait";
 import {
   deleteListsFixture,
   insertListsFixture,
@@ -77,64 +86,111 @@ async function rowsOf(workspace: string, kind: string) {
 const keysOf = async (workspace: string, kind: "wishlist" | "bucket") =>
   (await rowsOf(workspace, kind)).map((r) => r.key).sort();
 
+// Le workspace B sert aux tests du jeu de base : vidé avant chacun (souhaits d'abord, clés étrangères).
+async function emptyB(kind: "wishlist" | "bucket") {
+  const items = kind === "wishlist" ? "wishlist_items" : "bucket_items";
+  await owner.query(`delete from ${items} where workspace_id = $1`, [
+    f.workspaceB,
+  ]);
+  await owner.query(
+    `delete from list_categories where workspace_id = $1 and kind = $2`,
+    [f.workspaceB, kind],
+  );
+}
+
 describe("ensureBaseCategories", () => {
+  beforeEach(async () => {
+    await emptyB("wishlist");
+    await emptyB("bucket");
+  });
+
   it("pose le jeu de base de la liste, une seule fois, même après deux appels", async () => {
-    await db.asUser(f.userA, (tx) =>
-      ensureBaseCategories(f.workspaceA, "wishlist", tx),
+    await db.asUser(f.userB, (tx) =>
+      ensureBaseCategories(f.workspaceB, "wishlist", tx),
     );
-    await db.asUser(f.userA, (tx) =>
-      ensureBaseCategories(f.workspaceA, "wishlist", tx),
+    await db.asUser(f.userB, (tx) =>
+      ensureBaseCategories(f.workspaceB, "wishlist", tx),
     );
 
-    expect(await keysOf(f.workspaceA, "wishlist")).toEqual(
+    expect(await keysOf(f.workspaceB, "wishlist")).toEqual(
       [...BASE_CATEGORY_KEYS.wishlist].sort(),
     );
   });
 
-  it("ne duplique pas une catégorie de base déjà présente (« tech » de la fixture garde son id)", async () => {
-    await db.asUser(f.userA, (tx) =>
-      ensureBaseCategories(f.workspaceA, "wishlist", tx),
-    );
-
-    const tech = (await rowsOf(f.workspaceA, "wishlist")).filter(
-      (r) => r.key === "tech",
-    );
-    expect(tech.map((r) => r.id)).toEqual([l.wishCategoryA]);
-  });
-
   it("deux appels simultanés laissent une seule fois chaque catégorie", async () => {
     await Promise.all([
-      db.asUser(f.userA, (tx) =>
-        ensureBaseCategories(f.workspaceA, "bucket", tx),
+      db.asUser(f.userB, (tx) =>
+        ensureBaseCategories(f.workspaceB, "bucket", tx),
       ),
-      db.asUser(f.userA2, (tx) =>
-        ensureBaseCategories(f.workspaceA, "bucket", tx),
+      db.asUser(f.userB, (tx) =>
+        ensureBaseCategories(f.workspaceB, "bucket", tx),
       ),
     ]);
 
-    expect(await keysOf(f.workspaceA, "bucket")).toEqual(
+    expect(await keysOf(f.workspaceB, "bucket")).toEqual(
       [...BASE_CATEGORY_KEYS.bucket].sort(),
     );
   });
 
   it("range le jeu de base dans l'ordre de la spec, « Autre » en dernier", async () => {
-    await db.asUser(f.userA, (tx) =>
-      ensureBaseCategories(f.workspaceA, "wishlist", tx),
+    await db.asUser(f.userB, (tx) =>
+      ensureBaseCategories(f.workspaceB, "wishlist", tx),
     );
 
-    const rows = await rowsOf(f.workspaceA, "wishlist");
+    const rows = await rowsOf(f.workspaceB, "wishlist");
 
     expect(rows.map((r) => r.key)).toEqual([...BASE_CATEGORY_KEYS.wishlist]);
   });
 
-  it("ne touche pas à l'autre liste ni à l'autre workspace", async () => {
-    const before = await rowsOf(f.workspaceB, "wishlist");
-
-    await db.asUser(f.userA, (tx) =>
-      ensureBaseCategories(f.workspaceA, "wishlist", tx),
+  it("une catégorie de base supprimée ne revient pas après un nouvel appel ni après la suppression d'une autre", async () => {
+    await db.asUser(f.userB, (tx) =>
+      ensureBaseCategories(f.workspaceB, "wishlist", tx),
+    );
+    const idOf = async (key: string) =>
+      (await rowsOf(f.workspaceB, "wishlist")).find((r) => r.key === key)!.id;
+    await db.asUser(f.userB, async (tx) =>
+      removeCategory(f.workspaceB, "wishlist", await idOf("tech"), tx),
     );
 
-    expect(await rowsOf(f.workspaceB, "wishlist")).toEqual(before);
+    await db.asUser(f.userB, (tx) =>
+      ensureBaseCategories(f.workspaceB, "wishlist", tx),
+    );
+    const afterEnsure = await keysOf(f.workspaceB, "wishlist");
+    await db.asUser(f.userB, async (tx) =>
+      removeCategory(f.workspaceB, "wishlist", await idOf("home"), tx),
+    );
+    const afterRemove = await keysOf(f.workspaceB, "wishlist");
+
+    expect(afterEnsure).not.toContain("tech");
+    expect(afterRemove).not.toContain("tech");
+    expect(afterRemove).not.toContain("home");
+    expect(afterRemove).toHaveLength(BASE_CATEGORY_KEYS.wishlist.length - 2);
+  });
+
+  it("sur une liste déjà garnie, ne rétablit que « Autre » si elle manque", async () => {
+    await owner.query(
+      `insert into list_categories (workspace_id, kind, name, position) values ($1, 'wishlist', 'Perso', 0)`,
+      [f.workspaceB],
+    );
+
+    await db.asUser(f.userB, (tx) =>
+      ensureBaseCategories(f.workspaceB, "wishlist", tx),
+    );
+
+    const rows = await rowsOf(f.workspaceB, "wishlist");
+    expect(rows.map((r) => r.key).sort()).toEqual([null, "other"]);
+    expect(rows.find((r) => r.key === "other")!.position).toBe(1);
+  });
+
+  it("ne touche pas à l'autre liste ni à l'autre workspace", async () => {
+    const before = await rowsOf(f.workspaceA, "wishlist");
+
+    await db.asUser(f.userB, (tx) =>
+      ensureBaseCategories(f.workspaceB, "wishlist", tx),
+    );
+
+    expect(await rowsOf(f.workspaceA, "wishlist")).toEqual(before);
+    expect(await rowsOf(f.workspaceB, "bucket")).toEqual([]);
   });
 });
 
@@ -167,6 +223,19 @@ describe("saveCategory : création", () => {
     expect(row).toMatchObject({ key: null, name: "Jeux vidéo" });
   });
 
+  it("sur une liste vide, pose d'abord le jeu de base : aucune position en doublon", async () => {
+    await emptyB("bucket");
+
+    const created = await db.asUser(f.userB, (tx) =>
+      saveCategory(f.workspaceB, { kind: "bucket", name: "Zen" }, tx),
+    );
+
+    const rows = await rowsOf(f.workspaceB, "bucket");
+    expect(rows).toHaveLength(BASE_CATEGORY_KEYS.bucket.length + 1);
+    expect(new Set(rows.map((r) => r.position)).size).toBe(rows.length);
+    expect(created.position).toBe(BASE_CATEGORY_KEYS.bucket.length);
+  });
+
   it("refuse `key` en paramètre : rien n'est écrit", async () => {
     const before = await rowsOf(f.workspaceA, "wishlist");
 
@@ -196,7 +265,7 @@ describe("saveCategory : création", () => {
     );
     const hidden = await codeOf(
       db.asUser(f.userA, (tx) =>
-        saveCategory(f.workspaceA, { kind: "wishlist", name: "a​b" }, tx),
+        saveCategory(f.workspaceA, { kind: "wishlist", name: "a\u200Bb" }, tx),
       ),
     );
 
@@ -391,6 +460,58 @@ describe("removeCategory", () => {
     expect((await rowsOf(f.workspaceA, "bucket")).map((r) => r.id)).toContain(
       other,
     );
+  });
+
+  it("un souhait ajouté pendant la suppression : category_in_use, catégorie et souhait toujours là", async () => {
+    const created = await db.asUser(f.userA, (tx) =>
+      saveCategory(f.workspaceA, { kind: "wishlist", name: "Course" }, tx),
+    );
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let held = () => {};
+    const holding = new Promise<void>((resolve) => (held = resolve));
+    // Seconde connexion : insère un souhait dans la catégorie sans valider (verrou de clé sur la catégorie).
+    const holder = codeOf(
+      db.asUser(f.userA2, async (tx) => {
+        await tx.execute(sql`
+          insert into wishlist_items (workspace_id, title, category_id)
+          values (${f.workspaceA}::uuid, 'Concurrent', ${created.id}::uuid)`);
+        held();
+        await gate;
+      }),
+    );
+    let setPid: (pid: number) => void = () => {};
+    const pid = new Promise<number>((resolve) => (setPid = resolve));
+    let blocked = false;
+    let waiter: Promise<string> | null = null;
+    try {
+      await Promise.race([holding, holder]);
+      waiter = codeOf(
+        db.asUser(f.userA, async (tx) => {
+          const { rows } = await tx.execute<{ pid: number }>(
+            sql`select pg_backend_pid() as pid`,
+          );
+          setPid(rows[0]!.pid);
+          await removeCategory(f.workspaceA, "wishlist", created.id, tx);
+        }),
+      );
+      void waiter.then(() => setPid(-1));
+      blocked = await waitForLockWait(owner, await pid, "transactionid");
+    } finally {
+      release();
+    }
+    const codes = [await holder, await waiter!];
+
+    expect(blocked).toBe(true);
+    expect(codes).toEqual(["ok", "category_in_use"]);
+    expect((await rowsOf(f.workspaceA, "wishlist")).map((r) => r.id)).toContain(
+      created.id,
+    );
+    const { rows } = await owner.query(
+      `select category_id from wishlist_items where title = 'Concurrent' and workspace_id = $1`,
+      [f.workspaceA],
+    );
+    expect(rows[0]?.category_id).toBe(created.id);
   });
 
   it("refuse une catégorie inconnue, ou d'une autre liste (category_not_found)", async () => {

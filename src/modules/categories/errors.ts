@@ -10,7 +10,7 @@ export type CategoriesErrorCode =
   | "label_too_long"
   /** Catégorie introuvable dans ce workspace et cette liste. */
   | "category_not_found"
-  /** « Autre » ne se renomme pas en rien et ne se supprime pas. */
+  /** « Autre » ne se supprime pas. */
   | "other_protected"
   /** Une catégorie sans clé ne peut pas revenir au libellé traduit (elle n'en a pas). */
   | "label_required"

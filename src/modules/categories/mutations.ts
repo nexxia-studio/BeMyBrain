@@ -20,10 +20,12 @@ import { parseSaveCategoryInput, type SaveCategoryInput } from "./schemas";
 // `key` n'est écrite que par ensureBaseCategories, depuis base.ts : jamais depuis un paramètre.
 
 /**
- * Pose les catégories de base de la liste, une fois par workspace : ON CONFLICT (workspace_id, kind, key)
- * DO NOTHING, donc idempotent, y compris pour deux appels simultanés (le second attend le COMMIT du
- * premier, puis ne fait rien ; mêmes lignes dans le même ordre, pas d'interblocage). À appeler avant tout
- * ajout d'élément (`category_id` est NOT NULL).
+ * Pose le jeu de base de la liste UNE fois par workspace, et garantit « Autre ». Le jeu complet n'est posé
+ * que si le workspace n'a encore aucune catégorie de cette liste : une catégorie de base supprimée par
+ * Antoine ne revient donc jamais. Ensuite seule « Autre » (clé `other`, indestructible) est rétablie si elle
+ * manque. Idempotent, y compris pour deux appels simultanés : ON CONFLICT (workspace_id, kind, key) DO
+ * NOTHING (le second attend le COMMIT du premier, puis ne fait rien ; mêmes lignes dans le même ordre, pas
+ * d'interblocage). À appeler avant tout ajout d'élément (`category_id` est NOT NULL).
  */
 export async function ensureBaseCategories(
   workspaceId: string,
@@ -33,12 +35,21 @@ export async function ensureBaseCategories(
   const workspace = parseWorkspace(workspaceId);
   const k = parseKind(kind);
   const rows = BASE_CATEGORY_KEYS[k].map(
-    (key, position) =>
-      sql`(${workspace}::uuid, ${k}::text, ${key}::text, ${position}::integer)`,
+    (key, position) => sql`(${key}::text, ${position}::integer)`,
   );
   await tx.execute(sql`
     insert into ${listCategories} (workspace_id, kind, key, position)
-    values ${sql.join(rows, sql`, `)}
+    select ${workspace}::uuid, ${k}::text, v.key, v.position
+    from (values ${sql.join(rows, sql`, `)}) as v(key, position)
+    where not exists (
+      select 1 from ${listCategories}
+      where workspace_id = ${workspace}::uuid and kind = ${k}::text)
+    on conflict (workspace_id, kind, key) do nothing`);
+  await tx.execute(sql`
+    insert into ${listCategories} (workspace_id, kind, key, position)
+    select ${workspace}::uuid, ${k}::text, ${OTHER_KEY}::text, coalesce(max(position), -1) + 1
+    from ${listCategories}
+    where workspace_id = ${workspace}::uuid and kind = ${k}::text
     on conflict (workspace_id, kind, key) do nothing`);
 }
 
@@ -57,6 +68,8 @@ export async function saveCategory(
   const { id, kind, name } = parseSaveCategoryInput(input);
 
   if (id === undefined) {
+    // Jeu de base posé avant la première création : sinon il arriverait après elle, avec une position en doublon.
+    await ensureBaseCategories(workspace, kind, tx);
     const result = await tx.execute<{
       id: string;
       kind: string;
@@ -119,7 +132,8 @@ export async function removeCategory(
   if (!category) throw new CategoriesError("category_not_found");
   if (category.key === OTHER_KEY) throw new CategoriesError("other_protected");
 
-  // « Autre » existe toujours avant de reclasser (jeu de base posé si ce n'est pas déjà fait).
+  // « Autre » existe toujours avant de reclasser (rétablie seule si elle manque : aucune autre catégorie
+  // de base supprimée ne revient).
   await ensureBaseCategories(workspace, k, tx);
   const [other] = await tx
     .select({ id: listCategories.id })

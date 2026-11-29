@@ -14,11 +14,11 @@ export function cleanCategoryName(name: unknown): string {
   if (typeof name !== "string") throw new CategoriesError("invalid_params");
   const clean = name
     .normalize("NFC")
-    .replace(/­/gu, "")
+    .replace(/\u00AD/gu, "")
     .replace(/\s+/gu, " ")
     .trim();
   const withoutZwj = clean.replace(
-    /(?<=\p{Extended_Pictographic}[\u{FE0F}\u{1F3FB}-\u{1F3FF}]*)‍(?=\p{Extended_Pictographic})/gu,
+    /(?<=\p{Extended_Pictographic}[\u{FE0F}\u{1F3FB}-\u{1F3FF}]*)\u200D(?=\p{Extended_Pictographic})/gu,
     "",
   );
   if (/[\p{Cc}\p{Cf}]/u.test(withoutZwj)) {

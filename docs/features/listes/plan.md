@@ -313,6 +313,7 @@
 - `shopping.listItems` est ouvert au canal assistant : délimiter les données, marquer `addedByGuest` ou exclure les articles invités avant tout branchement de l'assistant (reprise l.133).
 - `pnpm test:build` à jouer avant la PR B (`initial-bundle`, `share-qr-bundle`).
 - Rotation de `SHARE_TOKEN_KEY` avec outil de re-chiffrement (le format `v1.` le permet).
+- Plafond du nombre de catégories par liste (`list_categories`, création sans limite aujourd'hui) : à poser avant le registre d'actions et l'assistant, comme `MAX_ITEMS_PER_LIST` (compté sous verrou consultatif du workspace).
 - Jeton dans le fragment d'URL si l'usage s'étend à des tiers moins proches (spec Q13).
 - `list_categories.key` : CHECK limité aux clés de base connues.
 - `char_length(title) <= 120` en plus du `btrim` (déjà dans le CHECK de titre : à vérifier sur wishlist et bucket).

@@ -137,6 +137,16 @@ describe("listCategoriesOf", () => {
 });
 
 describe("getCategory", () => {
+  it("refuse un id qui n'est pas un uuid, sans requête", async () => {
+    const code = await codeOf(
+      db.asUser(f.userA, (tx) =>
+        getCategory(f.workspaceA, "wishlist", "pas-un-uuid", tx),
+      ),
+    );
+
+    expect(code).toBe("invalid_params");
+  });
+
   it("rend la catégorie du workspace, null pour un kind qui ne correspond pas", async () => {
     const found = await db.asUser(f.userA, (tx) =>
       getCategory(f.workspaceA, "bucket", l.bucketCategoryA, tx),
