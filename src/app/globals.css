@@ -404,6 +404,15 @@
   }
 }
 
+/* Barre d'onglets : glisse hors de l'écran au défilement vers le bas (état : feedback). En mouvement réduit, la
+   règle globale ci-dessous coupe la transition : elle apparaît et disparaît sans glisser. */
+[data-tab-bar] {
+  transition: translate 250ms var(--ease-out-expo);
+}
+[data-tab-bar][data-hidden="true"] {
+  translate: 0 calc(100% + var(--tabbar-offset) + 16px);
+}
+
 /* Mouvement réduit : rien ne glisse, rien ne boucle (Motion et GSAP coupent aussi de leur côté). */
 @media (prefers-reduced-motion: reduce) {
   *,

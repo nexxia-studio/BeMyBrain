@@ -13,6 +13,7 @@ import type { Side } from "@/modules/core/sides";
 
 import { NavLink } from "./NavLink";
 import { isActivePath, navItemsFor } from "./nav-items";
+import { useTabBarHidden } from "./TabBarVisibility";
 
 type TabBarProps = {
   /** Côté actif (lu par le layout) : Listes n'existe que côté Privé. */
@@ -24,6 +25,7 @@ export function TabBar({ side, className }: TabBarProps) {
   const t = useTranslations("shell");
   const tQuickAdd = useTranslations("quickAdd");
   const pathname = usePathname();
+  const hidden = useTabBarHidden();
 
   const items = navItemsFor(side);
   const half = Math.ceil(items.length / 2);
@@ -55,6 +57,9 @@ export function TabBar({ side, className }: TabBarProps) {
 
   return (
     <div
+      data-tab-bar
+      data-hidden={hidden ? "true" : undefined}
+      inert={hidden}
       className={cn(
         "fixed inset-x-0 bottom-tabbar-offset z-(--z-tabbar) pr-safe-right pl-safe-left",
         className,
