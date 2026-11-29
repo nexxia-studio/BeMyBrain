@@ -1,3 +1,5 @@
+import { cleanText } from "@/modules/core/clean-text";
+
 import { CategoriesError } from "./errors";
 
 // Logique pure des libellés de catégorie : sans base, testable seule.
@@ -11,26 +13,11 @@ export const CATEGORY_NAME_MAX = 40;
  * Même règle que cleanLabel du module shopping.
  */
 export function cleanCategoryName(name: unknown): string {
-  if (typeof name !== "string") throw new CategoriesError("invalid_params");
-  const clean = name
-    .normalize("NFC")
-    .replace(/\u00AD/gu, "")
-    .replace(/\s+/gu, " ")
-    .trim();
-  const withoutZwj = clean.replace(
-    /(?<=\p{Extended_Pictographic}[\u{FE0F}\u{1F3FB}-\u{1F3FF}]*)\u200D(?=\p{Extended_Pictographic})/gu,
-    "",
-  );
-  if (/[\p{Cc}\p{Cf}]/u.test(withoutZwj)) {
-    throw new CategoriesError("invalid_params");
-  }
-  if (!/[\p{L}\p{N}\p{P}\p{S}]/u.test(clean)) {
-    throw new CategoriesError("invalid_params");
-  }
-  if ([...clean].length > CATEGORY_NAME_MAX) {
-    throw new CategoriesError("label_too_long");
-  }
-  return clean;
+  return cleanText(name, {
+    max: CATEGORY_NAME_MAX,
+    invalid: () => new CategoriesError("invalid_params"),
+    tooLong: () => new CategoriesError("label_too_long"),
+  });
 }
 
 export type CategoryLabelSource = {

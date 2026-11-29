@@ -7,6 +7,7 @@ import {
   shoppingItems,
   shoppingLists,
 } from "@/db/schema/shopping";
+import { cleanText } from "@/modules/core/clean-text";
 import { uuidSchema } from "@/modules/core/schemas";
 
 import { AISLE_KEYS, type AisleKey } from "./aisles";
@@ -45,25 +46,11 @@ export type ListRef = { id: string; name: string; rev: number };
  * label_too_long. Longueur en caractères NFC (comme char_length côté base, qui reçoit la forme NFC).
  */
 export function cleanLabel(label: unknown): string {
-  if (typeof label !== "string") throw new ShoppingError("invalid_params");
-  const clean = label
-    .normalize("NFC")
-    .replace(/\u00AD/gu, "")
-    // ZWJ entre deux pictogrammes (emoji composés) : conservé ; ailleurs il reste refusé (\p{Cf}).
-    .replace(/\s+/gu, " ")
-    .trim();
-  // Les blancs (tabulation, saut de ligne) sont déjà devenus des espaces ; reste NUL, cloche, DEL, etc.
-  const withoutZwj = clean.replace(
-    /(?<=\p{Extended_Pictographic}[\u{FE0F}\u{1F3FB}-\u{1F3FF}]*)\u200D(?=\p{Extended_Pictographic})/gu,
-    "",
-  );
-  if (/[\p{Cc}\p{Cf}]/u.test(withoutZwj)) throw new ShoppingError("invalid_params");
-  if (!/[\p{L}\p{N}\p{P}\p{S}]/u.test(clean)) {
-    throw new ShoppingError("invalid_params");
-  }
-  const length = [...clean].length;
-  if (length > MAX_LABEL_LENGTH) throw new ShoppingError("label_too_long");
-  return clean;
+  return cleanText(label, {
+    max: MAX_LABEL_LENGTH,
+    invalid: () => new ShoppingError("invalid_params"),
+    tooLong: () => new ShoppingError("label_too_long"),
+  });
 }
 
 /**

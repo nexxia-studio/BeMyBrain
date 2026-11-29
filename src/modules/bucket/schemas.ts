@@ -1,3 +1,5 @@
+import { cleanText } from "@/modules/core/clean-text";
+
 import { BucketError, parseCategoryId } from "./errors";
 
 // Entrées de la bucket list, validées à la main (pas de zod : même contrat que le module categories).
@@ -6,32 +8,16 @@ import { BucketError, parseCategoryId } from "./errors";
 
 export const TITLE_MAX = 120;
 
-// raccourci: règle de nettoyage recopiée de cleanLabel (shopping) et cleanCategoryName (categories), qui
-// codent chacune leur limite et leur classe d'erreur — à factoriser dans core quand un quatrième module en a besoin.
 /**
- * Intitulé : NFC, espaces réduits, bords retirés, U+00AD retiré. Refus (invalid_params) : caractère de
- * contrôle (\p{Cc}), caractère de format invisible (\p{Cf}) sauf U+200D entre deux pictogrammes, intitulé
- * sans caractère visible. Plus de 120 caractères (NFC, comme char_length côté base) → title_too_long.
+ * Intitulé : règle partagée (cleanText) ; plus de 120 caractères (NFC, comme char_length côté base) →
+ * title_too_long, tout autre refus → invalid_params.
  */
 export function cleanTitle(title: unknown): string {
-  if (typeof title !== "string") throw new BucketError("invalid_params");
-  const clean = title
-    .normalize("NFC")
-    .replace(/\u00AD/gu, "")
-    .replace(/\s+/gu, " ")
-    .trim();
-  const withoutZwj = clean.replace(
-    /(?<=\p{Extended_Pictographic}[\u{FE0F}\u{1F3FB}-\u{1F3FF}]*)\u200D(?=\p{Extended_Pictographic})/gu,
-    "",
-  );
-  if (/[\p{Cc}\p{Cf}]/u.test(withoutZwj)) {
-    throw new BucketError("invalid_params");
-  }
-  if (!/[\p{L}\p{N}\p{P}\p{S}]/u.test(clean)) {
-    throw new BucketError("invalid_params");
-  }
-  if ([...clean].length > TITLE_MAX) throw new BucketError("title_too_long");
-  return clean;
+  return cleanText(title, {
+    max: TITLE_MAX,
+    invalid: () => new BucketError("invalid_params"),
+    tooLong: () => new BucketError("title_too_long"),
+  });
 }
 
 const ISO_DAY = /^([0-9]{4})-([0-9]{2})-([0-9]{2})$/;
