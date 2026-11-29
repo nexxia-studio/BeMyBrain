@@ -14,6 +14,7 @@ Fusionner la PR B après CI verte et relecture d'Antoine, puis le geste ci-desso
 1. Fusionner la PR B ; attendre « Migration production (job) » vert et le déploiement de production.
 2. Actions → « Poser le mot de passe app_guest » → Run workflow sur `main` : pose le mot de passe, `DATABASE_GUEST_URL` (Production, Sensitive) et redéploie. Aucun geste dans Neon ni Vercel (détail : `docs/runbooks/partage-liste.md`).
 3. Pare-feu Vercel, Path commence par `/l/` : GET 60/min et POST 10/min par IP, deux règles (détail et test : même runbook).
+4. Essais de la page invitée en production, après 1 à 3 seulement (pas sur la preview, protégée par la connexion Vercel) ; repli : révoquer le lien (`docs/features/listes/qa-report.md`).
 
 ## Règles et tests rouges
 - Jamais `pnpm db:migrate:test` avant la fusion de la PR qui porte la migration.

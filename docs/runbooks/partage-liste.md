@@ -2,6 +2,14 @@
 
 **Créé le** : 2026-11-29 · **Feature** : `docs/features/listes/plan.md` (PR B, tâches 18 à 35) · Aucune valeur de secret n'est écrite ici.
 
+## Ordre des étapes post-fusion (décision d'Antoine, 2026-11-29)
+Les essais de la page invitée ne se font PAS sur la preview (protégée par la connexion Vercel : un invité n'y accède pas). Ils se font en production, juste après la fusion de la PR B, dans cet ordre :
+1. Fusionner la PR B ; « Migration production (job) » vert, déploiement de production fait.
+2. Workflow « Poser le mot de passe app_guest » (détail ci-dessous), vert jusqu'au redéploiement.
+3. Pare-feu Vercel `/l/*` posé et testé (section plus bas) : jamais d'essai avant, la page invitée est publique.
+4. Essais en production (liste plus bas : QR, ajout, cochage, régénérer/révoquer, synchro), avec un lien créé pour l'occasion.
+5. Repli : au moindre doute (page invitée qui répond mal, limite de débit absente, comportement inattendu), révoquer le lien depuis la feuille Partager (« Révoquer le lien ») : `/l/<jeton>` répond alors « lien invalide », identique à un lien inconnu, et la page n'expose plus rien. Si la feuille est inutilisable, retirer `DATABASE_GUEST_URL` de Vercel Production et redéployer : la page invitée affiche sa page d'erreur neutre, le reste de l'app tourne.
+
 ## Geste post-fusion (production) : un workflow, aucun geste manuel
 1. Fusionner la PR B ; attendre « Migration production (job) » vert (crée `app_guest` sans mot de passe) et le déploiement de production.
 2. GitHub → Actions → « Poser le mot de passe app_guest » → Run workflow, branche `main`. Il tourne dans l'environnement `production` (approbation éventuelle).
@@ -25,7 +33,8 @@ Déjà posées (tâche 18) : `ABLY_API_KEY` (une par environnement) et `SHARE_TO
 - Formule gratuite : réponse 403 (Deny), pas 429.
 - Test après chaque changement : 60 GET de `/l/<jeton inconnu>` passent et le 61ᵉ est refusé en 403 ; 10 POST passent et le 11ᵉ est refusé en 403.
 
-## Essais iPhone d'Antoine (à faire, non joués)
+## Essais iPhone d'Antoine, en production (à faire après les étapes 1 à 3, non joués)
+Synchro (4 et 9) : dépend de la décision sur Ably (package `ably` refusé par un compte MAU, code 40168) ; sans elle, les essais 1 à 3, 5 à 8 se jouent, la synchro est signalée en échec.
 1. Partage depuis la feuille « Partager » : copier, feuille native « Envoyer le lien » (fermeture sans erreur).
 2. Scan du QR avec l'appareil photo d'un autre téléphone : ouvre `/l/<jeton>`.
 3. Page invitée sans compte : ajout enchaîné (clavier ouvert, pas de zoom, pas de saut), cochage.
