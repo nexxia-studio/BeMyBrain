@@ -52,18 +52,29 @@ export async function sweepOrphanFixtures(
   { olderThanMs = DEFAULT_OLDER_THAN_MS }: { olderThanMs?: number } = {},
 ): Promise<number> {
   const cutoff = new Date(Date.now() - olderThanMs);
-  const found = await ownerPool.query<{ id: string }>(
-    "select id from workspaces where name ~ $1 and created_at < $2",
+  // Le SQL n'est qu'un pré-filtre ; le filtre réel est celui, testé, de isFixtureName et isOlderThan.
+  const found = await ownerPool.query<{
+    id: string;
+    name: string;
+    created_at: Date;
+  }>(
+    "select id, name, created_at from workspaces where name ~ $1 and created_at < $2",
     [FIXTURE_NAME_SQL, cutoff],
   );
-  const ids = found.rows.map((row) => row.id);
+  const ids = found.rows
+    .filter(
+      (row) =>
+        isFixtureName(row.name) &&
+        isOlderThan(new Date(row.created_at), olderThanMs),
+    )
+    .map((row) => row.id);
   if (ids.length === 0) return 0;
   for (const table of DELETE_ORDER) {
     await ownerPool.query(`delete from ${table} where workspace_id = any($1)`, [
       ids,
     ]);
   }
-  // Nom revérifié à la suppression : un workspace renommé entre-temps reste.
+  // Nom revérifié à la suppression (même motif, côté SQL) : un workspace renommé entre-temps reste.
   const deleted = await ownerPool.query(
     "delete from workspaces where id = any($1) and name ~ $2",
     [ids, FIXTURE_NAME_SQL],

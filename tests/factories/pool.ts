@@ -38,7 +38,10 @@ export function createTestPool(
   return pool;
 }
 
-/** Enveloppe `pool.query` : une erreur brute du pilote devient une `TaggedDbError`. */
+/**
+ * Enveloppe `pool.query` : une erreur brute du pilote devient une `TaggedDbError`. N'enveloppe QUE `pool.query` :
+ * le `client.query` d'un client obtenu par `connect()` (transactions) reste brut, à envelopper par l'appelant.
+ */
 export function tagQueryErrors(pool: Pool): Pool {
   const raw = pool.query.bind(pool) as (...args: unknown[]) => Promise<unknown>;
   (pool as unknown as { query: unknown }).query = async (

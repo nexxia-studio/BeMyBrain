@@ -21,6 +21,9 @@ const old = randomUUID();
 const recent = randomUUID();
 const lookalike = randomUUID();
 const oldContext = randomUUID();
+const oldTask = randomUUID();
+const oldList = randomUUID();
+const oldItem = randomUUID();
 const ids = [old, recent, lookalike];
 
 async function exists(id: string): Promise<boolean> {
@@ -47,6 +50,22 @@ beforeAll(async () => {
     `insert into contexts (id, workspace_id, name, kind, position) values ($1, $2, 'ctx', 'private', 0)`,
     [oldContext, old],
   );
+  // Une tâche (FK vers contexts) et une liste de Courses avec un article (FK composite vers la liste) :
+  // le balayage échoue en 23503 si DELETE_ORDER met un parent avant son enfant.
+  await owner.query(
+    `insert into tasks (id, workspace_id, side, context_id, parent_id, title, origin, created_by, deleted_at)
+     values ($1, $2, 'private', $3, null, 'Ancienne', 'app', $4, null)`,
+    [oldTask, old, oldContext, randomUUID()],
+  );
+  await owner.query(
+    `insert into shopping_lists (id, workspace_id, name) values ($1, $2, 'Courses')`,
+    [oldList, old],
+  );
+  await owner.query(
+    `insert into shopping_items (id, workspace_id, list_id, label, aisle_key, checked_at)
+     values ($1, $2, $3, 'pommes', 'produce', null)`,
+    [oldItem, old, oldList],
+  );
   await owner.query(
     `insert into workspace_members (workspace_id, user_id, role, locale) values ($1, $2, 'owner', 'fr')`,
     [old, randomUUID()],
@@ -55,6 +74,11 @@ beforeAll(async () => {
 
 afterAll(async () => {
   try {
+    for (const table of ["shopping_items", "shopping_lists", "tasks"]) {
+      await owner.query(`delete from ${table} where workspace_id = any($1)`, [
+        ids,
+      ]);
+    }
     await owner.query("delete from contexts where workspace_id = any($1)", [
       ids,
     ]);
@@ -81,5 +105,15 @@ describe("balayage des workspaces de fixture orphelins", () => {
       oldContext,
     ]);
     expect(ctx.rows).toHaveLength(0);
+    for (const [table, id] of [
+      ["tasks", oldTask],
+      ["shopping_lists", oldList],
+      ["shopping_items", oldItem],
+    ] as const) {
+      const rows = await owner.query(`select 1 from ${table} where id = $1`, [
+        id,
+      ]);
+      expect(rows.rows).toHaveLength(0);
+    }
   });
 });

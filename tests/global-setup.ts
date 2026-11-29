@@ -1,6 +1,8 @@
 import { createOwnerPool } from "./factories/core";
 import { sweepOrphanFixtures } from "./factories/sweep-fixtures";
 
+const SWEEP_TIMEOUT_MS = 10_000;
+
 // Balaye les workspaces de fixture orphelins (plus d'une heure) avant la suite. Seulement si l'URL
 // propriétaire de test est définie ; vitest.config.mts a déjà refusé une URL qui vise la production ou
 // la branche locale. Au mieux : un échec est signalé par son étiquette et ne bloque jamais la suite.
@@ -8,8 +10,18 @@ export default async function setup(): Promise<void> {
   const ownerUrl = process.env.DATABASE_TEST_URL;
   if (!ownerUrl) return;
   const pool = createOwnerPool(ownerUrl);
+  let timer: NodeJS.Timeout | undefined;
   try {
-    const count = await sweepOrphanFixtures(pool);
+    // Au mieux et borné : une base lente ou en veille ne retarde jamais la suite de plus de ce délai.
+    const count = await Promise.race([
+      sweepOrphanFixtures(pool),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(Object.assign(new Error("délai"), { code: "délai" })),
+          SWEEP_TIMEOUT_MS,
+        );
+      }),
+    ]);
     if (count > 0)
       console.log(
         `Balayage : ${count} workspace(s) de fixture orphelin(s) supprimé(s).`,
@@ -20,6 +32,11 @@ export default async function setup(): Promise<void> {
       `Balayage des fixtures ignoré (${typeof tag === "string" ? tag : "erreur"}).`,
     );
   } finally {
-    await pool.end().catch(() => undefined);
+    clearTimeout(timer);
+    // Pas d'attente sur un pool bloqué : fermeture au mieux, bornée aussi.
+    await Promise.race([
+      pool.end().catch(() => undefined),
+      new Promise((resolve) => setTimeout(resolve, 2_000).unref()),
+    ]);
   }
 }

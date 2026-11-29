@@ -41,7 +41,6 @@ if (!ownerUrl || !guestUrl || !backendUrl) {
 }
 
 const owner = createTestPool(ownerUrl, { max: 2, tagErrors: true });
-owner.on("error", () => {});
 const guest = createGuestPool(guestUrl);
 const db = createTestUserDb(backendUrl);
 

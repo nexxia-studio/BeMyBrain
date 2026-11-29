@@ -5,10 +5,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 
-import { Pool } from "@neondatabase/serverless";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 
 import { childGuardEnv } from "../factories/child-guard";
+import { createTestPool } from "../factories/pool";
 import type { ChildMessage } from "../factories/frozen-pool-child.mts";
 
 // BRAIN-50 : connexions du pool tuées pendant la pause d'une fonction Vercel, prêtées au réveil.
@@ -41,9 +41,8 @@ const CHILD = join(import.meta.dirname, "../factories/frozen-pool-child.mts");
 // Neon froid : ~1 s de réveil du compute, plus le démarrage de tsx.
 const TIMEOUT = 30_000;
 
-const killer = new Pool({ connectionString: directBackendUrl, max: 1 });
-// Une erreur du pilote porte son client (hôte, mot de passe) : jamais remontée telle quelle à Vitest.
-killer.on("error", () => undefined);
+// Une erreur du pilote porte son client (hôte, mot de passe) : createTestPool la journalise sans la remonter.
+const killer = createTestPool(directBackendUrl, { max: 1 });
 const dir = mkdtempSync(join(tmpdir(), "brain-50-"));
 let child: ChildProcess | undefined;
 

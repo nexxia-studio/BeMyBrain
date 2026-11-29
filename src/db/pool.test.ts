@@ -1,7 +1,7 @@
 // @vitest-environment node
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 
-import { CONNECTION_TIMEOUT_MS, createPool } from "./pool";
+import { CONNECTION_TIMEOUT_MS, createPool, type PoolRole } from "./pool";
 
 // BRAIN-51 : rôle en union fermée (jamais une chaîne libre dans le journal), délai de connexion borné.
 const URL = "postgres://u:motdepasse-secret@ep-secret-host.example/db";
@@ -19,10 +19,9 @@ describe("createPool", () => {
     await pool.end();
   });
 
-  it("refuse une chaîne libre comme rôle (union fermée)", async () => {
-    // @ts-expect-error « libre » n'est pas un rôle connu
-    const pool = createPool(URL, "libre");
-    await pool.end();
+  it("type le rôle en union fermée (une chaîne libre est refusée à la compilation)", () => {
+    expectTypeOf(createPool).parameter(1).toEqualTypeOf<PoolRole>();
+    expectTypeOf<"libre">().not.toExtend<PoolRole>();
   });
 
   it("journalise un nom de rôle fixe, sans l'erreur du pilote", async () => {

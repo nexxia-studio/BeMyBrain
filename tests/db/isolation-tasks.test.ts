@@ -79,6 +79,9 @@ async function countAll(db: PoolClient, workspaceIds: string[]) {
   };
 }
 
+// Tâches de B dans la fixture (taskB, subtaskB) : même valeur que le témoin de lecture ci-dessus.
+const NB_TASKS_B = 2;
+
 async function rowCount(db: PoolClient, sql: string, params: unknown[]) {
   return (await db.query(sql, params)).rowCount;
 }
@@ -302,32 +305,21 @@ describe("isolation de tasks, tags, task_tags : modification et suppression", ()
   );
 
   // Instruction sans WHERE ni RETURNING : la policy SELECT ne peut pas « cacher » une cible choisie par un
-  // id. L'utilisateur de B n'atteint que les lignes de B (le nombre affecté est celui des lignes de B),
-  // celles de A restent intactes à la relecture propriétaire (la transaction de B est annulée : la
-  // relecture prouve l'absence d'effet pendant l'instruction par le décompte, pas après coup).
+  // id. L'utilisateur de B n'atteint que ses propres lignes : le nombre affecté est celui des tâches de B
+  // de la fixture (la transaction d'asUser est annulée : aucune relecture après coup ne prouverait quoi que ce soit).
   it.each([
     ["la clé d'ordre", "update tasks set sort_key = 'a1'"],
     ["le rattachement parent", "update tasks set parent_id = null"],
   ])(
     "UPDATE de %s sans WHERE ni RETURNING par l'utilisateur de B : n'affecte que les lignes de B",
     async (_label, sql) => {
-      const before = await owner.query(
-        "select id, sort_key, parent_id from tasks where workspace_id = $1 order by id",
-        [f.workspaceA],
-      );
-
       const { ownRows, affected } = await asUser(f.userB, async (db) => ({
         ownRows: await countByWorkspace(db, "tasks", [f.workspaceB]),
-        affected: await rowCount(db, sql, []),
+        affected: await tagged(rowCount(db, sql, [])),
       }));
 
-      const after = await owner.query(
-        "select id, sort_key, parent_id from tasks where workspace_id = $1 order by id",
-        [f.workspaceA],
-      );
-      expect(before.rows.length).toBeGreaterThan(0);
+      expect(ownRows).toBe(NB_TASKS_B);
       expect(affected).toBe(ownRows);
-      expect(after.rows).toEqual(before.rows);
     },
   );
 
