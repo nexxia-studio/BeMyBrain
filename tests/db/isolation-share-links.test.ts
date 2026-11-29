@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { randomUUID } from "node:crypto";
-import { Pool, type PoolClient } from "@neondatabase/serverless";
+import { type PoolClient } from "@neondatabase/serverless";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { createAsUser } from "../factories/backend-tx";
@@ -32,6 +32,7 @@ import {
   insertShoppingFixture,
   newShoppingFixture,
 } from "../factories/shopping";
+import { createTestPool } from "../factories/pool";
 
 // Isolation et contraintes de shopping_share_links (drizzle/0012, ADR-002), en app_backend, claims posés à
 // la main, AUCUN filtre applicatif. Chaque transaction d'app_backend est annulée ; les lignes de départ
@@ -49,8 +50,8 @@ if (!ownerUrl || !backendUrl) {
   );
 }
 
-const owner = new Pool({ connectionString: ownerUrl, max: 1 });
-const backend = new Pool({ connectionString: backendUrl, max: 2 });
+const owner = createTestPool(ownerUrl, { max: 1, tagErrors: true });
+const backend = createTestPool(backendUrl, { max: 2 });
 const f = newCoreFixture();
 const s = newShoppingFixture();
 const l = newShareLinkFixture();

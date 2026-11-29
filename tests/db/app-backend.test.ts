@@ -1,10 +1,11 @@
 // @vitest-environment node
-import { Pool } from "@neondatabase/serverless";
+import type { Pool } from "@neondatabase/serverless";
 import { sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 
 import { createPooledDb } from "@/db/transaction-retry";
 import { createWithUserDb, type VerifiedClaims } from "@/db/user-db";
+import { createTestPool } from "../factories/pool";
 
 const url = process.env.DATABASE_TEST_AUTHENTICATED_URL;
 if (!url) {
@@ -28,7 +29,7 @@ function directUrl(): string {
 
 // Un pool à une seule connexion par test : ce qui suit la transaction relit la même connexion.
 async function withSingleConnection<T>(run: (pool: Pool) => Promise<T>) {
-  const pool = new Pool({ connectionString: url, max: 1 });
+  const pool = createTestPool(url!, { max: 1 });
   try {
     return await run(pool);
   } finally {
@@ -64,7 +65,7 @@ describe("withUserDb sur la branche de test", () => {
   it("sur un backend Postgres neuf, l'identité est visible dès la première transaction", async () => {
     // Endpoint direct (sans -pooler) : une connexion neuve = un backend neuf, où pg_session_jwt
     // n'est pas encore chargée (voir withUserDb).
-    const pool = new Pool({ connectionString: directUrl(), max: 1 });
+    const pool = createTestPool(directUrl(), { max: 1 });
 
     const uid = await withUserDbOn(pool)("jeton-déjà-vérifié", async (tx) => {
       const result = await tx.execute<{ uid: string | null }>(
@@ -77,7 +78,7 @@ describe("withUserDb sur la branche de test", () => {
   });
 
   it("pg_session_jwt perd les claims au premier appel d'un backend neuf — si ce test échoue, Neon a corrigé l'extension : l'appel d'amorçage de withUserDb (src/db/user-db.ts) peut être retiré", async () => {
-    const pool = new Pool({ connectionString: directUrl(), max: 1 });
+    const pool = createTestPool(directUrl(), { max: 1 });
     const client = await pool.connect();
 
     let uid: string | null;

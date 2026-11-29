@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { Pool, type PoolClient } from "@neondatabase/serverless";
+import { type PoolClient } from "@neondatabase/serverless";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import {
@@ -9,6 +9,7 @@ import {
 } from "../factories/core";
 import { createAsUser } from "../factories/backend-tx";
 import { rejectionTag } from "../factories/error-tag";
+import { createTestPool } from "../factories/pool";
 
 // Isolation au niveau de la base (ADR-002) : assertions en app_backend, claims posés à la main,
 // AUCUN filtre applicatif. Les clauses `id = any(...)` ne font que restreindre aux lignes de ce run.
@@ -25,8 +26,8 @@ const INSUFFICIENT_PRIVILEGE = "42501"; // GRANT absent ou WITH CHECK de la RLS
 const CHECK_VIOLATION = "23514";
 const UNIQUE_VIOLATION = "23505";
 
-const owner = new Pool({ connectionString: ownerUrl, max: 1 });
-const backend = new Pool({ connectionString: backendUrl, max: 2 });
+const owner = createTestPool(ownerUrl, { max: 1, tagErrors: true });
+const backend = createTestPool(backendUrl, { max: 2 });
 const f = newCoreFixture();
 
 beforeAll(() => insertCoreFixture(owner, f));

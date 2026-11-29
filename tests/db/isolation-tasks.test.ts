@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { Pool, type PoolClient } from "@neondatabase/serverless";
+import { type PoolClient } from "@neondatabase/serverless";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import {
@@ -17,6 +17,7 @@ import {
   tagged,
 } from "../factories/refusal";
 import { insertTasksFixture, newTasksFixture } from "../factories/tasks";
+import { createTestPool } from "../factories/pool";
 
 // Isolation de la to-do au niveau de la base (ADR-002) : tasks, tags, task_tags, en app_backend,
 // claims posés à la main, AUCUN filtre applicatif. Les clauses `= any(...)` ne font que restreindre
@@ -36,8 +37,8 @@ const INSUFFICIENT_PRIVILEGE = "42501";
 const RLS_REFUSAL = /row-level security/;
 const FOREIGN_KEY_VIOLATION = "23503";
 
-const owner = new Pool({ connectionString: ownerUrl, max: 1 });
-const backend = new Pool({ connectionString: backendUrl, max: 2 });
+const owner = createTestPool(ownerUrl, { max: 1, tagErrors: true });
+const backend = createTestPool(backendUrl, { max: 2 });
 const f = newCoreFixture();
 const t = newTasksFixture();
 

@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { randomUUID } from "node:crypto";
 
-import { Pool, type PoolClient } from "@neondatabase/serverless";
+import { type PoolClient } from "@neondatabase/serverless";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { createAsUser } from "../factories/backend-tx";
@@ -22,6 +22,7 @@ import {
   UNIQUE_VIOLATION,
 } from "../factories/refusal";
 import { insertTasksFixture, newTasksFixture } from "../factories/tasks";
+import { createTestPool } from "../factories/pool";
 
 // Isolation et contraintes de task_relations (drizzle/0009, ADR-002), en app_backend, claims posés à la
 // main, AUCUN filtre applicatif. Les clauses `= any(...)` ne font que restreindre aux lignes de ce run.
@@ -38,8 +39,8 @@ if (!ownerUrl || !backendUrl) {
   );
 }
 
-const owner = new Pool({ connectionString: ownerUrl, max: 1 });
-const backend = new Pool({ connectionString: backendUrl, max: 2 });
+const owner = createTestPool(ownerUrl, { max: 1, tagErrors: true });
+const backend = createTestPool(backendUrl, { max: 2 });
 const f = newCoreFixture();
 const t = newTasksFixture();
 /** relation de A : taskA bloque subtaskA */

@@ -1,5 +1,4 @@
 // @vitest-environment node
-import { Pool } from "@neondatabase/serverless";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import {
@@ -22,6 +21,7 @@ import {
   insertShoppingFixture,
   newShoppingFixture,
 } from "../factories/shopping";
+import { createTestPool } from "../factories/pool";
 
 // Lectures de l'invité (drizzle/0013, spec « Mécanisme exact »), en app_guest : aucun droit de table, deux
 // fonctions du schéma guest. Ces tests exigent la migration 0013 ET DATABASE_TEST_GUEST_URL : rouges en
@@ -37,7 +37,7 @@ if (!ownerUrl || !guestUrl) {
   );
 }
 
-const owner = new Pool({ connectionString: ownerUrl, max: 1 });
+const owner = createTestPool(ownerUrl, { max: 1, tagErrors: true });
 const guest = createGuestPool(guestUrl);
 const f = newCoreFixture();
 const s = newShoppingFixture();

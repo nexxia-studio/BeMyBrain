@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { Pool, type PoolClient } from "@neondatabase/serverless";
+import { type PoolClient } from "@neondatabase/serverless";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import {
@@ -10,6 +10,7 @@ import {
 } from "../factories/core";
 import { createAsUser } from "../factories/backend-tx";
 import { rejectionTag } from "../factories/error-tag";
+import { createTestPool } from "../factories/pool";
 
 // Schéma de la to-do (drizzle/0006_tasks.sql) : contraintes, FK composites, droits et triggers,
 // vérifiés sur la branche test en app_backend, claims posés à la main, sans filtre applicatif.
@@ -28,8 +29,8 @@ const CHECK_VIOLATION = "23514";
 const FOREIGN_KEY_VIOLATION = "23503";
 const UNIQUE_VIOLATION = "23505";
 
-const owner = new Pool({ connectionString: ownerUrl, max: 1 });
-const backend = new Pool({ connectionString: backendUrl, max: 2 });
+const owner = createTestPool(ownerUrl, { max: 1, tagErrors: true });
+const backend = createTestPool(backendUrl, { max: 2 });
 const f = newCoreFixture();
 
 beforeAll(async () => {

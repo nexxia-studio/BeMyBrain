@@ -1,5 +1,4 @@
 // @vitest-environment node
-import { Pool } from "@neondatabase/serverless";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { addItem } from "../../src/modules/shopping/mutations";
@@ -24,6 +23,7 @@ import {
   insertShoppingFixture,
   newShoppingFixture,
 } from "../factories/shopping";
+import { createTestPool } from "../factories/pool";
 
 // Écritures de l'invité (drizzle/0014), en app_guest. Ces tests exigent la migration 0014 ET
 // DATABASE_TEST_GUEST_URL : rouges en local (migration jamais appliquée avant la fusion de sa PR, gotcha),
@@ -40,7 +40,7 @@ if (!ownerUrl || !guestUrl || !backendUrl) {
   );
 }
 
-const owner = new Pool({ connectionString: ownerUrl, max: 2 });
+const owner = createTestPool(ownerUrl, { max: 2, tagErrors: true });
 owner.on("error", () => {});
 const guest = createGuestPool(guestUrl);
 const db = createTestUserDb(backendUrl);
