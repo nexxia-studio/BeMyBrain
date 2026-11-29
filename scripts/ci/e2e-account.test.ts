@@ -62,13 +62,19 @@ const ARGS = ["--owner-env", "OWNER"];
 
 describe("buildEmail", () => {
   it("compose une adresse e2e du run", () => {
+    expect(buildEmail("424242", "example.test", "2")).toBe(
+      "e2e-424242-2@example.test",
+    );
+  });
+  it("prend la tentative 1 par défaut", () => {
     expect(buildEmail("424242", "example.test")).toBe(
-      "e2e-424242@example.test",
+      "e2e-424242-1@example.test",
     );
   });
   it("refuse un identifiant de run ou un domaine aux caractères inattendus", () => {
     expect(() => buildEmail("42;rm", "example.test")).toThrow();
     expect(() => buildEmail("42", "exa mple.test")).toThrow();
+    expect(() => buildEmail("42", "example.test", "1;x")).toThrow();
   });
 });
 
@@ -194,11 +200,11 @@ describe("run", () => {
     await run(ARGS, env, io);
     const written = readFileSync(githubEnv, "utf8");
     expect(written).toBe(
-      `E2E_USER_EMAIL=e2e-424242@example.test\nE2E_USER_PASSWORD=${PASSWORD}\nSEED_OWNER_USER_ID=${USER_ID}\n`,
+      `E2E_USER_EMAIL=e2e-424242-1@example.test\nE2E_USER_PASSWORD=${PASSWORD}\nSEED_OWNER_USER_ID=${USER_ID}\n`,
     );
     const maskLines = out.filter((l) => l.startsWith("::add-mask::"));
     expect(maskLines).toContain(`::add-mask::${PASSWORD}`);
-    expect(maskLines).toContain("::add-mask::e2e-424242@example.test");
+    expect(maskLines).toContain("::add-mask::e2e-424242-1@example.test");
     // Tous les masques sont passés avant la première écriture du fichier.
     const firstWriteLog = seenEnvAtLog.findIndex((s) => s !== "");
     const lastMask = out
@@ -242,6 +248,34 @@ describe("run", () => {
   it("n'écrit rien si l'inscription échoue", async () => {
     const { githubEnv, io, env } = setup({ signUpStatus: 422 });
     await expect(run(ARGS, env, io)).rejects.toThrow(/422/);
+    expect(existsSync(githubEnv)).toBe(false);
+  });
+
+  it("varie l'e-mail à la relance du job (GITHUB_RUN_ATTEMPT)", async () => {
+    const { io, env, githubEnv } = setup();
+    await run(ARGS, { ...env, GITHUB_RUN_ATTEMPT: "2" }, io);
+
+    expect(readFileSync(githubEnv, "utf8")).toContain(
+      "E2E_USER_EMAIL=e2e-424242-2@example.test\n",
+    );
+  });
+
+  it("masque l'id de l'utilisateur avant la fin", async () => {
+    const { out, io, env } = setup();
+    await run(ARGS, env, io);
+
+    expect(out).toContain(`::add-mask::${USER_ID}`);
+  });
+
+  it("refuse une option dont la valeur commence par --", async () => {
+    const { io, env, githubEnv } = setup();
+
+    await expect(
+      run(["--owner-env", "--origin", "x"], env, io),
+    ).rejects.toThrow(/--owner-env/);
+    await expect(
+      run([...ARGS, "--origin", "--email-domain"], env, io),
+    ).rejects.toThrow(/--origin/);
     expect(existsSync(githubEnv)).toBe(false);
   });
 

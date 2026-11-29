@@ -8,7 +8,7 @@
   - Test : le spec lui-même (précondition explicite sur les compteurs avant parcours) ; vérifier que `trashTasks` tolère un id déjà à la corbeille, sinon retirer le double appel du test l.153-167.
   - Fini quand : le spec se lit sans l'hypothèse « au plus une tâche en retard », message d'échec clair, aucun double nettoyage. Jeu e2e seulement si un compte propre est disponible, sinon le dire.
 - [ ] **2. Script de compte e2e pour la CI (BRAIN-75) [security]**
-  - Fichiers : `scripts/ci/e2e-account.mjs` (+ `.test.ts`), sans dépendance : inscription via Neon Auth de la branche, lecture de l'id utilisateur, seed du workspace.
+  - Fichiers : `scripts/ci/e2e-account.mjs` (+ `.test.ts`), sans dépendance : inscription via Neon Auth de la branche, lecture de l'id utilisateur, export de `SEED_OWNER_USER_ID`. Le workspace est créé par `scripts/seed.ts`, lancé à l'étape suivante.
   - Test : `scripts/ci/e2e-account.test.ts` — requêtes construites, aucun secret dans les sorties, masquage avant écriture dans `$GITHUB_ENV`.
   - Fini quand : tests verts.
 - [ ] **3. Job `e2e` dans `ci.yml` (BRAIN-75) [security]**

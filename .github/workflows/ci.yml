@@ -111,8 +111,8 @@ jobs:
     # raccourci: non bloquant tant que le job n'a pas été vu vert en CI (BRAIN-75, tâche 3) — retirer
     # `continue-on-error` dès qu'il a passé au vert une fois.
     continue-on-error: true
-    # Même branche Neon que le job `tests` (CI_BRANCH) : `create` la retrouve, réinitialise ses mots de passe
-    # et la migration y est déjà appliquée par `tests` (db:migrate:test) : pas de nouvelle migration ici.
+    # Même branche Neon que le job `tests` (CI_BRANCH) : `create` la retrouve et réinitialise ses mots de passe.
+    # Elle peut avoir été recréée sans les migrations de la PR : `pnpm db:migrate` les rejoue (idempotent).
     # Mêmes règles que `tests` : NEON_API_KEY seulement dans l'étape de création, avant pnpm install.
     steps:
       - name: Refuser une PR de fork
@@ -143,6 +143,12 @@ jobs:
         run: node scripts/ci/neon-branch.mjs create "$CI_BRANCH" --owner-env DATABASE_URL --app-env DATABASE_AUTHENTICATED_URL --auth-env --ttl-hours 2
       # Plus aucun secret d'API dans ce job à partir d'ici.
       - run: pnpm install --frozen-lockfile
+      # La branche du run peut être recréée sans les migrations de la PR : les appliquer (DATABASE_URL = branche du run).
+      - name: Migrer la branche du run
+        env:
+          NODE_OPTIONS: ""
+          BASH_ENV: ""
+        run: pnpm db:migrate
       # app_guest : mot de passe réinitialisé par la réutilisation de la branche, reposé par ALTER ROLE.
       - name: Poser le mot de passe d'app_guest sur la branche du run
         env:
@@ -171,6 +177,16 @@ jobs:
           secret="$(openssl rand -hex 32)"
           echo "::add-mask::$secret"
           echo "NEON_AUTH_COOKIE_SECRET=$secret" >> "$GITHUB_ENV"
+      # Clé de chiffrement des jetons de partage (base64, 32 octets) : « Lien réaffiché ». ABLY_API_KEY n'est
+      # PAS posée : les scénarios @ably sont exclus plus bas.
+      - name: Générer la clé des jetons de partage
+        env:
+          NODE_OPTIONS: ""
+          BASH_ENV: ""
+        run: |
+          key="$(openssl rand -base64 32)"
+          echo "::add-mask::$key"
+          echo "SHARE_TOKEN_KEY=$key" >> "$GITHUB_ENV"
       - run: pnpm build
       # WebKit inutile : en http local, le projet mobile tourne sous Chromium (playwright.config.ts).
       - run: pnpm exec playwright install --with-deps chromium
@@ -178,7 +194,9 @@ jobs:
       # artefacts. Attente bornée : 60 essais d'une seconde.
       - name: Démarrer le serveur de production
         run: |
-          ./node_modules/.bin/next start -p 3100 > "$RUNNER_TEMP/next.log" 2>&1 &
+          # `env -u DATABASE_URL` : l'app ne doit voir que DATABASE_AUTHENTICATED_URL (rôle app_backend), jamais
+          # l'URL propriétaire de la branche (qui contourne la RLS).
+          env -u DATABASE_URL ./node_modules/.bin/next start -p 3100 > "$RUNNER_TEMP/next.log" 2>&1 &
           echo $! > "$RUNNER_TEMP/next.pid"
           for _ in $(seq 1 60); do
             if curl -s -o /dev/null http://localhost:3100/login; then exit 0; fi
@@ -190,11 +208,18 @@ jobs:
       - name: E2E ordinateur et mobile
         env:
           E2E_BASE_URL: http://localhost:3100
-        run: pnpm e2e --workers=1 --project=desktop --project=mobile
+        run: pnpm e2e --workers=1 --project=desktop --project=mobile --grep-invert @ably
       - name: E2E langue
         env:
           E2E_BASE_URL: http://localhost:3100
-        run: pnpm e2e --workers=1 --project=langue --no-deps
+        run: pnpm e2e --workers=1 --project=langue --no-deps --grep-invert @ably
+      # Fin du journal du serveur, hôte, URL et mots de passe masqués par sed.
+      - name: Journal du serveur (échec)
+        if: failure()
+        run: |
+          if [ -f "$RUNNER_TEMP/next.log" ]; then
+            tail -n 80 "$RUNNER_TEMP/next.log" | sed -E 's#postgres(ql)?://[^ ]*#[url masquée]#g; s#(password[^:=]*[:=] *)[^ ,}]*#\1[masqué]#g; s#ep-[a-z0-9-]+[a-z0-9.-]*#[hôte masqué]#g'
+          fi
       - name: Arrêter le serveur
         if: always()
         run: |

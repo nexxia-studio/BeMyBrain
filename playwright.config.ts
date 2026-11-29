@@ -1,6 +1,9 @@
 import { defineConfig, devices } from "@playwright/test";
 
-import { assertE2eTargetAllowed } from "./scripts/e2e-target.mjs";
+import {
+  assertE2eTargetAllowed,
+  shouldStartDevServer,
+} from "./scripts/e2e-target.mjs";
 
 // Identifiants du compte e2e (E2E_USER_EMAIL, E2E_USER_PASSWORD) : .env en local, absent en CI.
 try {
@@ -65,11 +68,13 @@ export default defineConfig({
       fullyParallel: false,
     },
   ],
-  webServer: isLocal
-    ? {
-        command: "pnpm dev",
-        url: baseURL,
-        reuseExistingServer: !process.env.CI,
-      }
-    : undefined,
+  // Serveur de dev lancé seulement sans E2E_BASE_URL (serveur de la CI ou déjà lancé : jamais de `pnpm dev`).
+  webServer:
+    isLocal && shouldStartDevServer(process.env.E2E_BASE_URL)
+      ? {
+          command: "pnpm dev",
+          url: baseURL,
+          reuseExistingServer: !process.env.CI,
+        }
+      : undefined,
 });

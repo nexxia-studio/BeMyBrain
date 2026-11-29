@@ -116,10 +116,12 @@ describe("job e2e de la CI (BRAIN-75)", () => {
     const order = [
       "scripts/ci/neon-branch.mjs create",
       "- run: pnpm install --frozen-lockfile",
+      "run: pnpm db:migrate",
       "scripts/ci/guest-password.mjs",
       "scripts/ci/e2e-account.mjs",
       "scripts/seed.ts",
       "openssl rand -hex 32",
+      "openssl rand -base64 32",
       "- run: pnpm build",
       "next start -p 3100",
       "--project=desktop --project=mobile",
@@ -130,6 +132,34 @@ describe("job e2e de la CI (BRAIN-75)", () => {
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(e2e).toContain("--guest-env DATABASE_GUEST_URL");
     expect(e2e).toContain("E2E_BASE_URL: http://localhost:3100");
+  });
+
+  it("lance next start sans l'URL propriétaire, exclut les scénarios @ably et masque la clé de partage", () => {
+    expect(e2e).toMatch(
+      /env -u DATABASE_URL \.\/node_modules\/\.bin\/next start/,
+    );
+    expect(e2e).not.toContain("ABLY_API_KEY=");
+    expect(e2e.match(/--grep-invert @ably/g)).toHaveLength(2);
+    const step = e2e.slice(
+      at("openssl rand -base64 32"),
+      at("- run: pnpm build"),
+    );
+    expect(step.indexOf("::add-mask::")).toBeGreaterThan(-1);
+    expect(step.indexOf("::add-mask::")).toBeLessThan(
+      step.indexOf("GITHUB_ENV"),
+    );
+  });
+
+  it("affiche la fin du journal du serveur en cas d'échec, masquée", () => {
+    const step = e2e.slice(
+      at("- name: Journal du serveur (échec)"),
+      e2e.lastIndexOf("- name: Arrêter le serveur"),
+    );
+
+    expect(step).toContain("if: failure()");
+    expect(step).toContain("tail -n");
+    expect(step).toContain("[url masquée]");
+    expect(step).toContain("[hôte masqué]");
   });
 
   it("masque le secret de cookie avant de l'écrire dans GITHUB_ENV", () => {

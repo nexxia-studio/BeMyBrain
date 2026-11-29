@@ -6,7 +6,7 @@
 // Refuse de tourner hors GitHub Actions (les lignes ::add-mask:: imprimeraient le secret en clair).
 //
 // Usage : node scripts/ci/e2e-account.mjs --owner-env <VAR> [--origin <origine>] [--email-domain <domaine>]
-// Variables : GITHUB_ACTIONS, GITHUB_ENV, GITHUB_RUN_ID, NEON_AUTH_BASE_URL, et la variable nommée par --owner-env.
+// Variables : GITHUB_ACTIONS, GITHUB_ENV, GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT, NEON_AUTH_BASE_URL, et la variable nommée par --owner-env.
 // Messages : jamais d'hôte, d'URL, de mot de passe, de corps de réponse ni d'erreur brute.
 import { randomBytes } from "node:crypto";
 import { appendFileSync } from "node:fs";
@@ -18,11 +18,12 @@ const DOMAIN = /^[a-z0-9]([a-z0-9.-]{0,60}[a-z0-9])?$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ORIGIN = /^https?:\/\/[A-Za-z0-9.:-]+$/;
 
-/** @param {string} runId @param {string} domain */
-export function buildEmail(runId, domain) {
+/** @param {string} runId @param {string} domain @param {string} [attempt] tentative du job (relance : même run, autre e-mail) */
+export function buildEmail(runId, domain, attempt = "1") {
   if (!RUN_ID.test(runId)) throw new Error("Identifiant de run refusé.");
+  if (!RUN_ID.test(attempt)) throw new Error("Tentative de run refusée.");
   if (!DOMAIN.test(domain)) throw new Error("Domaine d'e-mail refusé.");
-  return `e2e-${runId}@${domain}`;
+  return `e2e-${runId}-${attempt}@${domain}`;
 }
 
 /**
@@ -112,7 +113,10 @@ function line(/** @type {string} */ key, /** @type {string} */ value) {
 /** @param {string[]} args @param {string} flag */
 function option(args, flag) {
   const index = args.indexOf(flag);
-  return index === -1 ? undefined : args[index + 1];
+  if (index === -1) return undefined;
+  const value = args[index + 1];
+  if (value?.startsWith("--")) throw new Error(`${flag} : valeur refusée.`);
+  return value;
 }
 
 /**
@@ -139,6 +143,7 @@ export async function run(argv, env, io) {
   const email = buildEmail(
     env.GITHUB_RUN_ID ?? randomBytes(6).toString("hex"),
     option(argv, "--email-domain") ?? "example.test",
+    env.GITHUB_RUN_ATTEMPT || "1",
   );
   const password = (
     io.randomPassword ?? (() => randomBytes(32).toString("hex"))
