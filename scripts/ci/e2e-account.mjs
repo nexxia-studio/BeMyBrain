@@ -27,7 +27,7 @@ export function buildEmail(runId, domain, attempt = "1") {
 }
 
 /**
- * Inscription par Better Auth. Corps de réponse jamais lu : il peut porter un jeton de session.
+ * Inscription par Better Auth. Le corps d'une réponse réussie n'est jamais lu (jeton de session) ; sur un échec, seul le code d'erreur est cité.
  * @param {{ baseUrl: string, email: string, password: string, origin?: string }} options
  * @param {typeof fetch} fetchImpl
  */
@@ -49,9 +49,28 @@ export async function signUp({ baseUrl, email, password, origin }, fetchImpl) {
     );
   }
   if (!response.ok) {
+    const code = await errorCode(response);
     throw new Error(
-      `Inscription du compte e2e en échec (HTTP ${response.status}) : domaine de confiance, Origin (--origin) ou e-mail refusé ?`,
+      `Inscription du compte e2e en échec (HTTP ${response.status}${code ? `, code ${code}` : ""}) : domaine de confiance, Origin (--origin) ou e-mail refusé ?`,
     );
+  }
+}
+
+/**
+ * Code d'erreur Better Auth (ex. INVALID_EMAIL), seulement s'il a la forme d'un jeton MAJUSCULE_SOUS_TIRET :
+ * rien d'autre du corps n'est jamais cité. Lu uniquement sur une réponse en échec (pas de jeton de session).
+ * @param {Response} response
+ * @returns {Promise<string | null>}
+ */
+async function errorCode(response) {
+  try {
+    const body = JSON.parse(await response.text());
+    const code = body && typeof body === "object" ? body.code : undefined;
+    return typeof code === "string" && /^[A-Z0-9_]{3,64}$/.test(code)
+      ? code
+      : null;
+  } catch {
+    return null;
   }
 }
 

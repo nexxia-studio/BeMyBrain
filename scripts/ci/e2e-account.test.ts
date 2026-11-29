@@ -129,6 +129,39 @@ describe("signUp", () => {
       expect(error.message).not.toContain(secret);
   });
 
+  it("cite le code d'erreur Better Auth, jamais le reste du corps", async () => {
+    const failing = vi.fn(
+      async () =>
+        new Response(
+          `{"code":"INVALID_EMAIL","message":"boom ${PASSWORD} ep-fake-9"}`,
+          { status: 400 },
+        ),
+    ) as unknown as typeof fetch;
+    const error = (await signUp(
+      { baseUrl: BASE_URL, email: "e2e-1@example.test", password: PASSWORD },
+      failing,
+    ).catch(asError)) as Error;
+
+    expect(error.message).toContain("400");
+    expect(error.message).toContain("INVALID_EMAIL");
+    for (const secret of [...SECRETS, "boom"])
+      expect(error.message).not.toContain(secret);
+  });
+
+  it("ignore un code qui n'a pas la forme d'un jeton MAJUSCULE_SOUS_TIRET", async () => {
+    const failing = vi.fn(
+      async () =>
+        new Response(`{"code":"mot de passe ${PASSWORD}"}`, { status: 400 }),
+    ) as unknown as typeof fetch;
+    const error = (await signUp(
+      { baseUrl: BASE_URL, email: "e2e-1@example.test", password: PASSWORD },
+      failing,
+    ).catch(asError)) as Error;
+
+    expect(error.message).not.toContain("code ");
+    expect(error.message).not.toContain(PASSWORD);
+  });
+
   it("échoue sans citer l'erreur réseau d'origine", async () => {
     const failing = vi.fn(async () => {
       throw new Error(`connect ECONNREFUSED ${BASE_URL} ${PASSWORD}`);
