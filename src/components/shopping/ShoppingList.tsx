@@ -39,6 +39,7 @@ import { AisleSortable } from "./AisleSortable";
 import { ClearCheckedButton } from "./ClearCheckedButton";
 import { RemovedToast } from "./RemovedToast";
 import { useDeferredRemoval } from "./use-deferred-removal";
+import { useTrackWrite } from "./ShoppingSyncProvider";
 
 type Toggle = { itemId: string; checked: boolean };
 
@@ -104,6 +105,7 @@ type ShoppingListProps = {
 
 export function ShoppingList({ aisles, order, quickAdd }: ShoppingListProps) {
   const t = useTranslations("shopping.list");
+  const trackWrite = useTrackWrite();
   const [toggled, applyOptimistic] = useOptimistic(aisles, applyToggle);
   const [, startTransition] = useTransition();
   const [failedIds, setFailedIds] = useState<ReadonlySet<string>>(new Set());
@@ -120,7 +122,9 @@ export function ShoppingList({ aisles, order, quickAdd }: ShoppingListProps) {
   const ordered = useMemo(() => arrange(toggled, frozen), [toggled, frozen]);
   const removal = useDeferredRemoval(
     async (item) => {
-      const outcome = await settleAction(() => removeShoppingItem(item.id));
+      const outcome = await settleAction(() =>
+        trackWrite(() => removeShoppingItem(item.id)),
+      );
       return outcome.ok && outcome.value.ok;
     },
     (item) => setFailedIds((ids) => new Set(ids).add(item.id)),
@@ -164,7 +168,9 @@ export function ShoppingList({ aisles, order, quickAdd }: ShoppingListProps) {
     startTransition(async () => {
       applyOptimistic({ itemId: item.id, checked });
       const outcome = await settleAction(() =>
-        checked ? checkShoppingItem(item.id) : uncheckShoppingItem(item.id),
+        trackWrite(() =>
+          checked ? checkShoppingItem(item.id) : uncheckShoppingItem(item.id),
+        ),
       );
       inFlight.current.delete(item.id);
       // `savingIds` et `failedIds` ne sont pas des états optimistes : mises à jour urgentes, hors transition. Dans une

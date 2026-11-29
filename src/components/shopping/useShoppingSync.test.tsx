@@ -405,6 +405,99 @@ describe("useShoppingSync", () => {
   });
 });
 
+describe("l'écho des écritures du porteur de l'écran", () => {
+  it("un ajout du porteur ne déclenche aucune relecture : l'écho porte le rev déjà renvoyé", async () => {
+    const s = setup();
+    const { result } = hook(s, 5);
+    await flush();
+    const { onSignal } = s.connections[0]!.options;
+
+    await act(async () => {
+      await result.current.trackWrite(async () => {
+        onSignal({ rev: 6 });
+        return { ok: true, result: { rev: 6 } };
+      });
+    });
+    act(() => onSignal({ rev: 6 }));
+
+    expect(s.refresh).not.toHaveBeenCalled();
+  });
+
+  it("ajouts enchaînés : le signal du premier, déjà au rev du second, ne relit pas", async () => {
+    const s = setup();
+    const { result } = hook(s, 5);
+    await flush();
+    const { onSignal } = s.connections[0]!.options;
+
+    await act(async () => {
+      await result.current.trackWrite(async () => ({
+        ok: true,
+        result: { rev: 6 },
+      }));
+      const second = result.current.trackWrite(async () => ({
+        ok: true,
+        result: { rev: 7 },
+      }));
+      onSignal({ rev: 7 });
+      await second;
+    });
+    act(() => onSignal({ rev: 7 }));
+
+    expect(s.refresh).not.toHaveBeenCalled();
+  });
+
+  it("un signal plus récent que nos écritures (autre appareil) relit une fois, à la fin de l'écriture", async () => {
+    const s = setup();
+    const { result } = hook(s, 5);
+    await flush();
+    const { onSignal } = s.connections[0]!.options;
+
+    await act(async () => {
+      await result.current.trackWrite(async () => {
+        onSignal({ rev: 9 });
+        expect(s.refresh).not.toHaveBeenCalled();
+        return { ok: true, result: { rev: 6 } };
+      });
+    });
+
+    expect(s.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("écriture en échec : aucun rev noté, un signal reçu pendant l'appel relit ensuite", async () => {
+    const s = setup();
+    const { result } = hook(s, 5);
+    await flush();
+    const { onSignal } = s.connections[0]!.options;
+
+    await act(async () => {
+      await result.current
+        .trackWrite(async () => {
+          onSignal({ rev: 6 });
+          throw new Error("panne");
+        })
+        .catch(() => {});
+    });
+
+    expect(s.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("hors écriture du porteur, un signal plus récent relit toujours", async () => {
+    const s = setup();
+    const { result } = hook(s, 5);
+    await flush();
+    await act(async () => {
+      await result.current.trackWrite(async () => ({
+        ok: true,
+        result: { rev: 6 },
+      }));
+    });
+
+    act(() => s.connections[0]!.options.onSignal({ rev: 7 }));
+
+    expect(s.refresh).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("la modification du porteur de l'écran reste optimiste", () => {
   it("l'affichage change dans le geste, avant tout await, même quand un signal arrive", async () => {
     const s = setup();

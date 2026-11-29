@@ -1,10 +1,20 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { createContext, useContext } from "react";
 
 import type { RealtimeTokenResult } from "@/modules/shopping/realtime-token-result";
 
-import { useShoppingSync } from "./useShoppingSync";
+import { useShoppingSync, type TrackWrite } from "./useShoppingSync";
+
+// Sans fournisseur (composants testés seuls, page invitée) : l'appel passe tel quel.
+const passThrough: TrackWrite = (call) => call();
+const TrackWriteContext = createContext<TrackWrite>(passThrough);
+
+/** À envelopper autour de chaque écriture du porteur de l'écran : son écho {rev} ne déclenche pas de relecture. */
+export function useTrackWrite(): TrackWrite {
+  return useContext(TrackWriteContext);
+}
 
 type ShoppingSyncProviderProps = {
   /** `rev` de la liste rendue par le serveur. */
@@ -24,10 +34,10 @@ export function ShoppingSyncProvider({
   children,
 }: ShoppingSyncProviderProps) {
   const router = useRouter();
-  useShoppingSync({
+  const { trackWrite } = useShoppingSync({
     rev,
     getToken,
     refresh: refresh ?? (() => router.refresh()),
   });
-  return children;
+  return <TrackWriteContext value={trackWrite}>{children}</TrackWriteContext>;
 }

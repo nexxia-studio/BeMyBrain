@@ -20,6 +20,7 @@ import type { ShoppingItem } from "@/modules/shopping/list-view";
 
 import { ListSheet } from "./ListSheet";
 import { SavingStatus } from "./SavingStatus";
+import { useTrackWrite } from "./ShoppingSyncProvider";
 
 type RenameItemSheetProps = {
   item: ShoppingItem;
@@ -36,6 +37,7 @@ export function RenameItemSheet({
   returnFocusRef,
 }: RenameItemSheetProps) {
   const t = useTranslations("shopping");
+  const trackWrite = useTrackWrite();
   const errorId = useId();
   const [pending, startTransition] = useTransition();
   const [label, setLabel] = useState(item.label);
@@ -72,7 +74,7 @@ export function RenameItemSheet({
     setError(null);
     startTransition(async () => {
       const outcome = await settleAction(() =>
-        renameShoppingItem(item.id, next),
+        trackWrite(() => renameShoppingItem(item.id, next)),
       );
       const failure = failureMessage(outcome);
       startTransition(() => {

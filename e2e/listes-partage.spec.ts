@@ -108,8 +108,7 @@ async function addOwnerItem(page: Page, label: string) {
   await quickField(page).click();
   await page.keyboard.type(label);
   await page.keyboard.press("Enter");
-  // Avec la synchro vivante, l'écho de l'écriture précédente (relecture du propriétaire) passe avant l'ajout suivant.
-  await expect(row(page, label)).toBeVisible({ timeout: 15_000 });
+  await expect(row(page, label)).toBeVisible();
 }
 
 async function newGuest(

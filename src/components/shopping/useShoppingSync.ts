@@ -12,7 +12,7 @@
 // Aucun jeton (Ably ou lien) n'est écrit dans un journal.
 // raccourci: une fois dégradé, la connexion n'est retentée que par la reconnexion automatique du SDK — ajouter une
 // nouvelle demande de jeton au retour au premier plan si les pannes d'autorisation se révèlent fréquentes.
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 
 import type { RealtimeTokenResult } from "@/modules/shopping/realtime-token-result";
 import type { SubscribeTokenRequest } from "@/modules/shopping/realtime";
@@ -57,18 +57,57 @@ export type SyncOptions = {
 const loadAbly = async (): Promise<SyncConnect> =>
   (await import("./ably-connection")).connect;
 
+/** `rev` renvoyé par une action d'écriture (`{ ok: true, result: { rev } }`), lu défensivement ; null sinon. */
+function revOfOutcome(outcome: unknown): number | null {
+  const result = (outcome as { result?: { rev?: unknown } } | null)?.result;
+  const rev = result?.rev;
+  return typeof rev === "number" && Number.isSafeInteger(rev) ? rev : null;
+}
+
+/** Suit les écritures du porteur de l'écran : voir `trackWrite`. */
+export type TrackWrite = <T>(call: () => Promise<T>) => Promise<T>;
+
 export function useShoppingSync({
   rev,
   getToken,
   refresh,
   loadSdk = loadAbly,
-}: SyncOptions): void {
+}: SyncOptions): { trackWrite: TrackWrite } {
   // Plus grand `rev` affiché ou déjà demandé : un signal égal ou plus ancien ne relit pas.
   const seenRev = useRef(rev);
   const latest = useRef({ getToken, refresh, loadSdk });
   useEffect(() => {
     latest.current = { getToken, refresh, loadSdk };
   });
+  // Écritures du porteur de l'écran en vol, et plus grand `rev` signalé pendant ce temps. Le signal d'une
+  // écriture est publié après son commit, avec le `rev` LU à ce moment : l'ajout suivant peut déjà l'avoir
+  // dépassé. Sans ce suivi, l'écho de nos propres écritures provoquait une relecture entre deux ajouts enchaînés.
+  const writes = useRef({ inFlight: 0, pending: 0 });
+  const trackWrite = useCallback<TrackWrite>(async (call) => {
+    writes.current.inFlight += 1;
+    try {
+      const value = await call();
+      const own = revOfOutcome(value);
+      // `rev` renvoyé par le serveur : l'écran affiche au moins celui-là (l'écho égal ou plus ancien est ignoré).
+      if (own !== null) seenRev.current = Math.max(seenRev.current, own);
+      return value;
+    } finally {
+      writes.current.inFlight -= 1;
+      const { inFlight, pending } = writes.current;
+      if (inFlight === 0) {
+        writes.current.pending = 0;
+        // Un signal plus récent que nos écritures vient d'un autre appareil : relecture.
+        if (pending > seenRev.current) {
+          seenRev.current = pending;
+          try {
+            void Promise.resolve(latest.current.refresh()).catch(() => {});
+          } catch {
+            // La relecture suivante rattrape.
+          }
+        }
+      }
+    }
+  }, []);
   useEffect(() => {
     // Jamais en arrière : un rendu portant un rev plus ancien que celui déjà demandé ne rouvre pas la relecture.
     seenRev.current = Math.max(seenRev.current, rev);
@@ -128,6 +167,10 @@ export function useShoppingSync({
             const next = (data as { rev?: unknown }).rev;
             if (typeof next !== "number" || !Number.isSafeInteger(next)) return;
             if (next <= seenRev.current) return;
+            if (writes.current.inFlight > 0) {
+              writes.current.pending = Math.max(writes.current.pending, next);
+              return;
+            }
             seenRev.current = next;
             reload();
           },
@@ -168,4 +211,5 @@ export function useShoppingSync({
       }
     };
   }, []);
+  return { trackWrite };
 }
