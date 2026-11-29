@@ -9,7 +9,7 @@
 // Position : au-dessus de la barre d'onglets, qui descend avec elle quand elle se cache (`data-tabbar-hidden`).
 // `lg:hidden` : le rendu serveur montre toujours ce bouton (jsdom aussi : pas de matchMedia) ; dès 1024 px le CSS le
 // masque avant l'hydratation, qui bascule ensuite vers le champ collant.
-// Fermeture : le focus est rendu au bouton rond. Ne dépend que du contexte de la barre (faux par défaut, page
+// Fermeture : le focus est rendu au bouton rond s'il n'est plus nulle part. Ne dépend que du contexte de la barre (faux par défaut, page
 // invitée comprise) : aucun import de `src/app/(app)` (bundle de /l/<jeton>). `reserveTabBar` : faux côté invité.
 import { ShoppingCartPlus } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -41,8 +41,12 @@ export function AddItemLauncher({
   }
 
   useEffect(() => {
-    // Fermeture : focus rendu au bouton (revenu dans le DOM visible à ce rendu).
-    if (wasOpen.current && !open)
+    // Fermeture : focus rendu au bouton (revenu dans le DOM visible à ce rendu), seulement s'il n'est nulle part
+    // (« Fermer », Échap) ; sorti vers un autre élément, il y reste.
+    const focusLost =
+      document.activeElement === null ||
+      document.activeElement === document.body;
+    if (wasOpen.current && !open && focusLost)
       buttonRef.current?.focus({ preventScroll: true });
     wasOpen.current = open;
   }, [open]);
@@ -58,8 +62,8 @@ export function AddItemLauncher({
         data-tabbar-hidden={tabBarHidden ? "true" : "false"}
         className={`fixed right-page z-(--z-sticky) flex size-14 lg:hidden items-center justify-center rounded-full bg-primary text-primary-foreground shadow-fab transition-[bottom] duration-250 ease-(--ease-out-expo) outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
           reserveTabBar
-            ? "bottom-tabbar-reserve data-[tabbar-hidden=true]:bottom-page"
-            : "bottom-page"
+            ? "bottom-tabbar-reserve data-[tabbar-hidden=true]:bottom-tabbar-offset"
+            : "bottom-tabbar-offset"
         }`}
       >
         <ShoppingCartPlus

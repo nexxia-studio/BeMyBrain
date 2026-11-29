@@ -157,7 +157,6 @@
   --spacing-detail-top: var(--detail-top);
   --spacing-detail-right: var(--detail-right);
   --spacing-toast-above-field: var(--toast-above-field);
-  --spacing-toast-above-fab: var(--toast-above-fab);
   --spacing-fab-reserve: var(--fab-reserve);
   --spacing-toast-above-field-lg: var(--toast-above-field-lg);
   --color-pill-active: var(--pill-active);
@@ -310,10 +309,9 @@
   --toast-above-field: calc(var(--tabbar-reserve) + var(--field-clearance));
   --toast-above-field-lg: calc(var(--space-page) + var(--field-clearance));
   /* Bouton rond des Courses sous 1024 px (AddItemLauncher, 56 px, au-dessus de la barre d'onglets) : la bulle
-     « Article supprimé » se pose au-dessus de lui ET de la saisie ouverte (fixe au même endroit, plus haute que le
+     « Article supprimé » (`--toast-above-field`, même écart que pour le champ) se pose au-dessus de lui ET de la saisie ouverte (fixe au même endroit, plus haute que le
      bouton : mesuré en e2e, une bulle posée juste au-dessus du bouton la recouvrait) ; `--fab-reserve` = bas de liste libre sous lui (bouton 56 px +
      marge de page + espace de grille ; la coque réserve déjà la barre côté app, la page invitée a sa marge). */
-  --toast-above-fab: calc(var(--tabbar-reserve) + var(--field-clearance));
   --fab-reserve: calc(56px + var(--space-page) + var(--space-grid));
   /* Le défilement est celui de la page (`html`) : la page des Courses réserve la hauteur du champ collant (+ barre
      d'onglets sous 1024 px) pour qu'un focus clavier ne passe pas derrière lui (WCAG 2.4.11). Posé plus bas, `html:has`. */
@@ -513,6 +511,14 @@ html:has(.frost) {
 
   @media (prefers-reduced-motion: reduce) {
     display: none;
+  }
+}
+
+/* Page à bouton rond (AddItemLauncher, relais `data-add-item-relay`), sous 1024 px : le focus clavier ne finit pas
+   sous le bouton ni sous la barre d'onglets. */
+html:has([data-add-item-relay]) {
+  @media (max-width: 1023.98px) {
+    scroll-padding-bottom: calc(var(--tabbar-reserve) + var(--fab-reserve));
   }
 }
 

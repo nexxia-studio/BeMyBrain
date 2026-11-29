@@ -14,8 +14,8 @@ describe("RemovedToast", () => {
       </NextIntlClientProvider>,
     );
     const root = container.firstElementChild as HTMLElement;
-    expect(root.className).toContain("bottom-toast-above-fab");
-    expect(root.className).not.toMatch(/(^|\s)bottom-toast-above-field(\s|$)/);
+    expect(root.className).toMatch(/(^|\s)bottom-toast-above-field(\s|$)/);
+    expect(root.className).not.toContain("toast-above-fab");
     expect(root.className).toContain("lg:bottom-toast-above-field-lg");
     expect(root.className).not.toContain("bottom-tabbar-reserve");
     expect(root.className).toContain("z-(--z-toast)");

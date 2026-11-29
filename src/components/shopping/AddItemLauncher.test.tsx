@@ -122,6 +122,26 @@ describe("AddItemLauncher", () => {
     expect(queryField()).not.toBeNull();
   });
 
+  it("le bouton se pose sur la zone de sécurité (bottom-tabbar-offset) quand la barre est cachée, jamais sur bottom-page", () => {
+    renderLauncher(async () => null, true);
+    expect(button().className).toContain(
+      "data-[tabbar-hidden=true]:bottom-tabbar-offset",
+    );
+    expect(button().className).not.toContain("bottom-page");
+  });
+
+  it("la fermeture par sortie de focus ne rend pas le focus au bouton", () => {
+    renderLauncher(async () => null);
+    fireEvent.click(button());
+    const other = document.createElement("button");
+    document.body.appendChild(other);
+    other.focus();
+    fireEvent.blur(field(), { relatedTarget: other });
+    expect(queryField()).toBeNull();
+    expect(document.activeElement).toBe(other);
+    other.remove();
+  });
+
   it("la position du bouton suit la barre d'onglets", () => {
     const { unmount } = renderLauncher(async () => null, false);
     expect(button().getAttribute("data-tabbar-hidden")).toBe("false");

@@ -275,7 +275,8 @@ describe("GuestList", () => {
     const { container } = renderList();
     expect(container.querySelector("[data-quick-add]")).toBeNull();
     const fab = screen.getByRole("button", { name: "Ajouter un article" });
-    expect(fab.className).toContain("bottom-page");
+    expect(fab.className).toContain("bottom-tabbar-offset");
+    expect(fab.className).not.toContain("bottom-page");
     expect(fab.className).not.toContain("bottom-tabbar-reserve");
     fireEvent.click(fab);
     expect(field()).toBeTruthy();
