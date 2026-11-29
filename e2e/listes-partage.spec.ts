@@ -21,15 +21,12 @@ import { uniqueTitle } from "./todo";
 //
 // PRÉREQUIS :
 // - Migrations 0012 à 0014 sur la base visée (tables de partage, rôle `app_guest`, fonctions `guest.*`).
-// - Scénarios invité : `DATABASE_GUEST_URL` dans l'environnement du serveur de test (rôle `app_guest`). Absente,
-//   ils sont sautés (geste de dev d'Antoine : docs/features/listes/plan.md, tâche 35).
-// - Synchro instantanée et réseau coupé : `ABLY_API_KEY` (application « previews et local »), jamais en CI.
-// - « Lien réaffiché » : `SHARE_TOKEN_KEY` (sinon la feuille dit « régénérer pour l'afficher ici »).
+// - Scénarios invité : `DATABASE_GUEST_URL` dans l'environnement du serveur de test (rôle `app_guest`) ;
+//   `pnpm dev:guest-password` la pose dans `.env` (base `dev`).
+// - Synchro instantanée et réseau coupé : `ABLY_API_KEY` (application « previews et local »).
+// - « Lien réaffiché » : `SHARE_TOKEN_KEY`.
+// Aucun `test.skip` : l'e2e ne tourne pas en CI, les variables manquantes font échouer les tests.
 test.use({ locale: "fr-FR" });
-
-const GUEST_SKIP = "DATABASE_GUEST_URL absente : voir le geste de dev";
-const hasGuestDb = Boolean(process.env.DATABASE_GUEST_URL);
-const hasAbly = Boolean(process.env.ABLY_API_KEY) && !process.env.CI;
 
 const SYNC_BUDGET = 2_500;
 
@@ -215,10 +212,6 @@ test("l'URL /lists/shopping demande une connexion sans session", async ({
 test("la feuille Partager crée le lien, son QR et Copier, et les réaffiche à la réouverture", async ({
   page,
 }) => {
-  test.skip(
-    !process.env.SHARE_TOKEN_KEY,
-    "SHARE_TOKEN_KEY absente : le lien n'est pas réaffichable",
-  );
   await openOwnerList(page);
   const { dialog, path } = await createLink(page);
   expect(path).toMatch(/^\/l\/[^/]+$/);
@@ -242,8 +235,6 @@ test("la feuille Partager crée le lien, son QR et Copier, et les réaffiche à 
 // --- Page invitée (DATABASE_GUEST_URL) ----------------------------------------------------------------------
 
 test.describe("page invitée", () => {
-  test.skip(!hasGuestDb, GUEST_SKIP);
-
   test("aucun lien actif : /l/<jeton aléatoire> répond 404 et la page « lien invalide »", async ({
     page,
   }) => {
@@ -302,8 +293,13 @@ test.describe("page invitée", () => {
     ).toHaveCount(0);
 
     await row(page, butter).click();
-    await guest.reload();
-    await expect(row(guest, butter)).toHaveAttribute("aria-checked", "true");
+    // L'enregistrement du coche est asynchrone : relire côté invité jusqu'à voir l'article coché.
+    await expect(async () => {
+      await guest.reload();
+      await expect(row(guest, butter)).toHaveAttribute("aria-checked", "true", {
+        timeout: 1_500,
+      });
+    }).toPass({ timeout: 15_000 });
   });
 
   test("l'invité n'a aucune option de suppression, de renommage ni de vidage, et aucun autre lien", async ({
@@ -334,7 +330,8 @@ test.describe("page invitée", () => {
         0,
       );
     }
-    await expect(guest.getByText(fr.shopping.title)).toHaveCount(0);
+    // Le titre de la page est le nom de la liste ; aucune navigation de l'app autour.
+    await expect(guest.getByRole("navigation")).toHaveCount(0);
 
     await guest.goto("/lists/shopping");
     await expect(guest).toHaveURL(/\/login/);
@@ -403,11 +400,6 @@ test.describe("page invitée", () => {
   // --- Temps réel (Ably) : jamais en CI -----------------------------------------------------------------------
 
   test.describe("temps réel", () => {
-    test.skip(
-      !hasAbly,
-      "ABLY_API_KEY absente (ou CI) : synchro instantanée jouée en local ou sur preview",
-    );
-
     // Scénario 4 : changements vus des deux côtés sans recharger, en moins de ~2 s.
     test("la synchro est instantanée dans les deux sens (propriétaire et invité)", async ({
       page,

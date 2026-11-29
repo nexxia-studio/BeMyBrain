@@ -5,17 +5,15 @@
 ## Où on en est
 - `main` : PR A Courses livrée (#19, `9e9da98`), migration 0011 en production.
 - PR B : tâches 19 à 32 et 34 codées ; 33 codée (`f1868f7`), essai QR sur iPhone à faire ; 35 ouverte (pare-feu, e2e du partage, QA) ; 18 partielle (`ABLY_API_KEY` et `SHARE_TOKEN_KEY` posées, `DATABASE_GUEST_URL` non posée).
-- Migrations 0012 à 0014 : ni sur `test` ni en production ; sur `dev` depuis le 2026-11-29 (exception d'Antoine, comme 0011). Preuve des tests de base : CI éphémère de la PR, jamais vue verte.
+- Migrations 0012 à 0014 : ni sur `test` ni en production ; sur `dev` depuis le 2026-11-29 (exception d'Antoine, comme 0011), 0015 aussi ; `DATABASE_GUEST_URL` de dev posée par `pnpm dev:guest-password`. Preuve des tests de base : CI éphémère de la PR, jamais vue verte.
 
 ## Prochaine étape
 Fusionner la PR B après CI verte et relecture d'Antoine, puis le geste ci-dessous ; ensuite PR C (tâches 36 à 49). Détail et essais iPhone : `docs/runbooks/partage-liste.md`.
 
 ## Geste post-fusion (aucune valeur écrite ici)
-1. Fusionner la PR B ; attendre « Migration production (job) » vert (crée `app_guest` sans mot de passe).
-2. Neon → branche `production` → Roles → `app_guest` → Reset password, À TESTER SUR `dev` D'ABORD (rôle « no_login » : l'API Neon a refusé le reset en CI, 422 ; si la console refuse aussi, il faut un geste par la CI). Pas l'éditeur SQL : il garde l'historique. Copier vers 1Password. Dev : même geste sur `dev`, URL dans `.env` sous `DATABASE_GUEST_URL`, sans l'afficher.
-3. URL = celle d'`app_backend` avec le rôle `app_guest`, même hôte et base, mot de passe encodé ; Vercel → `DATABASE_GUEST_URL`, Production seulement, Sensitive ; jamais `vercel env pull`.
-4. Redéployer après la pose (« Re-run failed jobs » ne suffit pas). Sans la variable : seule la page invitée renvoie sa page d'erreur neutre.
-5. Pare-feu Vercel, Path commence par `/l/` : GET 60/min et POST 10/min par IP, deux règles (détail et test : `docs/runbooks/partage-liste.md`).
+1. Fusionner la PR B ; attendre « Migration production (job) » vert et le déploiement de production.
+2. Actions → « Poser le mot de passe app_guest » → Run workflow sur `main` : pose le mot de passe, `DATABASE_GUEST_URL` (Production, Sensitive) et redéploie. Aucun geste dans Neon ni Vercel (détail : `docs/runbooks/partage-liste.md`).
+3. Pare-feu Vercel, Path commence par `/l/` : GET 60/min et POST 10/min par IP, deux règles (détail et test : même runbook).
 
 ## Règles et tests rouges
 - Jamais `pnpm db:migrate:test` avant la fusion de la PR qui porte la migration.

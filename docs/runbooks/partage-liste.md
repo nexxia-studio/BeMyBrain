@@ -2,19 +2,21 @@
 
 **Créé le** : 2026-11-29 · **Feature** : `docs/features/listes/plan.md` (PR B, tâches 18 à 35) · Aucune valeur de secret n'est écrite ici.
 
-## Geste post-fusion (production)
-1. Fusionner la PR B ; attendre « Migration production (job) » vert (crée `app_guest` sans mot de passe).
-2. Neon → branche `production` → Roles → `app_guest` → Reset password (pas l'éditeur SQL : il garde l'historique des requêtes). Copier le mot de passe vers 1Password. Si la console refuse (rôle « no_login » : l'API Neon répond 422 à un rôle créé sans mot de passe, comme en CI), ne pas contourner par l'éditeur SQL sans en parler : prévenir, un geste par la CI est à prévoir. À tester d'abord sur `dev`.
-3. Construire l'URL : celle d'`app_backend` avec le rôle `app_guest`, même hôte et même base, mot de passe encodé. La ranger dans 1Password.
-4. Vercel → Settings → Environment Variables → `DATABASE_GUEST_URL` : Production seulement, Sensitive. Jamais `vercel env pull`.
-5. Redéployer après la pose (« Re-run failed jobs » ne suffit pas : la variable est lue au démarrage).
-6. Tant que la variable manque : seule la page invitée renvoie sa page d'erreur neutre ; le reste de l'app tourne (testé).
+## Geste post-fusion (production) : un workflow, aucun geste manuel
+1. Fusionner la PR B ; attendre « Migration production (job) » vert (crée `app_guest` sans mot de passe) et le déploiement de production.
+2. GitHub → Actions → « Poser le mot de passe app_guest » → Run workflow, branche `main`. Il tourne dans l'environnement `production` (approbation éventuelle).
+3. Il génère un mot de passe aléatoire (jamais écrit ni affiché : `::add-mask::` d'abord), le pose par `ALTER ROLE app_guest WITH LOGIN PASSWORD` (SQL sur HTTP avec l'URL propriétaire), construit `DATABASE_GUEST_URL` sur le modèle d'`app_backend` (même hôte et même base), la pose dans Vercel (Production seulement, Sensitive) avec `VERCEL_PRODUCTION_TOKEN`, puis redéploie la production (même script que la CI).
+4. Vérifier : « Redéployer la production » vert, puis ouvrir un lien invité de production.
+5. Relançable : chaque passage change le mot de passe ; la page invitée affiche sa page d'erreur neutre jusqu'à la fin du redéploiement, le reste de l'app tourne. Le mot de passe n'est stocké nulle part ailleurs que dans Vercel : pas de copie dans 1Password.
+6. Tant que le workflow n'a pas tourné : seule la page invitée renvoie sa page d'erreur neutre (testé).
+
+Pourquoi en clair : Neon refuse un mot de passe déjà haché en SCRAM (HTTP 400, « Neon only supports being given plaintext passwords », essayé sur `dev` le 2026-11-29). Il part donc en TLS vers Neon, qui le hache. La console « Reset password » n'est pas utilisée : un rôle créé en SQL est `no_login` pour Neon, qui refuse (422).
 
 Déjà posées (tâche 18) : `ABLY_API_KEY` (une par environnement) et `SHARE_TOKEN_KEY` (Production seulement). Previews et branches `ci/` : rien à faire, la CI pose le mot de passe (tâche 22).
 
 ## Geste de développement (local, base `dev`)
-- Neon → branche `dev` → Roles → `app_guest` → Reset password.
-- Construire l'URL comme ci-dessus, la mettre dans `.env` sous `DATABASE_GUEST_URL`, sans l'afficher.
+- `pnpm db:migrate` (rôle `app_guest` et fonctions `guest.*`, 0013 à 0015), puis `pnpm dev:guest-password` : même mécanisme, écrit `DATABASE_GUEST_URL` dans `.env`, n'affiche rien. Il refuse la production, la branche `test`, GitHub Actions et Vercel, et exige que `DATABASE_AUTHENTICATED_URL` vise le même endpoint que `DATABASE_URL`. Rejouable.
+- Fait le 2026-11-29 (0015 appliquée sur `dev`).
 
 ## Pare-feu Vercel sur `/l/*` (à régler au tableau de bord)
 - Deux règles de limite de débit, par IP, condition « Path **commence par** `/l/` » (l'opérateur « égal » avec `/l/*` ne correspond à aucune URL réelle : aucune limite ne s'appliquerait) :
