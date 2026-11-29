@@ -18,8 +18,10 @@ import {
 // 14:00 et une due demain, la tuile « Aujourd'hui » montre les deux premières, côté visible, et pas la
 // troisième ; cocher celle de 14:00 depuis la liste la retire de la tuile. Tourne dans les deux projets.
 // Le compte e2e est partagé : les compteurs sont lus avant le parcours et comparés en écart, pas en absolu.
-// Limite : la tuile ne montre que 3 tâches ; des tâches dues laissées par un parcours interrompu (avant hier)
-// passeraient devant celles du parcours. Chaque parcours de la to-do met ses tâches à la corbeille à la fin.
+// Précondition : la tuile ne montre que 3 tâches, en retard d'abord. Il faut donc au plus une tâche due
+// (en retard + du jour) sur le compte avant le parcours, sinon les tâches du parcours ne tiennent pas dans la
+// tuile ; le test échoue alors d'entrée, avec un message qui dit quoi nettoyer (BRAIN-52). Chaque parcours de
+// la to-do met ses tâches à la corbeille à la fin.
 test.use({ locale: "fr-FR" });
 
 const created: string[] = [];
@@ -61,6 +63,10 @@ test("la tuile Aujourd'hui montre la tâche en retard et celle du jour, pas cell
   const dueTomorrow = uniqueTitle("Préparer la démo");
   await signIn(page);
   const before = await dueCounts(page);
+  expect(
+    before.overdue + before.today,
+    `Le compte e2e a déjà ${before.overdue} tâche(s) en retard et ${before.today} du jour : la tuile « Aujourd'hui » (3 tâches max) n'aurait plus de place pour le parcours. Mets ces tâches à la corbeille (ou coche-les) sur le compte e2e, puis relance.`,
+  ).toBeLessThanOrEqual(1);
   created.push(await quickAddTask(page, overdue, { date: userDay(-1) }));
   await switchSide(page, "pro");
   created.push(
