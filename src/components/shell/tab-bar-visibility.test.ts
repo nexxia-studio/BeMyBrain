@@ -10,6 +10,7 @@ const page = {
   scrollHeight: 5000,
   blocked: false,
   userDriven: true,
+  layoutShrunk: false,
 };
 const run = (
   state: Visibility,
@@ -85,5 +86,14 @@ describe("nextVisibility", () => {
   it("laisse toujours la barre revenir, même sans geste", () => {
     const hidden = run(initialVisibility, [100, 400]);
     expect(run(hidden, [380], { userDriven: false }).hidden).toBe(false);
+  });
+
+  it("ignore la remontée due à une page qui raccourcit (défilement ramené au bas de page)", () => {
+    const hidden = run(initialVisibility, [100, 700]);
+    const clamped = run(hidden, [680, 630], { layoutShrunk: true });
+    expect(clamped.hidden).toBe(true);
+    // la mesure repart de la nouvelle position : un vrai geste de 8 px la rend ensuite
+    expect(run(clamped, [625]).hidden).toBe(true);
+    expect(run(clamped, [621]).hidden).toBe(false);
   });
 });

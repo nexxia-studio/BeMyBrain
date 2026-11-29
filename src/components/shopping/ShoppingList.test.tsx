@@ -28,6 +28,7 @@ vi.mock("@/app/(app)/lists/shopping/actions", () => ({
   addShoppingItem: vi.fn(),
 }));
 
+import { TabBarHiddenContext } from "../shell/TabBarVisibility";
 import { MoveAisleSheet } from "./MoveAisleSheet";
 import { RenameItemSheet } from "./RenameItemSheet";
 import { ShoppingList } from "./ShoppingList";
@@ -408,8 +409,7 @@ describe("ShoppingList", () => {
         addEventListener: () => {},
         removeEventListener: () => {},
       }));
-    const renderWithQuickAdd = () =>
-      renderList(AISLES, <ShoppingQuickAdd />);
+    const renderWithQuickAdd = () => renderList(AISLES, <ShoppingQuickAdd />);
 
     it("sous 1024 px : bouton rond, aucun champ collant", () => {
       stubViewport(false);
@@ -433,7 +433,30 @@ describe("ShoppingList", () => {
       stubViewport(false);
       const { container } = renderList();
       const root = container.firstElementChild as HTMLElement;
-      expect(root.className).toContain("max-lg:pb-fab-reserve");
+      expect(root.className).toContain("max-lg:pb-fab-reserve-above-bar");
+    });
+
+    it("barre cachée : réserve réduite au bouton sur la zone de sécurité et réserve de la barre reprise", () => {
+      stubViewport(false);
+      const { container } = render(
+        <NextIntlClientProvider locale="fr" messages={messages}>
+          <TabBarHiddenContext value={true}>
+            <ShoppingList
+              aisles={AISLES}
+              order={[...AISLE_KEYS]}
+              quickAdd={null}
+            />
+          </TabBarHiddenContext>
+        </NextIntlClientProvider>,
+      );
+      const root = container.firstElementChild as HTMLElement;
+      expect(root.getAttribute("data-tabbar-hidden")).toBe("true");
+      expect(root.className).toContain(
+        "max-lg:data-[tabbar-hidden=true]:pb-fab-reserve",
+      );
+      expect(root.className).toContain(
+        "max-lg:data-[tabbar-hidden=true]:-mb-tabbar-reserve",
+      );
     });
   });
 

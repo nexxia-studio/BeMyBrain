@@ -15,6 +15,8 @@ export type VisibilityInput = {
   blocked: boolean;
   /** Un geste de l'utilisateur (toucher, molette, clavier, pointeur) a eu lieu juste avant ce défilement. */
   userDriven: boolean;
+  /** La page vient de raccourcir : le navigateur a pu ramener `scrollY` vers le haut sans geste. */
+  layoutShrunk: boolean;
 };
 
 export const initialVisibility: Visibility = { hidden: false, anchor: 0 };
@@ -27,11 +29,15 @@ export function nextVisibility(
     scrollHeight,
     blocked,
     userDriven,
+    layoutShrunk,
   }: VisibilityInput,
 ): Visibility {
   if (blocked || scrollY <= 0 || scrollHeight <= viewportHeight + 1) {
     return { hidden: false, anchor: Math.max(scrollY, 0) };
   }
+  // Page raccourcie (réserve de bas de liste qui rétrécit quand la barre se cache) : le défilement ramené au bas de
+  // page n'est pas une remontée de l'utilisateur ; on garde l'état et on repart de la position actuelle.
+  if (layoutShrunk) return { hidden: state.hidden, anchor: scrollY };
   if (!state.hidden) {
     // Défilement sans geste (VoiceOver, Switch Control) : la barre ne se cache pas, la mesure repart d'ici.
     if (!userDriven) return { hidden: false, anchor: scrollY };

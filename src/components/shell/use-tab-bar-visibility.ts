@@ -77,19 +77,43 @@ export function useTabBarVisibility(): boolean {
     let state: Visibility = initialVisibility;
     let pending = false;
     let frame = 0;
+    let lastScrollHeight = document.documentElement.scrollHeight;
     let lastGesture = Number.NEGATIVE_INFINITY;
+    // Veto : se cacher a raccourci la page au point qu'elle ne défile plus (réserve de bas de liste des Courses), la
+    // barre est revenue ; sans veto, chaque geste la recacherait puis la rendrait (clignotement). « en attente » jusqu'à
+    // ce que la page ait regrandi, puis lié à sa hauteur : un changement de contenu ou de fenêtre le lève.
+    let vetoPending = false;
+    let vetoHeight: number | null = null;
 
     const update = () => {
       pending = false;
+      const scrollHeight = document.documentElement.scrollHeight;
+      const layoutShrunk = scrollHeight < lastScrollHeight - 1;
+      const grew = scrollHeight > lastScrollHeight + 1;
+      lastScrollHeight = scrollHeight;
+      if (vetoPending && grew) {
+        vetoPending = false;
+        vetoHeight = scrollHeight;
+      }
+      if (vetoHeight !== null && Math.abs(scrollHeight - vetoHeight) > 1)
+        vetoHeight = null;
       const next = desktop?.matches
         ? initialVisibility
         : nextVisibility(state, {
             scrollY: window.scrollY,
             viewportHeight: window.innerHeight,
-            scrollHeight: document.documentElement.scrollHeight,
-            blocked: isBlocked(),
+            scrollHeight,
+            blocked: isBlocked() || vetoPending || vetoHeight !== null,
+            layoutShrunk,
             userDriven: Date.now() - lastGesture <= GESTURE_WINDOW_MS,
           });
+      if (
+        state.hidden &&
+        !next.hidden &&
+        layoutShrunk &&
+        scrollHeight <= window.innerHeight + 1
+      )
+        vetoPending = true;
       state = next;
       setHidden(next.hidden);
     };

@@ -207,6 +207,41 @@ describe("useTabBarVisibility", () => {
     expect(result.current).toBe(true);
   });
 
+  it("ne rend pas la barre quand la page raccourcit et ramène le défilement vers le haut", () => {
+    const { result } = renderHook(() => useTabBarVisibility());
+    scrollTo(100, { scrollHeight: 1300 });
+    scrollTo(400, { scrollHeight: 1300 });
+    expect(result.current).toBe(true);
+
+    scrollTo(300, { scrollHeight: 1200, gesture: false });
+    scrollTo(294, { scrollHeight: 1194, gesture: false });
+    expect(result.current).toBe(true);
+
+    scrollTo(280, { scrollHeight: 1194 });
+    expect(result.current).toBe(false);
+  });
+
+  it("ne se recache pas quand se cacher rendrait la page non défilable (pas de clignotement)", () => {
+    setPage({ scrollY: 0, scrollHeight: 900 });
+    const { result } = renderHook(() => useTabBarVisibility());
+    // Page qui défile de 100 px ; cachée, sa réserve de bas de liste rétrécit de 150 px : elle ne défile plus.
+    scrollTo(20, { scrollHeight: 900 });
+    expect(result.current).toBe(true);
+    scrollTo(0, { scrollHeight: 750, gesture: false });
+    expect(result.current).toBe(false);
+    scrollTo(0, { scrollHeight: 900 });
+    expect(result.current).toBe(false);
+
+    scrollTo(30, { scrollHeight: 900 });
+    scrollTo(60, { scrollHeight: 900 });
+    expect(result.current).toBe(false);
+
+    // Le contenu change : le veto tombe, la barre peut de nouveau se cacher.
+    scrollTo(70, { scrollHeight: 2000 });
+    scrollTo(100, { scrollHeight: 2000 });
+    expect(result.current).toBe(true);
+  });
+
   it("ne fait rien sur ordinateur", () => {
     vi.stubGlobal("matchMedia", (query: string) => ({
       matches: true,
