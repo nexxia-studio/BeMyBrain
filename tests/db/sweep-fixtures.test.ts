@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { randomUUID } from "node:crypto";
 
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { createOwnerPool } from "../factories/core";
 import { sweepOrphanFixtures } from "../factories/sweep-fixtures";
@@ -14,6 +14,9 @@ if (!ownerUrl) {
     "tests/db/sweep-fixtures.test.ts : DATABASE_TEST_URL requise (branche Neon test). Voir .env.example.",
   );
 }
+
+// Base éphémère de la CI environ cinq fois plus lente : délais des fichiers lents (cf. src/modules/tasks).
+vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 });
 
 const owner = createOwnerPool(ownerUrl);
 const run = randomUUID().slice(0, 8);

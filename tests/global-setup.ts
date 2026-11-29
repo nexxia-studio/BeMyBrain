@@ -9,6 +9,9 @@ const SWEEP_TIMEOUT_MS = 10_000;
 export default async function setup(): Promise<void> {
   const ownerUrl = process.env.DATABASE_TEST_URL;
   if (!ownerUrl) return;
+  // Branche éphémère de la CI : créée pour le run, aucun orphelin possible, et sa lenteur ferait perdre
+  // le délai à chaque fois.
+  if (process.env.GITHUB_ACTIONS) return;
   const pool = createOwnerPool(ownerUrl);
   let timer: NodeJS.Timeout | undefined;
   // Levé au délai : le balayage s'arrête entre deux workspaces (chacun dans sa transaction).
