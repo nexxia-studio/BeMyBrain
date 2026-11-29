@@ -1,0 +1,37 @@
+// Visibilité de la barre d'onglets au défilement : fonction pure, sans DOM.
+const HYSTERESIS_PX = 8;
+
+export type Visibility = {
+  hidden: boolean;
+  /** Extrême atteint depuis le dernier changement de sens (min si visible, max si cachée). */
+  anchor: number;
+};
+
+export type VisibilityInput = {
+  scrollY: number;
+  viewportHeight: number;
+  scrollHeight: number;
+  /** Clavier, feuille, dialogue, menu ou palette ouverts. */
+  blocked: boolean;
+};
+
+export const initialVisibility: Visibility = { hidden: false, anchor: 0 };
+
+export function nextVisibility(
+  state: Visibility,
+  { scrollY, viewportHeight, scrollHeight, blocked }: VisibilityInput,
+): Visibility {
+  if (blocked || scrollY <= 0 || scrollHeight <= viewportHeight + 1) {
+    return { hidden: false, anchor: Math.max(scrollY, 0) };
+  }
+  if (!state.hidden) {
+    const anchor = Math.min(state.anchor, scrollY);
+    return scrollY - anchor >= HYSTERESIS_PX
+      ? { hidden: true, anchor: scrollY }
+      : { hidden: false, anchor };
+  }
+  const anchor = Math.max(state.anchor, scrollY);
+  return anchor - scrollY >= HYSTERESIS_PX && scrollY < viewportHeight
+    ? { hidden: false, anchor: scrollY }
+    : { hidden: true, anchor };
+}

@@ -1,0 +1,51 @@
+import { describe, expect, it } from "vitest";
+import { initialVisibility, nextVisibility, type Visibility } from "./tab-bar-visibility";
+
+const page = { viewportHeight: 800, scrollHeight: 5000, blocked: false };
+const run = (state: Visibility, ys: number[], over: Partial<typeof page> = {}) =>
+  ys.reduce((s, scrollY) => nextVisibility(s, { ...page, ...over, scrollY }), state);
+
+describe("nextVisibility", () => {
+  it("reste visible sous 8 px de descente", () => {
+    expect(run(initialVisibility, [3, 7]).hidden).toBe(false);
+  });
+
+  it("se cache après 8 px cumulés vers le bas", () => {
+    expect(run(initialVisibility, [100, 104, 109]).hidden).toBe(true);
+  });
+
+  it("revient après 8 px de remontée quand scrollY < une hauteur d'écran", () => {
+    const hidden = run(initialVisibility, [100, 200]);
+    expect(hidden.hidden).toBe(true);
+    expect(run(hidden, [195]).hidden).toBe(true);
+    expect(run(hidden, [190]).hidden).toBe(false);
+  });
+
+  it("reste cachée en remontant plus bas qu'un écran du haut", () => {
+    const state = run(initialVisibility, [100, 1600, 1400, 1200]);
+    expect(state.hidden).toBe(true);
+  });
+
+  it("revient en haut de page et à scrollY ≤ 0", () => {
+    const state = run(initialVisibility, [100, 1600, 1500]);
+    expect(run(state, [0]).hidden).toBe(false);
+    expect(run(state, [-20]).hidden).toBe(false);
+  });
+
+  it("ne se cache jamais si la page ne défile pas", () => {
+    expect(run(initialVisibility, [0, 50, 100], { scrollHeight: 801 }).hidden).toBe(false);
+  });
+
+  it("est visible de force quand bloquée", () => {
+    const hidden = run(initialVisibility, [100, 200]);
+    expect(run(hidden, [300], { blocked: true }).hidden).toBe(false);
+  });
+
+  it("ignore les sauts de scrollY pendant un blocage", () => {
+    const blocked = run(initialVisibility, [100, 0, 400, 0, 900], { blocked: true });
+    expect(blocked.hidden).toBe(false);
+    // à la levée du blocage, la référence est la dernière position : pas de cache immédiat
+    expect(run(blocked, [903]).hidden).toBe(false);
+    expect(run(blocked, [909]).hidden).toBe(true);
+  });
+});
