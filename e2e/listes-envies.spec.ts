@@ -1,22 +1,40 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import fr from "../messages/fr.json";
-import { watchCspViolations } from "./csp";
-import { signIn } from "./session";
-import { uniqueTitle } from "./todo";
+import { probeRemoteImage, watchCspViolations } from "./csp";
+import { credentials, signIn } from "./session";
+import { switchSide, uniqueTitle } from "./todo";
 
 // Wishlist (spec listes, scénario 8 « Wishlist avec lien »). Jouable seulement sur une base migrée jusqu'à 0016
 // (tables `wishlist_items`, `list_categories`). La page s'ouvre par l'URL directe : la CSP `img-src https:` est
 // celle du document chargé (rechargement complet, tâche 44).
 // Image distante : l'aperçu côté serveur n'atteint que des https publics sur le port 443 (garde SSRF, tâches 40
-// et 41), jamais un serveur local ; et aucune image ne se saisit à la main. Le parcours « image locale affichée
-// sur next start, aucun Referer reçu » demande donc de poser `image_url` par la base : à écrire à la tâche 49
-// avec un accès de test à la base (les e2e n'en ont pas encore). Ici : création, variante localhost, lecture.
-// raccourci: image affichée et absence de Referer non couvertes en e2e (voir ci-dessus) — tâche 49 ; les tests
-// unitaires de `WishlistImage` verrouillent `referrerpolicy="no-referrer"`, `loading="lazy"` et le repli.
+// et 41), jamais un serveur local ; et aucune image ne se saisit à la main. Les e2e n'ont pas d'accès à la base
+// pour poser `image_url` : la CSP est donc prouvée sur le document réel par une image injectée (`probeRemoteImage`,
+// e2e/csp.ts) vers un hôte factice dont la requête est interceptée (PNG en mémoire, aucun réseau). Ce qui est
+// prouvé : `img-src https:` sur le document rechargé de `/lists/wishlist` seulement, aucun `Referer` envoyé.
+// raccourci: la chaîne aperçu serveur → `image_url` → `<img>` n'est pas jouée de bout en bout — quand un accès de
+// test à la base existe ; `WishlistImage.test.tsx` verrouille `referrerpolicy="no-referrer"`, `loading="lazy"`, le repli.
 test.use({ locale: "fr-FR" });
 
 const created: string[] = [];
+
+async function expectRemoteImageAllowed(page: Page) {
+  const probe = await probeRemoteImage(page);
+  expect(probe.loaded).toBe(true);
+  expect(probe.violated).toBe(false);
+  expect(probe.requests).toBe(1);
+  // Referrer-Policy: no-referrer sur /lists/wishlist : le site de l'image ne sait pas d'où l'on vient.
+  expect(probe.referers).toEqual([]);
+}
+
+async function expectRemoteImageRefused(page: Page) {
+  const probe = await probeRemoteImage(page);
+  expect(probe.loaded).toBe(false);
+  expect(probe.violated).toBe(true);
+  // Refusée par la CSP avant toute requête.
+  expect(probe.requests).toBe(0);
+}
 
 test.beforeEach(async ({ context }) => {
   await context.clearCookies();
@@ -425,6 +443,8 @@ test("/lists/shopping → contrôle segmenté → Wishlist, par rechargement com
       () => (window as unknown as { __marker?: number }).__marker,
     ),
   ).toBeUndefined();
+  // Le document rechargé porte la CSP de la Wishlist : une image https (interceptée) s'affiche.
+  await expectRemoteImageAllowed(page);
   expect(violations).toEqual([]);
 });
 
@@ -450,4 +470,91 @@ test("tuile Wishlist du tableau de bord → Wishlist, par rechargement complet",
       () => (window as unknown as { __marker?: number }).__marker,
     ),
   ).toBeUndefined();
+  await expectRemoteImageAllowed(page);
+});
+
+// CSP par route (tâche 44) : `img-src https:` sur la seule Wishlist. Image injectée vers un hôte factice, requête
+// interceptée (aucun réseau) : acceptée sur /lists/wishlist, refusée sur Courses et Bucket List, sans Referer.
+test("une image https s'affiche sur /lists/wishlist, sans Referer, et reste refusée sur Courses et Bucket List", async ({
+  page,
+}) => {
+  await signIn(page);
+
+  await page.goto("/lists/wishlist");
+  await expect(page.getByTestId("wishlist-frost")).toHaveCount(0);
+  await expectRemoteImageAllowed(page);
+
+  await page.goto("/lists/bucket");
+  await expect(page.getByTestId("bucket-frost")).toHaveCount(0);
+  await expectRemoteImageRefused(page);
+
+  await page.goto("/lists/shopping");
+  await expectRemoteImageRefused(page);
+});
+
+// Session expirée sur la Wishlist (modèle : session-expiree.spec.ts) : l'action renvoie vers
+// /login?next=/lists/wishlist ; après connexion, la page est RECHARGÉE (window.location.assign, pas un redirect
+// d'action) et porte la CSP `https:`. Un marqueur posé sur `window` disparaît : preuve du rechargement complet.
+// Ordinateur seulement (le sélecteur de côté est dans la barre latérale), comme session-expiree.spec.ts.
+test.describe("session expirée", { tag: "@desktop" }, () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  test("sur la Wishlist : connexion, retour par rechargement complet, image https affichée", async ({
+    page,
+    context,
+  }) => {
+    await signIn(page);
+    await page.goto("/lists/wishlist");
+    await expect(page.getByTestId("wishlist-frost")).toHaveCount(0);
+    await context.clearCookies({ name: /^__Secure-neon-auth\./ });
+    // Une action serveur sans session renvoie vers /login (QA-1) : basculer le côté en est une.
+    await page
+      .getByRole("group", { name: fr.shell.side.label })
+      .getByRole("button", { name: fr.shell.side.pro })
+      .click();
+    await expect(page).toHaveURL(/\/login\?next=%2Flists%2Fwishlist$/);
+
+    await page.evaluate(() => {
+      (window as unknown as { __marker?: number }).__marker = 1;
+    });
+    const { email, password } = credentials();
+    await page.getByLabel(fr.auth.login.email).fill(email);
+    await page.getByLabel(fr.auth.login.password).fill(password);
+    await page.getByRole("button", { name: fr.auth.login.submit }).click();
+
+    await expect(page).toHaveURL(/\/lists\/wishlist$/);
+    await expect(
+      page.getByRole("heading", { level: 1, name: fr.wishlist.title }),
+    ).toBeVisible();
+    expect(
+      await page.evaluate(
+        () => (window as unknown as { __marker?: number }).__marker,
+      ),
+    ).toBeUndefined();
+    await expectRemoteImageAllowed(page);
+  });
+});
+
+// Scénario 12 « Côté Pro » (partie Wishlist) : en Pro, l'onglet « Listes » disparaît et la tuile Wishlist n'est
+// pas affichée ; côté Privé elle l'est. Le côté est une préférence du compte e2e : remis en Privé en `finally`.
+test("côté Pro : pas de tuile Wishlist", async ({ page }) => {
+  try {
+    await signIn(page);
+    await page.goto("/dashboard");
+    await expect(page.getByTestId("tile-wishlist")).toBeVisible();
+
+    await switchSide(page, "pro");
+    await expect
+      .poll(
+        async () =>
+          (await page.context().cookies()).find((c) => c.name === "bmb_side")
+            ?.value,
+      )
+      .toBe("pro");
+    await page.reload();
+    await expect(page.getByTestId("tile-wishlist")).toHaveCount(0);
+  } finally {
+    await page.goto("/dashboard");
+    await switchSide(page, "private");
+  }
 });
