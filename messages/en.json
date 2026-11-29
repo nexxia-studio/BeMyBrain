@@ -627,5 +627,15 @@
       "category_not_found": "This category no longer exists.",
       "item_not_found": "This item no longer exists."
     }
+  },
+  "wishlist": {
+    "errors": {
+      "invalid_params": "Invalid wish.",
+      "title_too_long": "The title is limited to 120 characters.",
+      "invalid_price": "The price must be in euros, with at most two decimals, from 0 to 1,000,000.",
+      "invalid_url": "The link must start with https:// (2048 characters at most, no credentials).",
+      "category_not_found": "This category no longer exists.",
+      "item_not_found": "This wish no longer exists."
+    }
   }
 }

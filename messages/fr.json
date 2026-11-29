@@ -627,5 +627,15 @@
       "category_not_found": "Cette catégorie n'existe plus.",
       "item_not_found": "Cet élément n'existe plus."
     }
+  },
+  "wishlist": {
+    "errors": {
+      "invalid_params": "Souhait invalide.",
+      "title_too_long": "Le titre est limité à 120 caractères.",
+      "invalid_price": "Le prix doit être en euros, avec deux décimales au plus, de 0 à 1 000 000.",
+      "invalid_url": "Le lien doit commencer par https:// (2048 caractères au plus, sans identifiants).",
+      "category_not_found": "Cette catégorie n'existe plus.",
+      "item_not_found": "Ce souhait n'existe plus."
+    }
   }
 }
