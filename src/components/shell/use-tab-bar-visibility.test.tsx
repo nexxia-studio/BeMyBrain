@@ -80,6 +80,19 @@ describe("useTabBarVisibility", () => {
     expect(result.current).toBe(false);
   });
 
+  it("reste cachée plus bas qu'un écran en remontant, et revient tout en haut", () => {
+    const { result } = renderHook(() => useTabBarVisibility());
+    const page = { height: 800, scrollHeight: 4000 };
+
+    scrollTo(1700, page);
+    expect(result.current).toBe(true);
+    scrollTo(1500, page);
+    expect(result.current).toBe(true);
+
+    scrollTo(0, page);
+    expect(result.current).toBe(false);
+  });
+
   it("reste visible quand la page ne défile pas", () => {
     const { result } = renderHook(() => useTabBarVisibility());
     scrollTo(50, { scrollHeight: 800 });

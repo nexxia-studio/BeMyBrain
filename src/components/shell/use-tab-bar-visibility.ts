@@ -11,6 +11,8 @@ import {
 } from "./tab-bar-visibility";
 
 const DESKTOP_QUERY = "(min-width: 1024px)";
+// Une couche est « ouverte » quand elle est dans le DOM : tout composant qui garde son dialogue, menu ou liste
+// monté en permanence hors condition (`keepMounted` de Base UI sans `open`) bloquerait la barre visible en permanence.
 const OVERLAY_SELECTOR = '[role="dialog"], [role="menu"], [role="listbox"]';
 
 function isEditable(element: Element | null): boolean {
