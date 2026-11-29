@@ -183,7 +183,7 @@ export function ShoppingList({ aisles, order, quickAdd }: ShoppingListProps) {
   }
 
   return (
-    <div className="flex w-full max-w-3xl flex-1 flex-col gap-grid">
+    <div className="flex w-full max-w-3xl flex-1 flex-col gap-grid max-lg:pb-fab-reserve">
       {shown.length === 0 ? (
         <section className="glass flex w-full flex-col items-start gap-3 rounded-tile p-tile">
           <span className="flex size-11 items-center justify-center rounded-lg bg-row text-link">

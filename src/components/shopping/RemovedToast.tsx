@@ -2,8 +2,8 @@
 
 // Curseurs nexxia-design (spec listes, UI) : VARIANCE 3 · MOTION 2 · DENSITY 6.
 // Bulle « Article supprimé · Annuler » (DESIGN.md § 5, « Bulle d'échec du tableau » : même bulle opaque, fixe au-dessus
-// de la barre d'onglets sur mobile, en bas à droite dès 1024 px), relevée au-dessus du champ d'ajout collant
-// (`--toast-above-field`, globals.css). Le nom saisi est dans le texte, jamais traduit. « Annuler » : `text-link`,
+// de la barre d'onglets sur mobile, en bas à droite dès 1024 px), relevée au-dessus du bouton rond sous 1024 px
+// (`--toast-above-fab`) et du champ d'ajout collant dès 1024 px (`--toast-above-field-lg`, globals.css). Le nom saisi est dans le texte, jamais traduit. « Annuler » : `text-link`,
 // 44 px. Aucune animation (elle apparaît et disparaît d'un coup, 5 s).
 import { useTranslations } from "next-intl";
 
@@ -17,7 +17,7 @@ type RemovedToastProps = {
 export function RemovedToast({ item, onUndo }: RemovedToastProps) {
   const t = useTranslations("shopping.removed");
   return (
-    <div className="pointer-events-none fixed inset-x-page bottom-toast-above-field z-(--z-toast) flex justify-center lg:inset-x-auto lg:right-page lg:bottom-toast-above-field-lg">
+    <div className="pointer-events-none fixed inset-x-page bottom-toast-above-fab z-(--z-toast) flex justify-center lg:inset-x-auto lg:right-page lg:bottom-toast-above-field-lg">
       {/* Région `status` toujours montée : seul son contenu change, pour que le lecteur d'écran l'annonce. */}
       <div role="status">
         {item !== null && (

@@ -35,7 +35,7 @@ import {
   TASK_SECTION_HEADER_CLASSES,
   TASK_SECTION_HEADING_TEXT,
 } from "../tasks/task-list-layout";
-import { QuickAddField } from "./QuickAddField";
+import { AddItemControl } from "./AddItemControl";
 import { ShoppingItemRow } from "./ShoppingItemRow";
 import { ShoppingSyncProvider } from "./ShoppingSyncProvider";
 
@@ -158,7 +158,7 @@ export function GuestList({
 
   return (
     <ShoppingSyncProvider rev={rev} getToken={getToken}>
-      <div className="flex flex-1 flex-col gap-grid">
+      <div className="flex flex-1 flex-col gap-grid max-lg:pb-fab-reserve">
         {all.length === 0 ? (
           <section className="glass flex w-full flex-col items-start gap-3 rounded-tile p-tile">
             <span className="flex size-11 items-center justify-center rounded-lg bg-row text-link">
@@ -228,7 +228,7 @@ export function GuestList({
             {notice}
           </p>
         )}
-        <QuickAddField onSubmit={submitAdd} reserveTabBar={false} />
+        <AddItemControl onSubmit={submitAdd} reserveTabBar={false} />
       </div>
     </ShoppingSyncProvider>
   );

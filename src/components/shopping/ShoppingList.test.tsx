@@ -25,11 +25,13 @@ vi.mock("@/app/(app)/lists/shopping/actions", () => ({
   uncheckShoppingItem,
   renameShoppingItem,
   moveShoppingItemToAisle,
+  addShoppingItem: vi.fn(),
 }));
 
 import { MoveAisleSheet } from "./MoveAisleSheet";
 import { RenameItemSheet } from "./RenameItemSheet";
 import { ShoppingList } from "./ShoppingList";
+import { ShoppingQuickAdd } from "./ShoppingQuickAdd";
 
 function item(id: string, label: string, over: Partial<ShoppingItem> = {}) {
   return {
@@ -85,6 +87,7 @@ function pendingCall(mock: ReturnType<typeof vi.fn>) {
 }
 
 afterEach(async () => {
+  vi.unstubAllGlobals();
   vi.useRealTimers();
   await act(async () => {
     for (const resolve of open.splice(0)) resolve();
@@ -396,6 +399,42 @@ describe("ShoppingList", () => {
     expect(
       screen.getAllByRole("button", { name: /^Actions pour/ }),
     ).toHaveLength(4);
+  });
+
+  describe("ajout d'article (BRAIN-83)", () => {
+    const stubViewport = (desktop: boolean) =>
+      vi.stubGlobal("matchMedia", (query: string) => ({
+        matches: desktop && query.includes("min-width: 1024px"),
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      }));
+    const renderWithQuickAdd = () =>
+      renderList(AISLES, <ShoppingQuickAdd />);
+
+    it("sous 1024 px : bouton rond, aucun champ collant", () => {
+      stubViewport(false);
+      const { container } = renderWithQuickAdd();
+      expect(
+        screen.getByRole("button", { name: "Ajouter un article" }),
+      ).toBeTruthy();
+      expect(container.querySelector("[data-quick-add]")).toBeNull();
+    });
+
+    it("dès 1024 px : champ collant, pas de bouton rond", () => {
+      stubViewport(true);
+      const { container } = renderWithQuickAdd();
+      expect(container.querySelector("[data-quick-add]")).not.toBeNull();
+      expect(
+        screen.queryByRole("button", { name: "Ajouter un article" }),
+      ).toBeNull();
+    });
+
+    it("réserve la place du bouton rond sous la liste, sous 1024 px seulement", () => {
+      stubViewport(false);
+      const { container } = renderList();
+      const root = container.firstElementChild as HTMLElement;
+      expect(root.className).toContain("max-lg:pb-fab-reserve");
+    });
   });
 
   it("état vide : une phrase, aucun rayon, et le champ d'ajout reste là", () => {
