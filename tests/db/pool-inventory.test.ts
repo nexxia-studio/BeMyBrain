@@ -16,6 +16,9 @@ const ALLOWED = new Set([
   "src/db/client.ts",
   "src/db/admin.ts",
   "src/db/transaction-retry.ts",
+  // Script de CI à usage unique : pose le mot de passe d'app_guest avec l'URL propriétaire d'une branche
+  // éphémère, refuse de tourner hors GitHub Actions. Chemin exact, jamais de joker.
+  "scripts/ci/guest-password.mjs",
 ]);
 
 /** Fichiers de test : jamais dans un bundle ni lancés par l'app (Vitest, ou enfants tsx de tests/factories). */
@@ -64,6 +67,24 @@ describe("inventaire des pools (BRAIN-50)", () => {
     );
 
     expect(found).toEqual([]);
+  });
+
+  it("la tolérance des scripts se limite à guest-password.mjs : les autres fichiers de scripts/ restent scannés", () => {
+    const tolerated = [...ALLOWED].filter((path) =>
+      path.startsWith("scripts/"),
+    );
+    const scanned = productionFiles.filter((path) => !ALLOWED.has(path));
+
+    expect(tolerated).toEqual(["scripts/ci/guest-password.mjs"]);
+    expect(scanned).toEqual(
+      expect.arrayContaining(["scripts/seed.ts", "scripts/ci/neon-branch.mjs"]),
+    );
+    expect(scanned).not.toContain("scripts/ci/guest-password.mjs");
+    // Le motif voit un pool créé dans un script.
+    expect(/\bnew\s+Pool\s*\(/.test("const p = new Pool({});")).toBe(true);
+    expect(driverImports('await import("@neondatabase/serverless");')).toEqual([
+      "@neondatabase/serverless",
+    ]);
   });
 
   it("aucun drizzle( hors src/db/{pool,client,admin,transaction-retry}.ts et des tests", () => {
@@ -164,6 +185,8 @@ const DRIVER_ALLOWED = new Set([
   "src/db/pool.ts",
   "src/db/admin.ts",
   "src/db/transaction-retry.ts",
+  // Même justification que dans ALLOWED : script de CI à usage unique (mot de passe d'app_guest).
+  "scripts/ci/guest-password.mjs",
 ]);
 const NEW_CLIENT = /\bnew\s+Client\s*\(/;
 // createRequire : contourne l'analyse des imports (et la frontière eslint) ; aucun usage admis hors tests.
