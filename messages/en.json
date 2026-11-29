@@ -662,6 +662,48 @@
     }
   },
   "bucket": {
+    "title": "Bucket List",
+    "loading": "Loading the bucket list",
+    "error": {
+      "title": "Bucket List unavailable",
+      "body": "The bucket list could not be loaded. Your items are safe.",
+      "retry": "Try again"
+    },
+    "form": {
+      "title": "Add a life goal",
+      "titleLabel": "Title",
+      "titlePlaceholder": "See the northern lights…",
+      "categoryLabel": "Category",
+      "dueLabel": "Date (optional)",
+      "submit": "Add",
+      "save": "Save",
+      "cancel": "Cancel",
+      "notSaved": "Not saved, try again."
+    },
+    "list": {
+      "empty": "Your bucket list is empty. Add a first life goal: a trip, a challenge, a memory to make.",
+      "toDoTitle": "To do",
+      "toDoCount": "{count, plural, one {# goal} other {# goals}}",
+      "doneTitle": "Done",
+      "doneCount": "{count, plural, one {# goal achieved} other {# goals achieved}}",
+      "allDone": "Everything is done.",
+      "overdue": "date passed",
+      "notSaved": "Not saved, try again."
+    },
+    "itemMenu": {
+      "trigger": "Actions for “{title}”",
+      "edit": "Edit",
+      "remove": "Delete"
+    },
+    "edit": {
+      "title": "Edit goal"
+    },
+    "remove": {
+      "title": "Delete this goal?",
+      "description": "“{title}” will be deleted permanently.",
+      "confirm": "Delete",
+      "cancel": "Cancel"
+    },
     "errors": {
       "invalid_params": "Invalid title or date.",
       "title_too_long": "The title is limited to 120 characters.",

@@ -662,6 +662,48 @@
     }
   },
   "bucket": {
+    "title": "Bucket List",
+    "loading": "Chargement de la bucket list",
+    "error": {
+      "title": "Bucket List indisponible",
+      "body": "La bucket list n'a pas pu être chargée. Tes envies sont en sécurité.",
+      "retry": "Réessayer"
+    },
+    "form": {
+      "title": "Ajouter une envie de vie",
+      "titleLabel": "Intitulé",
+      "titlePlaceholder": "Voir les aurores boréales…",
+      "categoryLabel": "Catégorie",
+      "dueLabel": "Date (facultative)",
+      "submit": "Ajouter",
+      "save": "Enregistrer",
+      "cancel": "Annuler",
+      "notSaved": "Pas enregistré, réessaie."
+    },
+    "list": {
+      "empty": "Ta bucket list est vide. Ajoute une première envie de vie : un voyage, un défi, un souvenir à créer.",
+      "toDoTitle": "À faire",
+      "toDoCount": "{count, plural, one {# envie} other {# envies}}",
+      "doneTitle": "Faits",
+      "doneCount": "{count, plural, one {# envie réalisée} other {# envies réalisées}}",
+      "allDone": "Tout est fait.",
+      "overdue": "date dépassée",
+      "notSaved": "Pas enregistré, réessaie."
+    },
+    "itemMenu": {
+      "trigger": "Actions pour « {title} »",
+      "edit": "Modifier",
+      "remove": "Supprimer"
+    },
+    "edit": {
+      "title": "Modifier l'envie"
+    },
+    "remove": {
+      "title": "Supprimer cette envie ?",
+      "description": "« {title} » sera supprimée définitivement.",
+      "confirm": "Supprimer",
+      "cancel": "Annuler"
+    },
     "errors": {
       "invalid_params": "Intitulé ou date invalide.",
       "title_too_long": "L'intitulé est limité à 120 caractères.",

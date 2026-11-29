@@ -292,3 +292,102 @@ test("créer, renommer et supprimer une catégorie : les souhaits passent en « 
     if (renamed) await renameCategory(page, "Électronique", tech);
   }
 });
+
+// Scénario 10 « Bucket List » : « Voir les aurores boréales » (Voyages, date dans 2 ans) est ajoutée puis cochée :
+// elle passe dans « Faits » (section repliée). Mobile : oui (le projet mobile rejoue ce fichier à 390 px).
+// Jouable seulement sur une base migrée jusqu'à 0016 (`bucket_items`, `list_categories`) ; l'élément de test est
+// supprimé par le menu de sa ligne, même après un échec.
+const createdBucket: string[] = [];
+
+test.afterEach(async ({ page }) => {
+  const titles = [...new Set(createdBucket.splice(0))];
+  if (titles.length === 0) return;
+  await page.goto("/lists/bucket");
+  await expect(page.getByTestId("bucket-frost")).toHaveCount(0);
+  const done = page.getByRole("button", { name: fr.bucket.list.doneTitle });
+  if (
+    (await done.count()) > 0 &&
+    (await done.getAttribute("aria-expanded")) === "false"
+  ) {
+    await done.click();
+  }
+  for (const title of titles) {
+    const rows = page.getByRole("checkbox", { name: title, exact: true });
+    while ((await rows.count()) > 0) {
+      const before = await rows.count();
+      await page
+        .getByRole("button", {
+          name: fr.bucket.itemMenu.trigger.replace("{title}", title),
+        })
+        .first()
+        .click();
+      await page
+        .getByRole("menuitem", { name: fr.bucket.itemMenu.remove })
+        .click();
+      await page
+        .getByRole("dialog", { name: fr.bucket.remove.title })
+        .getByRole("button", { name: fr.bucket.remove.confirm })
+        .click();
+      await expect(rows).toHaveCount(before - 1);
+    }
+  }
+});
+
+test("une envie de vie avec catégorie et date : cochée, elle passe dans « Faits »", async ({
+  page,
+}) => {
+  const violations = await watchCspViolations(page);
+  await signIn(page);
+  await page.goto("/lists/bucket");
+  await expect(page.getByTestId("bucket-frost")).toHaveCount(0);
+  const title = uniqueTitle("Voir les aurores boréales");
+  createdBucket.push(title);
+  const now = new Date();
+  const due = `${now.getUTCFullYear() + 2}-${String(now.getUTCMonth() + 1).padStart(2, "0")}-${String(now.getUTCDate() > 28 ? 28 : now.getUTCDate()).padStart(2, "0")}`;
+  const [year, month, day] = due.split("-").map(Number) as [
+    number,
+    number,
+    number,
+  ];
+  // Même formatage que l'écran : jour calendaire, sans fuseau.
+  const shown = new Intl.DateTimeFormat("fr-FR", {
+    timeZone: "UTC",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  }).format(new Date(Date.UTC(year, month - 1, day)));
+
+  const f = page.locator("form[data-bucket-form='add']");
+  await f.getByLabel(fr.bucket.form.titleLabel).fill(title);
+  await f
+    .getByLabel(fr.bucket.form.categoryLabel)
+    .selectOption({ label: fr.categories.base.bucket.travel });
+  await f.getByLabel(fr.bucket.form.dueLabel).fill(due);
+  await f.getByRole("button", { name: fr.bucket.form.submit }).click();
+
+  const row = rowOf(page, title);
+  await expect(row).toBeVisible();
+  await expect(row).toContainText(fr.categories.base.bucket.travel);
+  await expect(row).toContainText(shown);
+  await expect(row).not.toContainText(fr.bucket.list.overdue);
+  await expect(f.getByLabel(fr.bucket.form.titleLabel)).toHaveValue("");
+
+  await page.getByRole("checkbox", { name: title, exact: true }).click();
+
+  // Après le délai de 600 ms, la ligne quitte « À faire » ; la section « Faits » est repliée.
+  await expect(
+    page.getByRole("checkbox", { name: title, exact: true }),
+  ).toHaveCount(0);
+  const toggle = page.getByRole("button", { name: fr.bucket.list.doneTitle });
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await toggle.click();
+  await expect(
+    page.getByRole("checkbox", { name: title, exact: true }),
+  ).toHaveAttribute("aria-checked", "true");
+  await page.reload();
+  await page.getByRole("button", { name: fr.bucket.list.doneTitle }).click();
+  await expect(
+    page.getByRole("checkbox", { name: title, exact: true }),
+  ).toHaveAttribute("aria-checked", "true");
+  expect(violations).toEqual([]);
+});
