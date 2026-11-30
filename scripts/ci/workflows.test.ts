@@ -354,7 +354,7 @@ describe("workflow e2e-complet.yml", () => {
 
   it("annule un run seulement sur une PR, groupé par PR ou par ref", () => {
     expect(source).toMatch(
-      /\nconcurrency:\n {2}group: e2e-complet-\$\{\{ github\.event\.pull_request\.number \|\| github\.ref \}\}\n(?: {2}#.*\n)* {2}cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}\n/,
+      /\nconcurrency:\n(?: {2}#.*\n)* {2}group: e2e-complet-\$\{\{ github\.event\.pull_request\.number \|\| github\.ref \}\}-\$\{\{ contains\(github\.event\.pull_request\.labels\.\*\.name, 'e2e-complet'\) \}\}\n(?: {2}#.*\n)* {2}cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}\n/,
     );
   });
 });
