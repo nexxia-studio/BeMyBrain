@@ -15,7 +15,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: e2e-complet-${{ github.event.pull_request.number || github.ref }}
+  # Le suffixe sépare les pushs d'une PR sans l'étiquette (jobs sautés) du run étiqueté : ils ne l'annulent pas.
+  group: e2e-complet-${{ github.event.pull_request.number || github.ref }}-${{ contains(github.event.pull_request.labels.*.name, 'e2e-complet') }}
   # Un nouveau push sur une PR annule le run précédent ; jamais sur main ni sur le cron.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
