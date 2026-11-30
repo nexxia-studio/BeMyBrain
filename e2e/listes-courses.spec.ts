@@ -93,7 +93,9 @@ async function focusField(page: Page) {
   return field(page);
 }
 
-test("@smoke ajout enchaîné de quatre articles, focus gardé", async ({ page }) => {
+test("@smoke ajout enchaîné de quatre articles, focus gardé", async ({
+  page,
+}) => {
   await signIn(page);
   await page.goto("/lists/shopping");
   const input = await focusField(page);
@@ -154,11 +156,17 @@ async function scrollUntilGrabbable(page: Page, handle: Locator) {
       if (cy < 0) return "above";
       if (cy > innerHeight) return "below";
       const hit = document.elementFromPoint(cx, cy);
-      return hit !== null && el.contains(hit) ? "ok" : "covered";
+      if (hit !== null && el.contains(hit)) return "ok";
+      // Cachée par un élément fixe : en bas de fenêtre (champ collant, bouton rond, barre d'onglets), il faut
+      // faire monter le contenu ; en haut (en-tête), le faire descendre.
+      return cy > innerHeight / 2 ? "covered-bottom" : "covered-top";
     });
     if (state === "ok") return;
-    // Poignée cachée sous le bouton rond ou la barre : on remonte la page d'un cran (elle repasse au-dessus).
-    await page.mouse.wheel(0, state === "below" ? 150 : -150);
+    // Poignée cachée ou hors écran : un cran de molette dans le sens qui la dégage.
+    await page.mouse.wheel(
+      0,
+      state === "below" || state === "covered-bottom" ? 150 : -150,
+    );
     await page.waitForTimeout(350);
   }
   throw new Error("poignée de rayon jamais atteignable en défilant");
