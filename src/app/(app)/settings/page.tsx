@@ -4,22 +4,27 @@
 // Repli : une colonne sous 1024 px, deux colonnes au-dessus (la tuile Compte y est masquée).
 // Pas de pastille de filtre d'espace : rien ici ne dépend des espaces.
 import { getLocale, getTranslations } from "next-intl/server";
+import { cookies } from "next/headers";
 
 import { SignOutButton } from "@/components/auth/SignOutButton";
 import { LocalePicker } from "@/components/settings/LocalePicker";
+import { ThemePicker } from "@/components/settings/ThemePicker";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { defaultLocale, isLocale } from "@/i18n/locales";
 import { signOut } from "@/lib/auth/actions";
 import { requireSession } from "@/lib/session";
+import { parseThemePreference, THEME_COOKIE } from "@/lib/theme-preference";
 
 const TILE = "glass flex min-w-0 flex-col gap-4 rounded-tile p-tile";
 
 export default async function SettingsPage() {
-  const [, rendered, t] = await Promise.all([
+  const [, rendered, t, cookieStore] = await Promise.all([
     requireSession(),
     getLocale(),
     getTranslations("settings"),
+    cookies(),
   ]);
+  const theme = parseThemePreference(cookieStore.get(THEME_COOKIE)?.value);
   // Langue réellement rendue (cookie NEXT_LOCALE, recopié de l'appartenance à la connexion).
   const locale = isLocale(rendered) ? rendered : defaultLocale;
 
@@ -40,6 +45,20 @@ export default async function SettingsPage() {
             </p>
           </div>
           <LocalePicker locale={locale} />
+        </section>
+        <section aria-labelledby="settings-appearance" className={TILE}>
+          <div className="flex flex-col gap-1.5">
+            <h2
+              id="settings-appearance"
+              className="font-heading text-title text-foreground"
+            >
+              {t("appearance.title")}
+            </h2>
+            <p className="text-small text-muted-foreground">
+              {t("appearance.description")}
+            </p>
+          </div>
+          <ThemePicker preference={theme} />
         </section>
         <section
           aria-labelledby="settings-account"

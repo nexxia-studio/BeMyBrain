@@ -158,6 +158,13 @@
       "en": "English",
       "error": "Language not saved. Try again."
     },
+    "appearance": {
+      "title": "Appearance",
+      "description": "Choose the interface theme. System follows your device setting.",
+      "light": "Light",
+      "dark": "Dark",
+      "system": "System"
+    },
     "account": {
       "title": "Account"
     }

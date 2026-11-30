@@ -7,6 +7,18 @@ import messages from "../../../../messages/fr.json";
 const requireSession = vi.hoisted(() => vi.fn());
 const getLocale = vi.hoisted(() => vi.fn());
 const pageHeader = vi.hoisted(() => vi.fn());
+const themeCookie = vi.hoisted(() => ({
+  value: undefined as string | undefined,
+}));
+
+vi.mock("next/headers", () => ({
+  cookies: async () => ({
+    get: (name: string) =>
+      name === "NEXT_THEME" && themeCookie.value !== undefined
+        ? { name, value: themeCookie.value }
+        : undefined,
+  }),
+}));
 
 vi.mock("@/lib/session", () => ({ requireSession }));
 vi.mock("@/lib/auth/actions", () => ({ signOut: vi.fn() }));
@@ -43,6 +55,7 @@ beforeEach(() => {
     workspaceName: "BeMyBrain",
   });
   getLocale.mockResolvedValue("en");
+  themeCookie.value = undefined;
 });
 
 describe("page Réglages", () => {
@@ -84,5 +97,28 @@ describe("page Réglages", () => {
     expect(account.querySelector("form button[type=submit]")?.textContent).toBe(
       "Se déconnecter",
     );
+  });
+
+  it("affiche la section Apparence avec le thème du cookie coché", async () => {
+    themeCookie.value = "dark";
+
+    await renderPage();
+
+    expect(
+      screen.getByRole("heading", { level: 2, name: "Apparence" }),
+    ).toBeTruthy();
+    expect(
+      (screen.getByRole("radio", { name: "Sombre" }) as HTMLInputElement)
+        .checked,
+    ).toBe(true);
+  });
+
+  it("sans cookie, Système est coché", async () => {
+    await renderPage();
+
+    expect(
+      (screen.getByRole("radio", { name: "Système" }) as HTMLInputElement)
+        .checked,
+    ).toBe(true);
   });
 });
