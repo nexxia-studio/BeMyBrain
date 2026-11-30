@@ -191,6 +191,20 @@ jobs:
           NODE_OPTIONS: ""
           BASH_ENV: ""
         run: node scripts/ci/e2e-durations.mjs "$RUNNER_TEMP/e2e-desktop-mobile.json" "$RUNNER_TEMP/e2e-langue.json"
+      # État de la page à l'échec (capture ARIA de Playwright, texte seulement, aucune image ni trace) : 60 lignes
+      # par test en échec, URL, hôtes et mots de passe masqués par sed. Le compte e2e est jetable.
+      - name: Contexte des échecs e2e
+        if: failure() || steps.e2e_desktop.outcome == 'failure' || steps.e2e_langue.outcome == 'failure'
+        env:
+          NODE_OPTIONS: ""
+          BASH_ENV: ""
+        run: |
+          for f in test-results/*/error-context.md; do
+            [ -f "$f" ] || continue
+            echo "::group::$f"
+            head -n 60 "$f" | sed -E 's#postgres(ql)?://[^ ]*#[url masquée]#g; s#(password[^:=]*[:=] *)[^ ,}]*#\1[masqué]#g; s#ep-[a-z0-9-]+[a-z0-9.-]*#[hôte masqué]#g'
+            echo "::endgroup::"
+          done
       # Fin du journal du serveur, hôte, URL et mots de passe masqués par sed.
       - name: Journal du serveur (échec)
         if: failure() || steps.e2e_desktop.outcome == 'failure' || steps.e2e_langue.outcome == 'failure'

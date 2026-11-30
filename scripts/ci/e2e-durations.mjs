@@ -77,7 +77,8 @@ export function run(files, env) {
     ? renderSummary(tests)
     : "## Durées des e2e\n\nAucun rapport exploitable.\n";
   if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, text);
-  else console.log(text);
+  // Aussi dans le journal du job : le résumé de l'étape n'est pas lisible depuis `gh run view --log`.
+  console.log(text);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
