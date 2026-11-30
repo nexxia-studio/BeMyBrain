@@ -146,26 +146,54 @@ const aisleHandle = (page: Page, key: keyof typeof fr.shopping.aisles) =>
     ),
   });
 
-async function scrollUntilGrabbable(page: Page, handle: Locator) {
+async function scrollUntilGrabbable(
+  page: Page,
+  handle: Locator,
+  neighbour: Locator,
+) {
   await page.mouse.move(120, 400);
   for (let guard = 0; guard < 40; guard++) {
-    const state = await handle.evaluate((el) => {
-      const r = el.getBoundingClientRect();
-      const cx = r.x + r.width / 2;
-      const cy = r.y + r.height / 2;
-      if (cy < 0) return "above";
-      if (cy > innerHeight) return "below";
-      const hit = document.elementFromPoint(cx, cy);
-      if (hit !== null && el.contains(hit)) return "ok";
-      // Cachée par un élément fixe : en bas de fenêtre (champ collant, bouton rond, barre d'onglets), il faut
-      // faire monter le contenu ; en haut (en-tête), le faire descendre.
-      return cy > innerHeight / 2 ? "covered-bottom" : "covered-top";
-    });
-    if (state === "ok") return;
+    const nb = await neighbour.boundingBox();
+    const state = await handle.evaluate(
+      (el, nbY) => {
+        const r = el.getBoundingClientRect();
+        const cx = r.x + r.width / 2;
+        const cy = r.y + r.height / 2;
+        if (cy < 0) return { kind: "above", cy };
+        if (cy > innerHeight) return { kind: "below", cy };
+        const hit = document.elementFromPoint(cx, cy);
+        if (hit === null || !el.contains(hit)) {
+          // Cachée par un élément fixe : en bas de fenêtre (champ collant, bouton rond, barre d'onglets), il faut
+          // faire monter le contenu ; en haut (en-tête), le faire descendre.
+          return {
+            kind: cy > innerHeight / 2 ? "covered-bottom" : "covered-top",
+            cy,
+          };
+        }
+        // Saisissable. Près d'un bord, le défilement automatique du glisser (dnd-kit) ferait dépasser le voisin :
+        // on ramène la poignée vers le milieu de la fenêtre si la page le permet.
+        // Le voisin compte aussi : le glisser va jusqu'à lui.
+        const span = nbY === null ? cy : (cy + nbY) / 2;
+        const edge =
+          Math.min(cy, nbY ?? cy) < innerHeight * 0.2 ||
+          Math.max(cy, nbY ?? cy) > innerHeight * 0.75;
+        return { kind: edge ? "edge" : "ok", cy: span, mid: innerHeight / 2 };
+      },
+      nb === null ? null : nb.y + nb.height / 2,
+    );
+    if (state.kind === "ok") return;
+    if (state.kind === "edge") {
+      const before = await page.evaluate(() => scrollY);
+      await page.mouse.wheel(0, Math.round(state.cy - (state.mid ?? 0)));
+      await page.waitForTimeout(350);
+      // Page en butée : la poignée reste où elle est, c'est le mieux qu'on puisse faire.
+      if ((await page.evaluate(() => scrollY)) === before) return;
+      continue;
+    }
     // Poignée cachée ou hors écran : un cran de molette dans le sens qui la dégage.
     await page.mouse.wheel(
       0,
-      state === "below" || state === "covered-bottom" ? 150 : -150,
+      state.kind === "below" || state.kind === "covered-bottom" ? 150 : -150,
     );
     await page.waitForTimeout(350);
   }
@@ -189,7 +217,7 @@ async function dragHandle(
     if (index < 0 || next < 0 || next >= texts.length) return;
     // Comme un utilisateur : molette jusqu'à ce que la poignée soit sous le doigt (ni hors écran, ni sous le bouton
     // rond ou la barre d'onglets), sans aucun défilement programmatique.
-    await scrollUntilGrabbable(page, handle);
+    await scrollUntilGrabbable(page, handle, headings.nth(next));
     const neighbour = await headings.nth(next).boundingBox();
     const handleBox = await handle.boundingBox();
     if (!handleBox || !neighbour)
