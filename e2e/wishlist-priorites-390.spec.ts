@@ -18,7 +18,7 @@ test("@mobile les priorités du formulaire Wishlist ne sont pas tronquées à 39
   const measures = await page.evaluate((names) => {
     return names.map((name) => {
       const el = [
-        ...document.querySelectorAll("fieldset label span > span"),
+        ...document.querySelectorAll('[data-testid="wishlist-priority-label"]'),
       ].find((node) => node.textContent === name) as HTMLElement | undefined;
       return el
         ? { name, scroll: el.scrollWidth, client: el.clientWidth }

@@ -5,7 +5,8 @@
 // Compte e2e dédié (E2E_USER_EMAIL, E2E_USER_PASSWORD du `.env`), base `dev` : les données de démonstration créées
 // (tâches, articles, envies, lien de partage) sont retirées en fin de passage, même après un échec.
 // Sortie : qa-screenshots/theme/{light,dark}/*.png (dossier gitignoré). Le jeton du lien de partage n'est jamais écrit.
-import { mkdirSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 
 import { chromium, expect, type Browser, type Page } from "@playwright/test";
@@ -243,7 +244,21 @@ async function cleanup(page: Page) {
 
 const browser = await chromium.launch();
 let seeded: { taskId: string; sharePath: string } | undefined;
-const auth = path.resolve(process.env.TMPDIR ?? ".", "theme-shots-auth.json");
+const authDir = mkdtempSync(path.join(os.tmpdir(), "theme-shots-"));
+const auth = path.join(authDir, "theme-shots-auth.json");
+
+// Message d'erreur réduit à sa première ligne : le chemin d'un lien de partage est un jeton.
+const firstLine = (e: unknown) =>
+  (e instanceof Error ? e.message : String(e))
+    .split("\n")[0]
+    .replace(/\/l\/\S+/g, "/l/[masqué]");
+async function gotoShare(page: Page, sharePath: string) {
+  try {
+    await page.goto(sharePath);
+  } catch (e) {
+    throw new Error(`Page de partage inaccessible : ${firstLine(e)}`);
+  }
+}
 const setup = await newContext(browser, "light");
 const setupPage = await setup.newPage();
 try {
@@ -263,7 +278,7 @@ try {
     const anonPage = await anon.newPage();
     await anonPage.goto("/login");
     await shot(anonPage, "login");
-    await anonPage.goto(seeded.sharePath);
+    await gotoShare(anonPage, seeded.sharePath);
     await shot(anonPage, "partage-invite");
     await anon.close();
 
@@ -307,6 +322,7 @@ try {
     await context.close();
   }
 } finally {
+  rmSync(authDir, { recursive: true, force: true });
   await cleanup(setupPage);
   await setup.close();
   await browser.close();

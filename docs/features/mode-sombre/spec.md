@@ -17,13 +17,13 @@ Un second thème sombre pour BeMyBrain, suivant le système par défaut, avec un
 - [ ] Aucun flash au chargement : `data-theme` posé côté serveur depuis le cookie ; `theme-color` cohérent (liste par `media` en mode système).
 - [ ] Contraste WCAG AA (4,5:1 texte, 3:1 grand texte et icônes) vérifié par test pour le texte sur verre, dans les deux thèmes.
 - [ ] La bascule change le thème immédiatement et survit au rechargement.
-- [ ] BRAIN-104 : « Moyenne » n'est plus tronqué à 390 px ; le titre de la page invitée suit la langue de l'app.
+- [ ] BRAIN-104 : « Moyenne » n'est plus tronqué à 390 px dans le formulaire Wishlist (`/lists/wishlist`, trois priorités sur une ligne) ; le titre de la page invitée suit la langue de l'app.
 
 ## Scénarios utilisateur (joués par /qa)
 1. **Suivre le système** — sans cookie, émulation `prefers-color-scheme: dark` : toutes les pages en sombre, sans flash.
 2. **Forcer un thème** — Réglages > Apparence : Sombre, rechargement, reste sombre ; Clair avec système sombre : reste clair.
 3. **Revue des écrans à 390 px** — tableau de bord, to-do, kanban, Courses, Wishlist, Bucket List, connexion, `/l/*`, barre d'onglets, bouton « + », dans les deux thèmes.
-4. **BRAIN-104** — détail de tâche à 390 px (« Moyenne » entier) ; `/l/<jeton>` en anglais.
+4. **BRAIN-104** — formulaire Wishlist (`/lists/wishlist`) à 390 px, trois priorités sur une ligne (« Moyenne » entier) ; `/l/<jeton>` en anglais.
 
 ## Données et sécurité
 - Aucune table, aucune migration. Cookie `NEXT_THEME` (valeurs `light|dark|system`), sans secret, posé côté client, non httpOnly (comme `NEXT_LOCALE` et le cookie des tableaux).

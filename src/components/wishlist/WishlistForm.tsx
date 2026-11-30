@@ -374,7 +374,12 @@ export function WishlistForm({
                     className="size-4 shrink-0"
                     strokeWidth={2}
                   />
-                  <span className="truncate">{tPriority(priority)}</span>
+                  <span
+                    className="truncate"
+                    data-testid="wishlist-priority-label"
+                  >
+                    {tPriority(priority)}
+                  </span>
                 </span>
               </label>
             );
