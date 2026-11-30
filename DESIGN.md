@@ -1,6 +1,6 @@
 ---
 name: BeMyBrain
-description: Second cerveau personnel — verre dépoli clair sur brume bleu-lilas, une seule tuile pleine pour aujourd'hui.
+description: Second cerveau personnel — verre dépoli sur brume bleu-lilas (clair) ou sur ardoise (sombre), une seule tuile pleine pour aujourd'hui.
 colors:
   mist: "#E8ECF5"
   halo-blue: "#AFC0F4"
@@ -31,6 +31,34 @@ colors:
   priority-medium-fg: "#564B01"
   priority-low-bg: "rgb(16 174 101 / 0.1)"
   priority-low-fg: "#01522C"
+  # Thème sombre (BRAIN-77) : palette brute, préfixe dark-. Valeurs de § 2 « Thème sombre ».
+  dark-night: "#1C1E22"
+  dark-slate: "#2B2E35"
+  dark-slate-high: "#3A3E47"
+  dark-fog: "#B0B5BE"
+  dark-sky: "#4659DE"
+  dark-sky-deep: "#3344BB"
+  dark-sky-soft: "#AEBCFF"
+  dark-gold: "#E8B93C"
+  dark-jade: "#3DD68C"
+  dark-amber: "#FFB48E"
+  dark-coral: "#FF7A85"
+  dark-violet: "#B49BFF"
+  dark-cyan: "#5FD4E6"
+  dark-halo-blue: "#2C3D8C"
+  dark-halo-lilac: "#3D2F78"
+  dark-halo-aqua: "#235563"
+  dark-glass: "rgb(43 46 53 / 0.78)"
+  dark-glass-border: "rgb(255 255 255 / 0.08)"
+  dark-row: "rgb(255 255 255 / 0.06)"
+  dark-border: "rgb(255 255 255 / 0.1)"
+  dark-track: "rgb(10 11 14 / 0.55)"
+  dark-pill-track: "rgb(10 11 14 / 0.3)"
+  dark-scrim: "rgb(10 11 14 / 0.6)"
+  dark-priority-urgent-fg: "#FFBFCA"
+  dark-priority-high-fg: "#FFD08F"
+  dark-priority-medium-fg: "#F5E67F"
+  dark-priority-low-fg: "#93EDC2"
 typography:
   display:
     fontFamily: "Space Grotesk, Inter, sans-serif"
@@ -191,10 +219,10 @@ Tableau de bord personnel · Antoine puis abonnés, surtout au téléphone · ca
 | Tableau de bord et coque | 4 | 5 | 5 | Preset « App SaaS » (4 / 3 / 6) : MOTION +2 pour les moments signature (ADR-006), DENSITY −1 pour le mobile (preset Dopamine). |
 | Connexion, réinitialisation, erreurs | 2 | 1 | 3 | Une colonne, aucune distraction. |
 
-Verrous : thème clair (un seul, jamais inversé entre sections) · un accent, l'indigo · une famille de gris, l'encre bleutée · rayons doux + pilule · icônes Lucide (déjà fournie par shadcn) trait 2, bouts arrondis, 20–22 px · Motion pour les interactions, GSAP pour les moments signature (ADR-006).
+Verrous : deux thèmes, clair et sombre (le sombre suit le système ou la préférence de l'utilisateur ; jamais inversé entre sections d'une même page) · un accent, l'indigo · une famille de gris, l'encre bleutée · rayons doux + pilule · icônes Lucide (déjà fournie par shadcn) trait 2, bouts arrondis, 20–22 px · Motion pour les interactions, GSAP pour les moments signature (ADR-006).
 
 ## 2. Couleurs
-Toutes viennent de la référence, sauf les quatre teintes de priorité (plus bas, décision d'Antoine du 2026-11-25). Aucune autre couleur n'entre sans passer par ce fichier. Les composants n'utilisent que les tokens sémantiques (`bg-primary`, `text-muted-foreground`, `bg-glass`…), jamais la palette brute : c'est ce qui permettra le thème sombre.
+Le thème clair vient de la référence, sauf les quatre teintes de priorité (plus bas, décision d'Antoine du 2026-11-25) ; le thème sombre a sa propre palette (§ « Thème sombre » ci-dessous, BRAIN-77). Aucune autre couleur n'entre sans passer par ce fichier. Les composants n'utilisent que les tokens sémantiques (`bg-primary`, `text-muted-foreground`, `bg-glass`…), jamais la palette brute : c'est ce qui a permis le thème sombre sans toucher aux composants. Les tableaux de contraste ci-dessous sont ceux du thème clair.
 
 ### Palette (brute, dans `:root`)
 | Nom | Valeur | Rôle dans la référence |
@@ -260,6 +288,49 @@ Seules couleurs hors de la référence. Une teinte par niveau, fond pastel + enc
 - **Haute et pastille d'espace chaude** : les deux fonds sont voisins (0,025 d'écart en OKLab sur blanc, 26° de teinte, 1,07:1 entre eux), l'orangé plus clair et plus jaune. C'est la forme qui les sépare : le badge de priorité est un carré arrondi à icône, sans libellé ; la pastille d'espace est une pilule à nom, sans icône (§ 5).
 - **Jamais la couleur seule** : l'icône du niveau est toujours présente, la couleur ne porte jamais seule l'information. En deutéranopie, les fonds rouge et vert se confondent (écart 0,006, contre 0,039 en vision ordinaire), et les encres orangée et jaune aussi ; en protanopie, les encres orangée, jaune et verte se rapprochent de la braise. L'ordre se lit alors à l'icône (alerte, puis trois, deux, une barre), verrouillée distincte par niveau (`priority-icons.test.ts`).
 
+### Thème sombre (BRAIN-77, 2026-11-30)
+Ambiance : ardoise profonde, cartes un cran plus claires, texte blanc, accents réservés aux données et aux états. Inspirée d'une référence « santé » sombre (palette approximative) ; ni logo, ni typographie, ni nom repris. Jamais de noir pur. Mêmes noms de tokens que le clair, redéfinis sous `:root[data-theme="dark"]` (thème forcé) et `@media (prefers-color-scheme: dark) { :root:not([data-theme]) }` (système) ; les deux blocs sont identiques (test). Le bloc `:root` clair ne change pas (empreinte figée par `tokens.test.ts`).
+
+| Nom | Rôle | Valeur |
+| --- | --- | --- |
+| `--night` | Fond de page (aussi `theme-color` sombre, `THEME_COLOR_DARK`) | `#1C1E22` |
+| `--slate` | Carte et tuile en verre (à 78 %), verre opaque en transparence réduite | `#2B2E35` |
+| `--slate-high` | Menus, palette (popover), pilule active, élément actif de la barre latérale | `#3A3E47` |
+| `--fog` | Texte secondaire, bordure des champs | `#B0B5BE` |
+| `--sky` | Primaire : tuile « Aujourd'hui », boutons, bleu de sélection et de date du jour | `#4659DE` |
+| `--sky-deep` | Survol du primaire | `#3344BB` |
+| `--sky-soft` | Liens, anneau de focus, chip indigo | `#AEBCFF` |
+| `--gold` | Donnée : jaune doré (graphiques) | `#E8B93C` |
+| `--jade` | Donnée et état : succès (graphiques) | `#3DD68C` |
+| `--amber` | État : alerte orange (erreurs, retard, chip chaude) ; remplace la braise | `#FFB48E` |
+| `--coral` | État : alerte rouge (réservée, pas encore utilisée) | `#FF7A85` |
+| `--violet` | Donnée (graphiques) | `#B49BFF` |
+| `--cyan` | Donnée (graphiques) | `#5FD4E6` |
+| `--halo-blue` | Halo flou, sombre, haut gauche | `#2C3D8C` |
+| `--halo-lilac` | Halo flou, sombre, droite | `#3D2F78` |
+| `--halo-aqua` | Halo flou, sombre, bas (ordinateur) | `#235563` |
+
+Valeurs à transparence et ombres du sombre (les composants ne les lisent que par token) :
+- `glass` = `rgb(43 46 53 / 0.78)` (une seule valeur à tous les paliers), `glass-border` = `rgb(255 255 255 / 0.08)` (bord à peine visible), flou et saturation inchangés.
+- `row` (= `card`) = `rgb(255 255 255 / 0.06)` ; `border` = `rgb(255 255 255 / 0.1)` ; `secondary` = `accent` = `rgb(255 255 255 / 0.08)` ; `muted` = `rgb(255 255 255 / 0.06)`.
+- `track` = `rgb(10 11 14 / 0.55)` ; `pill-track` = `rgb(10 11 14 / 0.3)` (creux plus sombre que le fond) ; `scrim` = `rgb(10 11 14 / 0.6)`.
+- `on-primary-muted` = `rgb(255 255 255 / 0.92)` ; `on-primary-lead` = `rgb(255 255 255 / 0.94)` ; `on-primary-surface` = `rgb(255 255 255 / 0.08)` ; `on-primary-border` = `rgb(255 255 255 / 0.24)`.
+- Chips : neutre `rgb(255 255 255 / 0.1)` + blanc ; chaude `rgb(255 180 142 / 0.12)` + `--amber` ; indigo `rgb(70 89 222 / 0.18)` + `--sky-soft`.
+- Priorités (fond teinté des mêmes bases que le clair, encre claire, toujours avec l'icône) : urgente `rgb(236 71 100 / 0.2)` + `#FFBFCA` ; haute `rgb(236 137 4 / 0.18)` + `#FFD08F` ; moyenne `rgb(236 210 25 / 0.16)` + `#F5E67F` ; basse `rgb(16 174 101 / 0.18)` + `#93EDC2`.
+- Ombres, sans teinte bleue claire : `shadow-glass` `0 10px 32px rgb(10 11 14 / 0.4)` ; `shadow-raised` `0 2px 8px rgb(10 11 14 / 0.5)` ; `shadow-today` `0 16px 40px rgb(70 89 222 / 0.3)` ; `shadow-fab` `0 8px 20px rgb(70 89 222 / 0.4)`.
+- `chart-1` à `chart-5` : ciel, violet, or, cyan, jade. `foreground` = blanc, `popover` = `--slate-high`, `pill-active` = `--slate-high`.
+
+Contrastes du sombre (calculés par script le 2026-11-30, cas le plus défavorable : surface posée sur le cœur du halo ; exigences inchangées : 4,5:1 texte, 3:1 grand texte et éléments d'interface) :
+- Blanc : 16,69 sur le fond ; ≥ 12,79 sur verre ; 10,63 sur ligne ; 10,71 sur menu.
+- Secondaire `--fog` : 8,11 sur le fond ; ≥ 6,21 sur verre ; 5,16 sur ligne ; 5,20 sur menu et sur pilule active ; 5,04 sur le cœur du halo bleu (nu) ; ≥ 6,27 sur le creux `pill-track`.
+- Primaire : blanc sur `--sky` 5,61, sur `--sky-deep` 7,82 ; `on-primary-muted` 5,02, `on-primary-lead` 5,16, libellé blanc sur `on-primary-surface` 4,80. Le fond sombre, plus clair que l'encre claire de l'indigo, oblige à choisir : le bleu primaire garde du texte blanc lisible (5,61) mais ne dépasse pas 2,28 face au verre (`--sky` nu) ; la piste des barres de progression est donc creusée (`track`, 3,02 pour la barre sur sa piste), et les cases cochées gardent leur coche blanche. Limite assumée, à revoir si un élément d'interface en `bg-primary` seul (sans texte ni piste) apparaît sur le verre.
+- Liens `--sky-soft` 6,97 sur verre, 5,79 sur ligne, 5,84 sur menu ; anneau de focus identique (≥ 3:1), `--white` sur le primaire 5,61 ; bordure des champs `--fog` ≥ 6,21 sur verre.
+- Alerte `--amber` : 7,42 sur verre, 6,16 sur ligne, 6,21 sur menu.
+- Chips : neutre 7,86 ; chaude 4,83 ; indigo 5,24 (sur ligne posée sur verre).
+- Priorités (encre sur fond teinté) : ≥ 5,81 sur ligne ou menu, ≥ 6,81 sur verre, ≥ 6,98 sur colonne creusée.
+
+Règles du sombre : la tuile « Aujourd'hui » reste la seule tuile pleine (primaire) ; les accents `--gold`, `--jade`, `--coral`, `--violet`, `--cyan` n'existent que pour des données et des états, jamais pour décorer ; `prefers-reduced-transparency` rend le verre opaque (`--slate`) et sans flou aussi en sombre.
+
 ## 3. Typographie
 Inter pour le texte, Space Grotesk pour les titres et les chiffres, toutes deux par `next/font/google` (variables `--font-inter`, `--font-space-grotesk` ; utilitaires `font-sans`, `font-heading`). Graisses : 400, 500, 600 ; jamais 700. `h1`–`h3` prennent Space Grotesk par défaut.
 
@@ -291,7 +362,7 @@ FR et EN : le français est 15 à 30 % plus long. Aucune largeur fixe sur un lib
 
 **Ombres** (toujours bleutées) : `shadow-glass` `0 8px 28px` mobile / `0 10px 36px` ordinateur, teinte d'ombre à 9 % · `shadow-today` `0 14px 34px` / `0 18px 44px`, indigo à 28 % · `shadow-raised` `0 2px 8px`, teinte d'ombre à 14 % (pilule active, élément actif ; dérivé : la référence met 12 % sur l'élément actif de la barre latérale, unifié à 14 %) · `shadow-fab` `0 8px 20px`, indigo à 35 % (bouton d'ajout mobile).
 
-**Verre** (`glass`, utilitaire de `globals.css`) : fond blanc 58 % (mobile) / 56 % (ordinateur), `backdrop-filter: blur(24px | 26px) saturate(150%)`, bord 1 px blanc 75 %, `shadow-glass`. Règles : jamais deux verres empilés (une ligne dans une tuile est `row`, pas du verre ; menus et palette sont opaques) ; `prefers-reduced-transparency` → fond opaque de même teinte, sans flou.
+**Verre** (`glass`, utilitaire de `globals.css`) : fond blanc 58 % (mobile) / 56 % (ordinateur) en clair, ardoise 78 % en sombre (§ 2), `backdrop-filter: blur(24px | 26px) saturate(150%)`, bord 1 px blanc 75 %, `shadow-glass`. Règles : jamais deux verres empilés (une ligne dans une tuile est `row`, pas du verre ; menus et palette sont opaques) ; `prefers-reduced-transparency` → fond opaque de même teinte, sans flou.
 
 **Fond** : brume `--mist` + halos en dégradés radiaux fixes (`body::before`, aucune image) ; mobile : bleu en haut à gauche, lilas à droite ; ordinateur : + aqua en bas. Le texte secondaire ne se pose jamais directement sur le cœur d'un halo (voir contrastes).
 
@@ -394,7 +465,7 @@ Chaque module peut proposer ses propres moments signature, validés à sa spec, 
 11. **Teintes de priorité** (décisions d'Antoine, 2026-11-25) : la référence n'a que l'indigo et la braise. Quatre teintes pastel entrent dans la charte (§ 2), sur une échelle que tout le monde lit : rouge, orangé, jaune, vert. Urgente en rouge pastel : la décision 1 est amendée, la braise n'est plus la seule couleur chaude, mais elle reste le texte du retard et des erreurs ; les deux se distinguent par la forme (badge teinté à icône pour la priorité, texte sans fond pour le retard). L'icône du niveau reste, jamais la couleur seule. Valeurs validées par Antoine sur iPhone le 2026-11-26 (application : tâche 12 du plan todo-kanban).
 
 ## 9. PWA (tâche 13)
-- `theme_color` et `background_color` : `#E8ECF5` (brume ; `THEME_COLOR` et `BACKGROUND_COLOR` dans `src/lib/theme.ts`, lus par le `viewport` et par `src/app/manifest.ts`). `apple-mobile-web-app-status-bar-style` : `default` (barre sombre sur fond clair).
+- `theme_color` et `background_color` : `#E8ECF5` (brume ; `THEME_COLOR` et `BACKGROUND_COLOR` dans `src/lib/theme.ts`, lus par le `viewport` et par `src/app/manifest.ts`). `apple-mobile-web-app-status-bar-style` : `default` (iOS adapte la barre au thème système : texte sombre sur fond clair, clair sur fond sombre). `theme-color` du navigateur : `THEME_COLOR` en clair, `THEME_COLOR_DARK` (`#1C1E22`, le fond sombre) en sombre, par `media` quand le thème suit le système, valeur unique quand il est forcé ; le manifeste, statique, garde le clair. À valider sur iPhone.
 - Manifeste : `display: standalone`, `start_url: /dashboard`, `scope: /`, nom et description = `app.name` / `app.description` de `messages/fr.json`.
 - **Zones sûres iOS** : `viewportFit: "cover"`. Avec `statusBarStyle: "default"`, la page reste sous la barre d'état iOS : `--safe-top` vaut 0 en portrait. Les zones sûres utiles sont le bas (barre d'accueil) et les côtés (encoche en paysage) ; le haut ne compte qu'en `black-translucent` (non retenu). Variables `--safe-top`, `--safe-right`, `--safe-bottom`, `--safe-left` (`env(safe-area-inset-*, 0px)`) dans `globals.css`, utilitaires Tailwind `pb-safe-bottom`, `pl-safe-left`, `pr-safe-right`, `pt-safe-top` (ou `calc(var(--safe-bottom) + …)`). La coque (tâche 14) les applique : barre d'onglets au-dessus de `--safe-bottom`, contenu écarté des côtés ; `--safe-top` posé quand même sur l'en-tête (0 aujourd'hui, juste si le style de barre change). Aucun autre composant ne s'en occupe.
 - **Icône d'app** : le logo de la référence. Carré plein indigo `#3D4FD6` à fond perdu ; au centre, le glyphe blanc `#FFFFFF` « étincelle » : un cercle de rayon 3 et huit rayons, sur une grille 24 × 24, trait 2, bouts et angles arrondis, sans remplissage :
@@ -406,10 +477,13 @@ Chaque module peut proposer ses propres moments signature, validés à sa spec, 
 - Pas de texte dans l'icône. Le nom de l'app vient des messages de la langue par défaut.
 - Source versionnée : `docs/design/icon.svg` (glyphe). Fichiers dérivés : `public/icons/` (`icon-192.png`, `icon-512.png`, `icon-maskable-512.png`, `apple-touch-icon.png`) et `src/app/favicon.ico`. Régénérer : `node scripts/generate-icons.mjs` (rasterisé par le Chromium de Playwright).
 
-## 10. Thème sombre (stratégie seulement)
-- Aucune valeur sombre n'est fixée : elles seront tirées d'une référence sombre validée, comme le clair.
-- Les composants n'utilisent que les tokens sémantiques ; le sombre redéfinira ces mêmes noms (`--background`, `--foreground`, `--primary`, `--glass-bg`, `--glass-border`, `--glass-shadow`, `--row-bg`, `--on-primary-*`, `--track`, `--pill-track`, `--scrim`, `--chip-*`, `--priority-*`, `--halo-layers`…) sous `.dark` (variante déjà déclarée) ou `prefers-color-scheme: dark`, sans toucher aux composants.
-- À ce moment : `color-scheme: dark`, `THEME_COLOR` par schéma (`themeColor` accepte une liste par `media`), mêmes exigences de contraste recalculées, et la tuile « Aujourd'hui » reste la seule tuile pleine.
+## 10. Thème sombre (BRAIN-77)
+- Valeurs : § 2 « Thème sombre ». Mécanisme : `<html data-theme="light|dark">` posé côté serveur depuis le cookie `NEXT_THEME` ; sans `data-theme`, le système décide (`prefers-color-scheme`). Le clair reste le défaut hors dark système.
+- Les composants n'utilisent que les tokens sémantiques ; le sombre redéfinit ces mêmes noms (`--background`, `--foreground`, `--primary`, `--glass-bg`, `--glass-border`, `--glass-shadow`, `--row-bg`, `--on-primary-*`, `--track`, `--pill-track`, `--scrim`, `--chip-*`, `--priority-*`, halos…) sans toucher aux composants. Aucune couleur en dur dans `src/` hors `globals.css`. `tests/design/tokens.test.ts` verrouille : clair inchangé (empreinte), deux blocs sombres identiques, chaque token clair redéfini ou exempté un par un, toute couleur sombre documentée ici.
+- `color-scheme: dark` posé avec le thème (champs natifs, barres de défilement). Variante Tailwind `dark:` alignée sur le même mécanisme (descendants de `<html>` seulement pour la variante système).
+- `theme-color` par schéma (`THEME_COLOR_DARK` dans `src/lib/theme.ts`), exigences de contraste recalculées (§ 2), la tuile « Aujourd'hui » reste la seule tuile pleine.
+- Rayons de tuile : 24 px mobile / 28 px ordinateur dans les deux thèmes (fourchette du sombre).
+- Bascule provisoire Clair / Sombre / Système dans Réglages (cookie seulement) ; la préférence en base viendra avec BRAIN-30.
 
 ## 11. Interdits
 - Une couleur, une police, un rayon ou une ombre hors de ce fichier ; une valeur arbitraire en ligne (`#…`, `mt-[13px]`).
