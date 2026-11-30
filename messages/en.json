@@ -606,6 +606,7 @@
       "title": "List temporarily unavailable",
       "body": "Try again in a moment."
     },
+    "defaultListName": "Groceries",
     "empty": "This list is empty for now.",
     "checked": "checked",
     "badge": "guest",

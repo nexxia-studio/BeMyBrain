@@ -12,6 +12,7 @@ import { getShareTokenKey } from "@/env";
 
 import type { AisleKey } from "./aisles";
 import { parseWorkspace } from "./errors";
+import { DEFAULT_LIST_NAME } from "./list-name";
 import { reportShareKeyRejected } from "./share-key-report";
 import { decryptToken } from "./share-token-crypto";
 import {
@@ -26,7 +27,7 @@ import {
 // Corrections et ordre des rayons sont propres à l'utilisateur : la RLS (user_id = utilisateur connecté)
 // est leur filtre, user_id n'étant ni un paramètre ni un droit de l'app.
 
-export const DEFAULT_LIST_NAME = "Courses";
+export { DEFAULT_LIST_NAME };
 
 export type ShoppingList = {
   /** null tant que la liste n'a jamais été créée (une lecture n'écrit rien). */

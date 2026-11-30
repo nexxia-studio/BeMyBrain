@@ -352,7 +352,7 @@ export function WishlistForm({
           {WISHLIST_PRIORITIES.map((priority) => {
             const Icon = WISHLIST_PRIORITY_ICONS[priority];
             return (
-              <label key={priority} className="relative min-w-0 flex-1">
+              <label key={priority} className="relative min-w-0 flex-auto">
                 <input
                   type="radio"
                   name={ids.group}

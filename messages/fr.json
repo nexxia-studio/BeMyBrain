@@ -606,6 +606,7 @@
       "title": "Liste momentanément indisponible",
       "body": "Réessaie dans un instant."
     },
+    "defaultListName": "Courses",
     "empty": "Cette liste est vide pour l'instant.",
     "checked": "coché",
     "badge": "invité",

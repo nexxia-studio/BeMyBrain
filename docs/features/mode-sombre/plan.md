@@ -3,7 +3,7 @@
 **Spec** : `spec.md` · **Branche** : `feat/mode-sombre` · **Créé le** : 2026-11-30
 
 ## Tâches
-- [ ] **1. BRAIN-104 : « Moyenne » tronqué à 390 px et titre de la page invitée en français**
+- [x] **1. BRAIN-104 : « Moyenne » tronqué à 390 px et titre de la page invitée en français**
   - Fichiers : `src/components/tasks/` (ChoiceChip, chip-styles, TaskDetail, DetailField), `src/app/l/[token]/page.tsx`, `messages/{fr,en}.json`
   - Test d'abord : test unitaire du libellé de liste par défaut traduit ; e2e/mesure 390 px du chip (scrollWidth ≤ clientWidth)
   - Fini quand : mesure au navigateur, « Moyenne » entier ; `/l/*` en anglais affiche le nom traduit
