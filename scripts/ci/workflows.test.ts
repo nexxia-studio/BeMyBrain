@@ -258,12 +258,9 @@ describe("workflow réutilisable e2e.yml", () => {
     expect(e2e).toContain("--project=langue --no-deps");
   });
 
-  it("smoke non bloquant au niveau de l'étape (un job d'appel n'a pas continue-on-error), jamais en full", () => {
-    expect(source).not.toMatch(/\n {4}continue-on-error:/);
-    expect(
-      e2e.match(/continue-on-error: \$\{\{ inputs\.suite == 'smoke' \}\}/g),
-    ).toHaveLength(2);
-    expect(e2e).not.toMatch(/continue-on-error: true/);
+  it("smoke bloquant : aucun continue-on-error, ni sur le job d'appel ni sur les étapes de test", () => {
+    expect(source).not.toMatch(/continue-on-error/);
+    expect(e2e).not.toMatch(/continue-on-error/);
   });
 
   it("écrit les durées par le reporter json en ligne de commande, lues en always()", () => {
@@ -277,15 +274,13 @@ describe("workflow réutilisable e2e.yml", () => {
     expect(step).not.toMatch(/secrets\./);
   });
 
-  it("affiche la fin du journal du serveur en cas d'échec (même non bloquant), masquée", () => {
+  it("affiche la fin du journal du serveur en cas d'échec, masquée", () => {
     const step = e2e.slice(
       at("- name: Journal du serveur (échec)"),
       e2e.lastIndexOf("- name: Arrêter le serveur"),
     );
 
     expect(step).toContain("failure()");
-    expect(step).toContain("steps.e2e_desktop.outcome == 'failure'");
-    expect(step).toContain("steps.e2e_langue.outcome == 'failure'");
     expect(step).toContain("tail -n");
     expect(step).toContain("[url masquée]");
     expect(step).toContain("[hôte masqué]");

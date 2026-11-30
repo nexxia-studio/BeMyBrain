@@ -104,9 +104,8 @@ jobs:
       - run: pnpm test
 
   # E2E de fumée (@smoke) : logique dans e2e.yml, partagée avec e2e-complet.yml. Même branche Neon que le job `tests`
-  # (CI_BRANCH) : `create` la retrouve. Un job d'appel (`uses:`) n'accepte pas `continue-on-error` (clés admises :
-  # name, uses, with, secrets, needs, if, permissions, concurrency, strategy) : la non-bloquance est portée par les
-  # étapes de test de e2e.yml (`continue-on-error` en smoke). Le check « e2e » n'est pas dans les checks requis.
+  # (CI_BRANCH) : `create` la retrouve. Bloquant : un échec du smoke fait échouer le check « e2e » (à
+  # ajouter aux checks requis de la branche `main` quand Antoine le décide).
   e2e:
     name: E2E
     needs: tests
