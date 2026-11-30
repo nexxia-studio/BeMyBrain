@@ -14,9 +14,9 @@ Chaque module métier vit dans `src/modules/<module>/` et expose ses lectures et
 | socle | `src/app`, `src/db`, `src/modules/core` | login, workspace, contextes Privé/Pro, coque bento | Neon, auth | clos 2026-11-18 |
 | tasks | `src/modules/tasks` | to-do unifiée Privé / Trustup / Nexxia, tags | socle | tranche 1 livrée 2026-11-20 |
 | shopping | `src/modules/shopping` | liste de courses par rayon, correction mémorisée, ordre des rayons, partage par lien, temps réel (`share.ts`, `realtime.ts`, `channel-name.ts`) | socle | PR A livrée (#19) ; PR B codée 2026-11-29, non fusionnée |
-| wishlist | `src/modules/wishlist` | souhaits (lien, prix en `price_cents`, priorité, catégorie, acheté), aperçu de lien côté serveur (`ip-guard.ts`, `link-preview.ts`), image (`image.ts`, `image-url.ts`) | socle, categories | PR C codée, e2e à rejouer |
-| bucket | `src/modules/bucket` | bucket list (catégorie, date visée, faits) | socle, categories | PR C codée, e2e à rejouer |
-| categories | `src/modules/categories` | table de catégories commune à la wishlist et à la bucket list (renommables, « Autre » fixe, jeux de base dans `base.ts`) | socle | PR C codée, e2e à rejouer |
+| wishlist | `src/modules/wishlist` | souhaits (lien, prix en `price_cents`, priorité, catégorie, acheté), aperçu de lien côté serveur (`ip-guard.ts`, `link-preview.ts`), image (`image.ts`, `image-url.ts`) | socle, categories | PR C (#25), e2e verts |
+| bucket | `src/modules/bucket` | bucket list (catégorie, date visée, faits) | socle, categories | PR C (#25), e2e verts |
+| categories | `src/modules/categories` | table de catégories commune à la wishlist et à la bucket list (renommables, « Autre » fixe, jeux de base dans `base.ts`) | socle | PR C (#25), e2e verts |
 | finance | `src/modules/finance` | budget, transactions, investissements, assurances, mobilier | socle | plus tard |
 
 Les autres modules sont listés dans `docs/roadmap.md` et n'entrent ici qu'au moment de leur spec.
