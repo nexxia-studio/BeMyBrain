@@ -147,6 +147,15 @@ jobs:
       # et NEON_AUTH_* de la branche. `create` crée la branche, ou la retrouve et réinitialise ses mots de passe
       # (branche du job `tests`, éventuellement recréée sans les migrations de la PR : `pnpm db:migrate` les rejoue).
       # Pas de domaine de confiance : `neon-branch.mjs trust` refuse une origine http.
+      # Parts parallèles : créations de branches décalées de 15 s (part 1 tout de suite) : 4 créations simultanées
+      # depuis la même branche parente ont donné HTTP 422 (run 46533385613). Étape sans secret.
+      - name: Échelonner la création des branches
+        if: inputs.shard > 1
+        env:
+          SHARD: ${{ inputs.shard }}
+          NODE_OPTIONS: ""
+          BASH_ENV: ""
+        run: sleep $(( (SHARD - 1) * 15 ))
       - name: Créer ou retrouver la branche Neon du run
         env:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
@@ -193,6 +202,7 @@ jobs:
       # Compte e2e (E2E_USER_EMAIL, E2E_USER_PASSWORD, SEED_OWNER_USER_ID masqués), puis son workspace.
       # Une part de la matrice reçoit son propre courriel (`--part`) ; mot de passe aléatoire par appel.
       - name: Créer le compte e2e
+        id: account
         env:
           SHARD: ${{ inputs.shard }}
           NODE_OPTIONS: ""
@@ -318,13 +328,16 @@ jobs:
           NODE_OPTIONS: ""
           BASH_ENV: ""
         run: node scripts/ci/e2e-durations.mjs "$RUNNER_TEMP/e2e-desktop-mobile.json" "$RUNNER_TEMP/e2e-langue.json"
+      # Les trois étapes de blobs ne tournent que si le compte e2e a été créé (les variables que lit le nettoyage
+      # existent alors) : sinon la part est tombée avant les tests, il n'y a aucun blob, et un nettoyage en échec
+      # « Variables obligatoires absentes » masquerait la vraie cause. L'envoi exige toujours un nettoyage réussi.
       # Blobs de la part (les deux passes) dans un seul dossier, nettoyés puis vérifiés, puis artefact
       # `blob-report-<i>` (1 jour). Dépôt public : un artefact est lisible par quiconque ouvre le run, et
       # `::add-mask::` ne le protège pas ; Playwright journalise les valeurs des `fill` (courriel et mot de passe
       # du compte e2e) et les captures ARIA des échecs (courriel, URL /l/<jeton>). `scrub-blob.mjs` les remplace
       # par `***` puis vérifie : s'il échoue, l'envoi est sauté (échec fermé) et le job est rouge.
       - name: Rassembler les rapports blob de la part
-        if: always() && inputs.shard > 0
+        if: always() && inputs.shard > 0 && steps.account.outcome == 'success'
         env:
           NODE_OPTIONS: ""
           BASH_ENV: ""
@@ -336,7 +349,7 @@ jobs:
           ls "$RUNNER_TEMP/blob-report" | wc -l
       - name: Nettoyer les rapports blob de la part
         id: scrub
-        if: always() && inputs.shard > 0
+        if: always() && inputs.shard > 0 && steps.account.outcome == 'success'
         env:
           NODE_OPTIONS: ""
           BASH_ENV: ""

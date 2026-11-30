@@ -299,6 +299,17 @@ describe("workflow réutilisable e2e.yml", () => {
     expect(stagger).toContain("if: inputs.shard > 1");
     expect(stagger).toContain("sleep $(( (SHARD - 1) * 20 ))");
     expect(stagger).toContain('NODE_OPTIONS: ""');
+    expect(account).toContain("id: account");
+  });
+
+  it("échelonne la création des branches (15 s par part) avant l'étape qui porte les secrets d'API", () => {
+    const step = e2e.slice(
+      at("- name: Échelonner la création des branches"),
+      at("- name: Créer ou retrouver la branche Neon du run"),
+    );
+    expect(step).toContain("if: inputs.shard > 1");
+    expect(step).toContain("sleep $(( (SHARD - 1) * 15 ))");
+    expect(step).not.toMatch(/secrets\./);
   });
 
   it("branche de part : TTL court (2 h) et délai de 40 min quand la suite est découpée", () => {
@@ -349,7 +360,14 @@ describe("workflow réutilisable e2e.yml", () => {
     const from = at("- name: Rassembler les rapports blob de la part");
     const step = e2e.slice(from, at("- name: Contexte des échecs e2e"));
 
-    expect(step.match(/if: always\(\) && inputs\.shard > 0/g)).toHaveLength(3);
+    // Rassembler et nettoyer : seulement si le compte e2e a été créé (sinon pas de blob, et le nettoyage échouerait
+    // sur des variables absentes en masquant la vraie cause) ; envoyer : seulement après un nettoyage réussi.
+    const started =
+      "if: always() && inputs.shard > 0 && steps.account.outcome == 'success'";
+    expect(step.split(started)).toHaveLength(3);
+    expect(step).toContain(
+      "if: always() && inputs.shard > 0 && steps.scrub.outcome == 'success'",
+    );
     // Ordre : rassembler, nettoyer (script vérifié), envoyer.
     const order = [
       "Rassembler les rapports blob",
