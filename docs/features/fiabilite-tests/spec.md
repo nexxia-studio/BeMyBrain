@@ -42,7 +42,7 @@ Pas de parcours utilisateur nouveau : la preuve est la CI de la PR (job `e2e` ve
 
 9. **BRAIN-75, tag `@smoke`** (21 tests listés : 10 desktop, 10 mobile, 1 langue). Tag dans le titre, aucun comportement changé. Un test sans `@desktop` ni `@mobile` tourne dans les deux projets, d'où le doublon. Choisis pour leur stabilité et leur rapidité, un parcours par fonction, sans glisser souple en double :
    - Connexion : `premiere-connexion` (ordinateur 1440 px, joué aussi en mobile). `connecte-sur-login` est `@desktop` ; `acces-refuse` : non pris.
-   - To-do : `todo-aujourdhui`, `todo-titre-seul` (1er test), `todo-filtres`, `todo-detail-notes` (notes vides, `@desktop`), `todo-ajout-rapide-mobile` (ajout complet, `@mobile`).
+   - To-do : `todo-aujourdhui`, `todo-titre-seul` (1er test), `todo-detail-notes` (notes vides, `@desktop`), `todo-ajout-rapide-mobile` (ajout complet, `@mobile`).
    - Kanban : `todo-kanban` scénario 1 (déplacement d'une carte). `todo-kanban-largeur` laissé au nocturne : géométrie seule.
    - Courses : ajout enchaîné et « vider les cochés » (qui coche d'abord).
    - Partage (hors `@ably`) : création du lien, QR et Copier. La page invitée reste au nocturne : plafond de 22 tests.
@@ -52,3 +52,4 @@ Pas de parcours utilisateur nouveau : la preuve est la CI de la PR (job `e2e` ve
 
 ## Questions ouvertes
 - Neon Auth de la branche accepte-t-il l'inscription sans origine de confiance ni vérification d'e-mail ? À prouver par la CI (voir plan, tâche 3).
+10. **Smoke** : `todo-filtres` (60 s par projet, le plus lent) quitte le smoke le 2026-11-30 pour tenir sous 10 min ; le filtre par côté reste couvert par `bascule-prive-pro`.

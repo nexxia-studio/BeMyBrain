@@ -40,12 +40,16 @@ test.afterEach(async ({ page }) => {
     }
   }
   await expect(removedToast(page)).toBeHidden({ timeout: 10_000 });
-  await page.reload();
-  for (const label of labels) {
-    await expect(
-      page.getByRole("checkbox", { name: label, exact: true }),
-    ).toHaveCount(0);
-  }
+  // La suppression part après le délai d'annulation : un rechargement trop tôt revoit la ligne (CI lente, vu
+  // le 2026-11-30). On recharge jusqu'à ce que l'enregistrement soit visible, au lieu d'un seul rechargement.
+  await expect(async () => {
+    await page.reload();
+    for (const label of labels) {
+      await expect(
+        page.getByRole("checkbox", { name: label, exact: true }),
+      ).toHaveCount(0, { timeout: 3_000 });
+    }
+  }).toPass({ timeout: 40_000 });
 });
 
 const removedToast = (page: Page) => page.getByTestId("removed-toast");
