@@ -80,7 +80,7 @@ describe("job e2e de la CI (BRAIN-75)", () => {
   it("attend tests, refuse une PR de fork et reste non bloquant tant qu'il n'a pas été vu vert", () => {
     expect(e2e).toMatch(/\n {4}needs: tests\n/);
     expect(e2e).toMatch(/\n {4}name: E2E \(branche Neon éphémère\)\n/);
-    expect(e2e).toMatch(/\n {4}timeout-minutes: 30\n/);
+    expect(e2e).toMatch(/\n {4}timeout-minutes: 45\n/);
     expect(e2e).toContain("head.repo.full_name != github.repository");
     expect(e2e).toMatch(/\n {4}continue-on-error: true\n/);
   });
