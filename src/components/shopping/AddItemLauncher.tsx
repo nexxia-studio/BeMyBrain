@@ -66,7 +66,7 @@ export function AddItemLauncher({
         data-dragging={dragging ? "true" : "false"}
         // Pendant un glisser de rayon : invisible et inerte (ne recouvre ni la poignée ni la cible du dépôt).
         inert={dragging}
-        className={`fixed right-page z-(--z-sticky) flex size-14 lg:hidden items-center justify-center rounded-full bg-primary text-primary-foreground shadow-fab transition-[bottom,opacity] duration-250 ease-(--ease-out-expo) data-[dragging=true]:opacity-0 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
+        className={`fixed right-page z-(--z-sticky) flex size-14 lg:hidden items-center justify-center rounded-full bg-primary text-primary-foreground shadow-fab transition-[bottom,opacity] duration-300 ease-(--ease-out-expo) data-[dragging=true]:opacity-0 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
           reserveTabBar
             ? "bottom-tabbar-reserve data-[tabbar-hidden=true]:bottom-tabbar-offset"
             : "bottom-tabbar-offset"

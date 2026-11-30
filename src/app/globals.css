@@ -421,13 +421,57 @@
   }
 }
 
-/* Barre d'onglets : glisse hors de l'écran au défilement vers le bas (état : feedback). En mouvement réduit, la
-   règle globale ci-dessous coupe la transition : elle apparaît et disparaît sans glisser. */
+/* Barre d'onglets, au défilement (BRAIN-83, DESIGN.md § 5 et § 7) : façon Liquid Glass, elle glisse vers le bas en
+   s'estompant avec un flou croissant (300 ms `--ease-out-expo`), et l'inverse au retour. Le glissé est porté par
+   l'enveloppe (`translate`), le fondu et le flou par le verre lui-même (`nav` : `opacity` + `filter: blur`, qui
+   couvre le fond flouté et le contenu) ; jamais d'animation de `backdrop-filter`. Flou limité à 6 px. Cachée, la
+   barre sort du rendu à la fin de la transition (`visibility`, avec `inert` côté React : ni focus ni lecteur
+   d'écran) ; au retour elle est visible dès le premier instant. Pas de `will-change` : les trois propriétés sont
+   composées le temps de la transition seulement. */
 [data-tab-bar] {
-  transition: translate 250ms var(--ease-out-expo);
+  --tab-bar-duration: 300ms;
+  --tab-bar-blur: 6px;
+  transition:
+    translate var(--tab-bar-duration) var(--ease-out-expo),
+    visibility 0s linear 0s;
+}
+[data-tab-bar] > nav {
+  transition:
+    opacity var(--tab-bar-duration) var(--ease-out-expo),
+    filter var(--tab-bar-duration) var(--ease-out-expo);
 }
 [data-tab-bar][data-hidden="true"] {
   translate: 0 calc(100% + var(--tabbar-offset) + 16px);
+  visibility: hidden;
+  transition:
+    translate var(--tab-bar-duration) var(--ease-out-expo),
+    visibility 0s linear var(--tab-bar-duration);
+}
+[data-tab-bar][data-hidden="true"] > nav {
+  opacity: 0;
+  filter: blur(var(--tab-bar-blur));
+}
+
+/* Mouvement réduit : simple fondu court (opacité 120 ms), sans glissé ni flou. Le filet global ci-dessous coupe
+   toutes les transitions en `!important` ; ces règles, plus spécifiques et aussi en `!important`, l'emportent pour
+   cette barre seulement. */
+@media (prefers-reduced-motion: reduce) {
+  [data-tab-bar],
+  [data-tab-bar][data-hidden="true"] {
+    translate: none;
+    transition-property: visibility !important;
+    transition-duration: 0s !important;
+    transition-delay: 0s !important;
+  }
+  [data-tab-bar][data-hidden="true"] {
+    transition-delay: 120ms !important;
+  }
+  [data-tab-bar] > nav,
+  [data-tab-bar][data-hidden="true"] > nav {
+    filter: none;
+    transition-property: opacity !important;
+    transition-duration: 120ms !important;
+  }
 }
 
 /* Mouvement réduit : rien ne glisse, rien ne boucle (Motion et GSAP coupent aussi de leur côté). */

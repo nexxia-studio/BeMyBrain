@@ -194,7 +194,7 @@ export function ShoppingList({ aisles, order, quickAdd }: ShoppingListProps) {
         // posé au-dessus d'elle ; barre cachée, sur la zone de sécurité, et la réserve de la coque pour la barre est
         // reprise (marge négative). Les deux changent avec la même courbe que la barre ; le hook de visibilité ignore
         // le défilement ramené par ce raccourcissement (`layoutShrunk`).
-        className="flex w-full max-w-3xl flex-1 flex-col gap-grid transition-[padding,margin] duration-250 ease-(--ease-out-expo) max-lg:pb-fab-reserve-above-bar max-lg:data-[tabbar-hidden=true]:-mb-tabbar-reserve max-lg:data-[tabbar-hidden=true]:pb-fab-reserve"
+        className="flex w-full max-w-3xl flex-1 flex-col gap-grid transition-[padding,margin] duration-300 ease-(--ease-out-expo) max-lg:pb-fab-reserve-above-bar max-lg:data-[tabbar-hidden=true]:-mb-tabbar-reserve max-lg:data-[tabbar-hidden=true]:pb-fab-reserve"
       >
         {shown.length === 0 ? (
           <section className="glass flex w-full flex-col items-start gap-3 rounded-tile p-tile">

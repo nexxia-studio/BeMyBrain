@@ -12,6 +12,7 @@ test.beforeEach(async ({ context }) => {
 });
 
 const bar = (page: Page) => page.locator("[data-tab-bar]");
+const barNav = (page: Page) => page.locator("[data-tab-bar] > nav");
 const barTranslate = (page: Page) =>
   bar(page).evaluate((el) => getComputedStyle(el).translate);
 
@@ -38,10 +39,17 @@ test("@mobile la barre se cache en descendant et revient près du haut", async (
   await expect(bar(page)).toHaveAttribute("data-hidden", "true");
   await expect(bar(page)).toHaveJSProperty("inert", true);
   await expect.poll(() => barTranslate(page)).not.toMatch(/^(none|0px 0px)$/);
+  // Fin de la transition (300 ms) : estompée, floue, hors du rendu (ni focus ni lecteur d'écran).
+  await expect(barNav(page)).toHaveCSS("opacity", "0");
+  await expect(barNav(page)).toHaveCSS("filter", /blur\(6px\)/);
+  await expect(bar(page)).toHaveCSS("visibility", "hidden");
 
   await scrollBy(page, -50);
   await expect(bar(page)).not.toHaveAttribute("data-hidden", "true");
   expect(await barTranslate(page)).toBe("none");
+  await expect(bar(page)).toHaveCSS("visibility", "visible");
+  await expect(barNav(page)).toHaveCSS("opacity", "1");
+  await expect(barNav(page)).toHaveCSS("filter", "none");
 });
 
 test("@mobile un défilement sans geste ne cache pas la barre", async ({
@@ -77,20 +85,31 @@ test("@mobile la barre reste visible sur une page courte", async ({ page }) => {
 test.describe("mouvement réduit", () => {
   test.use({ reducedMotion: "reduce" });
 
-  test("@mobile la barre se cache sans transition", async ({ page }) => {
+  test("@mobile la barre se cache par un simple fondu court, sans glissé ni flou", async ({
+    page,
+  }) => {
     await signIn(page);
     await page.evaluate(() => {
       const spacer = document.createElement("div");
       spacer.style.setProperty("height", "4000px");
       document.body.append(spacer);
     });
-    const duration = await bar(page).evaluate((el) =>
-      parseFloat(getComputedStyle(el).transitionDuration),
-    );
-    expect(duration).toBeLessThan(0.001);
+    const props = await barNav(page).evaluate((el) => {
+      const style = getComputedStyle(el);
+      return {
+        duration: style.transitionDuration,
+        properties: style.transitionProperty,
+      };
+    });
+    expect(props.duration).toBe("0.12s");
+    expect(props.properties).toBe("opacity");
 
     await scrollBy(page, 200);
     await expect(bar(page)).toHaveAttribute("data-hidden", "true");
     await expect(bar(page)).toHaveJSProperty("inert", true);
+    expect(await barTranslate(page)).toBe("none");
+    await expect(barNav(page)).toHaveCSS("opacity", "0");
+    await expect(barNav(page)).toHaveCSS("filter", "none");
+    await expect(bar(page)).toHaveCSS("visibility", "hidden");
   });
 });

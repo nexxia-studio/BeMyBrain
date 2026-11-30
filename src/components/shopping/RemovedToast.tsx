@@ -26,7 +26,7 @@ export function RemovedToast({ item, onUndo }: RemovedToastProps) {
     <div
       data-removed-toast=""
       data-tabbar-hidden={tabBarHidden ? "true" : "false"}
-      className="pointer-events-none fixed inset-x-page bottom-toast-above-fab-bar z-(--z-toast) flex justify-center transition-[bottom] duration-250 ease-(--ease-out-expo) data-[tabbar-hidden=true]:bottom-toast-above-fab lg:inset-x-auto lg:right-page lg:bottom-toast-above-field-lg"
+      className="pointer-events-none fixed inset-x-page bottom-toast-above-fab-bar z-(--z-toast) flex justify-center transition-[bottom] duration-300 ease-(--ease-out-expo) data-[tabbar-hidden=true]:bottom-toast-above-fab lg:inset-x-auto lg:right-page lg:bottom-toast-above-field-lg"
     >
       {/* Région `status` toujours montée : seul son contenu change, pour que le lecteur d'écran l'annonce. */}
       <div role="status">
