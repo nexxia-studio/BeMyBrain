@@ -8,9 +8,10 @@ type FullReloadProps = {
 
 // Navigation complète vers une page dont la CSP est propre à la route (Wishlist) : une redirection côté
 // serveur depuis /login serait une navigation douce, qui garde la CSP du document de départ.
+// `replace` : /login ne reste pas dans l'historique, le retour arrière ne renvoie pas sur la Wishlist.
 export function FullReload({ to }: FullReloadProps) {
   useEffect(() => {
-    window.location.assign(to);
+    window.location.replace(to);
   }, [to]);
   return null;
 }

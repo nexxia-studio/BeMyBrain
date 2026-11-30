@@ -86,6 +86,21 @@ describe("/login (QA-2)", () => {
   });
 
   it.each([
+    ["autre origine", "https://autre.test/lists/wishlist"],
+    ["chemin voisin de la Wishlist", "/lists/wishlistx"],
+  ])(
+    "avec une session valide et un next Wishlist refusé (%s), redirige sans rechargement forcé",
+    async (_nom, next) => {
+      hasActiveSession.mockResolvedValue(true);
+
+      const run = renderPage({ next });
+
+      await expect(run).rejects.toThrow(/^REDIRECT:/);
+      expect(screen.queryByTestId("full-reload")).toBeNull();
+    },
+  );
+
+  it.each([
     ["autre origine", "https://autre.test/settings"],
     ["chemin protocole-relatif", "//autre.test"],
     ["barre oblique inverse", "/\\autre.test"],

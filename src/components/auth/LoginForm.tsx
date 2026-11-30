@@ -60,7 +60,7 @@ export function LoginForm({ next }: LoginFormProps) {
 
   // Rechargement complet : la CSP du document suivant (Wishlist) ne se prend qu'à un vrai chargement.
   useEffect(() => {
-    if (reload) window.location.assign(reload);
+    if (reload) window.location.replace(reload);
   }, [reload]);
 
   return (

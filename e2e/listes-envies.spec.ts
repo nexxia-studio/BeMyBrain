@@ -522,7 +522,7 @@ test("une image https s'affiche sur /lists/wishlist, sans Referer, et reste refu
 });
 
 // Session expirée sur la Wishlist (modèle : session-expiree.spec.ts) : l'action renvoie vers
-// /login?next=/lists/wishlist ; après connexion, la page est RECHARGÉE (window.location.assign, pas un redirect
+// /login?next=/lists/wishlist ; après connexion, la page est RECHARGÉE (window.location.replace, pas un redirect
 // d'action) et porte la CSP `https:`. Un marqueur posé sur `window` disparaît : preuve du rechargement complet.
 // Ordinateur seulement (le sélecteur de côté est dans la barre latérale), comme session-expiree.spec.ts.
 test.describe("session expirée", { tag: "@desktop" }, () => {
