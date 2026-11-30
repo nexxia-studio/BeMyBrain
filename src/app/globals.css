@@ -525,6 +525,7 @@
   --glass-bg: rgb(43 46 53 / 0.78);
   --glass-border: rgb(255 255 255 / 0.08);
   --glass-shadow: 0 10px 32px rgb(10 11 14 / 0.4);
+  --tabbar-bg: rgb(43 46 53 / 0.94);
   --today-shadow: 0 16px 40px rgb(70 89 222 / 0.3);
   --raised-shadow: 0 2px 8px rgb(10 11 14 / 0.5);
   --fab-shadow: 0 8px 20px rgb(70 89 222 / 0.4);
@@ -619,6 +620,7 @@
     --glass-bg: rgb(43 46 53 / 0.78);
     --glass-border: rgb(255 255 255 / 0.08);
     --glass-shadow: 0 10px 32px rgb(10 11 14 / 0.4);
+    --tabbar-bg: rgb(43 46 53 / 0.94);
     --today-shadow: 0 16px 40px rgb(70 89 222 / 0.3);
     --raised-shadow: 0 2px 8px rgb(10 11 14 / 0.5);
     --fab-shadow: 0 8px 20px rgb(70 89 222 / 0.4);
@@ -729,6 +731,16 @@ html[data-signature-pending~="empty"] [data-signature="empty"] {
 /* Surface en verre dépoli (DESIGN.md § Verre). Jamais deux verres empilés. */
 @utility glass {
   background-color: var(--glass-bg);
+  -webkit-backdrop-filter: blur(var(--glass-blur))
+    saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+}
+
+/* Barre d'onglets : le verre tel quel en clair (`--tabbar-bg` absent du :root clair, empreinte intacte), quasi opaque en sombre. */
+@utility tabbar-glass {
+  background-color: var(--tabbar-bg, var(--glass-bg));
   -webkit-backdrop-filter: blur(var(--glass-blur))
     saturate(var(--glass-saturate));
   backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));

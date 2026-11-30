@@ -374,6 +374,29 @@ describe("thème sombre dans globals.css", () => {
     expect(DARK_EXEMPT.filter((name) => !light.has(name))).toEqual([]);
   });
 
+  it("la barre d'onglets : fond clair = le verre, fond sombre quasi opaque dans les deux blocs sombres, utilitaire dédié", () => {
+    expect(lightRoot).not.toContain("--tabbar-bg");
+    for (const block of [darkForced, darkSystem]) {
+      const alpha = block.match(/--tabbar-bg:\s*rgb\([\d ]+\/\s*([\d.]+)\)/);
+      expect(Number(alpha?.[1])).toBeGreaterThanOrEqual(0.92);
+    }
+    expect(css).toMatch(
+      /@utility tabbar-glass \{\s*background-color:\s*var\(--tabbar-bg, var\(--glass-bg\)\);/,
+    );
+    expect(
+      readFileSync(join(process.cwd(), "src/components/shell/TabBar.tsx"), "utf8"),
+    ).toContain("tabbar-glass");
+  });
+
+  it("les cases de la tuile « Aujourd'hui » restent claires en sombre (color-scheme: light sur la case)", () => {
+    expect(
+      readFileSync(
+        join(process.cwd(), "src/components/bento/TodayTaskRow.tsx"),
+        "utf8",
+      ),
+    ).toContain("[color-scheme:light]");
+  });
+
   it("la transparence réduite rend le verre sombre opaque et sans flou", () => {
     expect(reducedForced).toMatch(/--glass-bg:\s*var\(--slate\)/);
     expect(reducedForced).toMatch(/--glass-blur:\s*0px/);

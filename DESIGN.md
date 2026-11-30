@@ -311,7 +311,7 @@ Ambiance : ardoise profonde, cartes un cran plus claires, texte blanc, accents r
 | `--halo-aqua` | Halo flou, sombre, bas (ordinateur) | `#235563` |
 
 Valeurs à transparence et ombres du sombre (les composants ne les lisent que par token) :
-- `glass` = `rgb(43 46 53 / 0.78)` (une seule valeur à tous les paliers), `glass-border` = `rgb(255 255 255 / 0.08)` (bord à peine visible), flou et saturation inchangés.
+- `glass` = `rgb(43 46 53 / 0.78)` (une seule valeur à tous les paliers), `tabbar-bg` = `rgb(43 46 53 / 0.94)` (barre d'onglets quasi opaque : le texte de la page ne transparaît plus derrière les libellés ; clair inchangé, c'est le verre), `glass-border` = `rgb(255 255 255 / 0.08)` (bord à peine visible), flou et saturation inchangés.
 - `row` (= `card`) = `rgb(255 255 255 / 0.06)` ; `border` = `rgb(255 255 255 / 0.1)` ; `secondary` = `accent` = `rgb(255 255 255 / 0.08)` ; `muted` = `rgb(255 255 255 / 0.06)`.
 - `track` = `rgb(10 11 14 / 0.55)` ; `pill-track` = `rgb(10 11 14 / 0.3)` (creux plus sombre que le fond) ; `scrim` = `rgb(10 11 14 / 0.6)`.
 - `on-primary-muted` = `rgb(255 255 255 / 0.92)` ; `on-primary-lead` = `rgb(255 255 255 / 0.94)` ; `on-primary-surface` = `rgb(255 255 255 / 0.08)` ; `on-primary-border` = `rgb(255 255 255 / 0.24)`.
