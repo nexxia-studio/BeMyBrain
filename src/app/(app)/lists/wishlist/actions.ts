@@ -82,13 +82,27 @@ async function previewOf(
   userId: string,
   canonicalUrl: string,
 ): Promise<Preview | null> {
-  if (!allowPreview(userId)) return null;
+  if (!allowPreview(userId)) {
+    console.warn("[wishlist]", "aperçu en échec : rate_limited");
+    return null;
+  }
   try {
     const preview = await fetchLinkPreview(canonicalUrl);
-    if (!preview.ok) return null;
+    // Journal : codes fixes seulement (PreviewFailure, ImageIssue), jamais l'URL, l'hôte ni le contenu de la
+    // page (règle Sentry) ; de quoi distinguer, en production, un site qui bloque d'une page sans image.
+    if (!preview.ok) {
+      console.warn("[wishlist]", `aperçu en échec : ${preview.reason}`);
+      return null;
+    }
+    if (preview.imageUrl === null)
+      console.warn(
+        "[wishlist]",
+        `aperçu sans image : ${preview.imageIssue ?? "absent"}`,
+      );
     return { title: preview.title, imageUrl: checkImageUrl(preview.imageUrl) };
   } catch (error) {
     unstable_rethrow(error);
+    console.warn("[wishlist]", "aperçu en échec : exception");
     return null;
   }
 }

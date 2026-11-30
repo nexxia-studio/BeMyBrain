@@ -457,6 +457,60 @@ describe("passage par le registre", () => {
   });
 });
 
+describe("previewLink : journal de la raison d'échec", () => {
+  const warned = () =>
+    vi.mocked(console.warn).mock.calls.map((c) => c.join(" "));
+
+  it.each(["blocked", "timeout", "dns", "status", "url_refused"])(
+    "journalise le code fixe « %s » d'un aperçu en échec",
+    async (reason) => {
+      fetchLinkPreview.mockResolvedValue({ ok: false, reason });
+
+      await actions.previewLink(LINK);
+
+      expect(warned()).toContain(`[wishlist] aperçu en échec : ${reason}`);
+    },
+  );
+
+  it("journalise « sans image » avec sa raison quand l'aperçu réussit sans image", async () => {
+    fetchLinkPreview.mockResolvedValue({
+      ok: true,
+      title: "T",
+      imageUrl: null,
+      imageIssue: "refused",
+    });
+
+    await actions.previewLink(LINK);
+
+    expect(warned()).toContain("[wishlist] aperçu sans image : refused");
+  });
+
+  it("ne journalise rien quand l'aperçu rend titre et image", async () => {
+    fetchLinkPreview.mockResolvedValue({
+      ok: true,
+      title: "T",
+      imageUrl: "https://cdn.example.com/a.png",
+    });
+
+    await actions.previewLink(LINK);
+
+    expect(warned()).toEqual([]);
+  });
+
+  it("n'écrit jamais l'URL, l'hôte ni le message d'une erreur dans le journal", async () => {
+    fetchLinkPreview.mockResolvedValue({ ok: false, reason: "blocked" });
+    await actions.previewLink(LINK);
+    fetchLinkPreview.mockRejectedValue(new Error("réseau interne 10.0.0.1"));
+    await actions.previewLink(LINK);
+
+    const logged = warned().join("\n");
+
+    expect(logged).not.toContain(new URL(LINK).hostname);
+    expect(logged).not.toContain("10.0.0.1");
+    expect(logged).toContain("[wishlist] aperçu en échec : exception");
+  });
+});
+
 describe("previewLink", () => {
   it("renvoie titre et image, sans rien écrire", async () => {
     const out = await actions.previewLink(LINK);
