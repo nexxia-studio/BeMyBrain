@@ -23,15 +23,11 @@ test.use({ locale: "fr-FR" });
 
 const created: string[] = [];
 
-test.beforeEach(async ({ context }) => {
-  await context.clearCookies();
-});
-
 test.afterEach(async ({ page }) => {
   await trashTasks(page, created.splice(0));
 });
 
-test("une tâche créée avec un titre seul est côté actif, À faire, sans échéance", async ({
+test("@smoke une tâche créée avec un titre seul est côté actif, À faire, sans échéance", async ({
   page,
 }) => {
   const violations = await watchCspViolations(page);

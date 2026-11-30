@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { randomUUID } from "node:crypto";
 
-import { Pool, type PoolClient } from "@neondatabase/serverless";
+import { type PoolClient } from "@neondatabase/serverless";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { SORT_KEY_MAX_LENGTH } from "@/modules/tasks/sort-key";
@@ -25,6 +25,7 @@ import {
   insertTasksFixture,
   newTasksFixture,
 } from "../factories/tasks";
+import { createTestPool } from "../factories/pool";
 
 // Clé d'ordre et parente modifiable (drizzle/0008) : droits par colonne d'app_backend, collation de
 // sort_key, clé étrangère de la parente. Contraintes de drizzle/0010 : parente différente de la tâche,
@@ -40,8 +41,8 @@ if (!ownerUrl || !backendUrl) {
   );
 }
 
-const owner = new Pool({ connectionString: ownerUrl, max: 1 });
-const backend = new Pool({ connectionString: backendUrl, max: 2 });
+const owner = createTestPool(ownerUrl, { max: 1, tagErrors: true });
+const backend = createTestPool(backendUrl, { max: 2 });
 const f = newCoreFixture();
 const t = newTasksFixture();
 /** tâche privée de A, de premier niveau, sans sous-tâche */

@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { Pool, type PoolClient } from "@neondatabase/serverless";
+import { type PoolClient } from "@neondatabase/serverless";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import {
@@ -9,6 +9,8 @@ import {
   newCoreFixture,
 } from "../factories/core";
 import { createAsUser } from "../factories/backend-tx";
+import { rejectionTag } from "../factories/error-tag";
+import { createTestPool } from "../factories/pool";
 
 // Schéma de la to-do (drizzle/0006_tasks.sql) : contraintes, FK composites, droits et triggers,
 // vérifiés sur la branche test en app_backend, claims posés à la main, sans filtre applicatif.
@@ -27,8 +29,8 @@ const CHECK_VIOLATION = "23514";
 const FOREIGN_KEY_VIOLATION = "23503";
 const UNIQUE_VIOLATION = "23505";
 
-const owner = new Pool({ connectionString: ownerUrl, max: 1 });
-const backend = new Pool({ connectionString: backendUrl, max: 2 });
+const owner = createTestPool(ownerUrl, { max: 1, tagErrors: true });
+const backend = createTestPool(backendUrl, { max: 2 });
 const f = newCoreFixture();
 
 beforeAll(async () => {
@@ -125,7 +127,7 @@ describe("tasks : contraintes CHECK", () => {
   ])("refuse %s", async (_label, input) => {
     const insert = asUser(f.userA, (db) => insertTask(db, input));
 
-    await expect(insert).rejects.toMatchObject({ code: CHECK_VIOLATION });
+    expect(await rejectionTag(insert)).toBe(CHECK_VIOLATION);
   });
 
   it("accepte une tâche complète avec date et heure", async () => {
@@ -151,9 +153,7 @@ describe("tasks : clés étrangères composites", () => {
       insertTask(db, { contextId: f.contextB, side: "pro" }),
     );
 
-    await expect(insert).rejects.toMatchObject({
-      code: FOREIGN_KEY_VIOLATION,
-    });
+    expect(await rejectionTag(insert)).toBe(FOREIGN_KEY_VIOLATION);
   });
 
   it("refuse une tâche parente d'un autre workspace", async () => {
@@ -162,9 +162,7 @@ describe("tasks : clés étrangères composites", () => {
       return insertTask(db, { parentId: parentB });
     });
 
-    await expect(insert).rejects.toMatchObject({
-      code: FOREIGN_KEY_VIOLATION,
-    });
+    expect(await rejectionTag(insert)).toBe(FOREIGN_KEY_VIOLATION);
   });
 
   it("refuse un tag d'un autre workspace sur une tâche", async () => {
@@ -177,9 +175,7 @@ describe("tasks : clés étrangères composites", () => {
       );
     });
 
-    await expect(insert).rejects.toMatchObject({
-      code: FOREIGN_KEY_VIOLATION,
-    });
+    expect(await rejectionTag(insert)).toBe(FOREIGN_KEY_VIOLATION);
   });
 
   it("refuse une sous-tâche d'un côté différent de sa parente", async () => {
@@ -188,9 +184,7 @@ describe("tasks : clés étrangères composites", () => {
       return insertTask(db, { parentId: parent, side: "pro" });
     });
 
-    await expect(insert).rejects.toMatchObject({
-      code: FOREIGN_KEY_VIOLATION,
-    });
+    expect(await rejectionTag(insert)).toBe(FOREIGN_KEY_VIOLATION);
   });
 
   it("refuse une tâche d'un côté différent de son espace", async () => {
@@ -199,9 +193,7 @@ describe("tasks : clés étrangères composites", () => {
       insertTask(db, { contextId: f.contextA, side: "pro" }),
     );
 
-    await expect(insert).rejects.toMatchObject({
-      code: FOREIGN_KEY_VIOLATION,
-    });
+    expect(await rejectionTag(insert)).toBe(FOREIGN_KEY_VIOLATION);
   });
 
   it("accepte une sous-tâche du côté de sa parente, dans le même espace", async () => {
@@ -221,9 +213,7 @@ describe("tasks : droits d'app_backend", () => {
       return db.query("delete from tasks where id = $1", [id]);
     });
 
-    await expect(remove).rejects.toMatchObject({
-      code: INSUFFICIENT_PRIVILEGE,
-    });
+    expect(await rejectionTag(remove)).toBe(INSUFFICIENT_PRIVILEGE);
   });
 
   it("pose created_by depuis l'utilisateur connecté", async () => {
@@ -243,9 +233,7 @@ describe("tasks : droits d'app_backend", () => {
       ),
     );
 
-    await expect(insert).rejects.toMatchObject({
-      code: INSUFFICIENT_PRIVILEGE,
-    });
+    expect(await rejectionTag(insert)).toBe(INSUFFICIENT_PRIVILEGE);
   });
 
   it.each([
@@ -262,9 +250,7 @@ describe("tasks : droits d'app_backend", () => {
       ]);
     });
 
-    await expect(update).rejects.toMatchObject({
-      code: INSUFFICIENT_PRIVILEGE,
-    });
+    expect(await rejectionTag(update)).toBe(INSUFFICIENT_PRIVILEGE);
   });
 
   it("tient updated_at par trigger : vide à la création, posé à la modification", async () => {
@@ -341,7 +327,7 @@ describe("tags et task_tags", () => {
       return insertTag(db, f.workspaceA, "client");
     });
 
-    await expect(insert).rejects.toMatchObject({ code: UNIQUE_VIOLATION });
+    expect(await rejectionTag(insert)).toBe(UNIQUE_VIOLATION);
   });
 
   it.each([
@@ -350,7 +336,7 @@ describe("tags et task_tags", () => {
   ])("refuse un nom de tag %s", async (_label, name) => {
     const insert = asUser(f.userA, (db) => insertTag(db, f.workspaceA, name));
 
-    await expect(insert).rejects.toMatchObject({ code: CHECK_VIOLATION });
+    expect(await rejectionTag(insert)).toBe(CHECK_VIOLATION);
   });
 
   it("refuse DELETE FROM tags (42501)", async () => {
@@ -359,9 +345,7 @@ describe("tags et task_tags", () => {
       return db.query("delete from tags where id = $1", [id]);
     });
 
-    await expect(remove).rejects.toMatchObject({
-      code: INSUFFICIENT_PRIVILEGE,
-    });
+    expect(await rejectionTag(remove)).toBe(INSUFFICIENT_PRIVILEGE);
   });
 
   it("ajoute puis retire un tag d'une tâche", async () => {

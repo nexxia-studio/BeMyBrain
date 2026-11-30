@@ -1,6 +1,10 @@
 import { defineConfig, devices } from "@playwright/test";
 
-import { assertE2eTargetAllowed } from "./scripts/e2e-target.mjs";
+import { authStatePath } from "./e2e/auth-state";
+import {
+  assertE2eTargetAllowed,
+  shouldStartDevServer,
+} from "./scripts/e2e-target.mjs";
 
 // Identifiants du compte e2e (E2E_USER_EMAIL, E2E_USER_PASSWORD) : .env en local, absent en CI.
 try {
@@ -21,12 +25,24 @@ assertE2eTargetAllowed(baseURL, process.env.E2E_FORBIDDEN_HOSTS);
 const ACCOUNT_LOCALE_SPEC =
   /(changer-de-langue|palette|todo-langue|listes-langue)\.spec\.ts$/;
 
+const SETUP_SPEC = /auth\.setup\.ts$/;
+// Parcours qui testent la connexion, la déconnexion ou l'écran de connexion : navigateur sans session
+// (`test.use({ storageState })` en tête de chaque fichier), ils font leur propre connexion.
+
 export default defineConfig({
   testDir: "./e2e",
   // Un seul worker : Neon Auth limite le débit des connexions (429) sur le compte e2e partagé (docs/gotchas.md).
-  // Pour paralléliser un jour : une connexion unique réutilisée via storageState.
+  // BRAIN-75 : desktop et mobile se connectent une fois (projets `setup-*`, `storageState` dans E2E_AUTH_DIR,
+  // `.auth` par défaut) au lieu d'une fois par test. Coût évité : une connexion complète (plusieurs secondes) par
+  // test connecté, à confirmer par la durée du job e2e en CI. Le projet `langue` ne s'en sert pas : ses parcours
+  // changent la langue ou se déconnectent (ce qui révoque la session) et font leur propre connexion ; il tourne
+  // aussi en `--no-deps` en CI, sans projet de connexion.
   workers: 1,
   forbidOnly: !!process.env.CI,
+  // CI : runner à 2 cœurs, serveur de production et Neon distant ; mesuré le 2026-11-30, les tests passent de 6 à 63 s
+  // (journal des durées de la CI) et échouaient sur les 5 s d'attente et les 30 s par test par défaut.
+  timeout: process.env.CI ? 60_000 : 30_000,
+  expect: { timeout: process.env.CI ? 15_000 : 5_000 },
   retries: process.env.CI ? 2 : 0,
   reporter: process.env.CI ? "github" : "list",
   use: {
@@ -37,11 +53,28 @@ export default defineConfig({
   },
   projects: [
     {
-      name: "desktop",
+      name: "setup-desktop",
       use: { ...devices["Desktop Chrome"] },
+      testMatch: SETUP_SPEC,
+    },
+    {
+      name: "setup-mobile",
+      use: {
+        ...devices["iPhone 15"],
+        browserName: isLocal ? "chromium" : "webkit",
+      },
+      testMatch: SETUP_SPEC,
+    },
+    {
+      name: "desktop",
+      use: {
+        ...devices["Desktop Chrome"],
+        storageState: authStatePath("desktop"),
+      },
+      dependencies: ["setup-desktop"],
       // Scénarios propres au mobile (spec) : tag @mobile, exclus ici.
       grepInvert: /@mobile/,
-      testIgnore: ACCOUNT_LOCALE_SPEC,
+      testIgnore: [ACCOUNT_LOCALE_SPEC, SETUP_SPEC],
     },
     // Scénarios sans variante mobile (spec) : tag @desktop, exclus ici.
     // WebKit refuse les cookies __Secure- de Neon Auth sur http://localhost (plan socle, « e2e avec
@@ -51,9 +84,11 @@ export default defineConfig({
       use: {
         ...devices["iPhone 15"],
         browserName: isLocal ? "chromium" : "webkit",
+        storageState: authStatePath("mobile"),
       },
+      dependencies: ["setup-mobile"],
       grepInvert: /@desktop/,
-      testIgnore: ACCOUNT_LOCALE_SPEC,
+      testIgnore: [ACCOUNT_LOCALE_SPEC, SETUP_SPEC],
     },
     // Changer de langue met le compte e2e partagé en anglais : ce parcours tourne seul, après tous les
     // autres (dependencies), une fois (ses deux largeurs sont fixées dans le fichier), en série.
@@ -65,11 +100,13 @@ export default defineConfig({
       fullyParallel: false,
     },
   ],
-  webServer: isLocal
-    ? {
-        command: "pnpm dev",
-        url: baseURL,
-        reuseExistingServer: !process.env.CI,
-      }
-    : undefined,
+  // Serveur de dev lancé seulement sans E2E_BASE_URL (serveur de la CI ou déjà lancé : jamais de `pnpm dev`).
+  webServer:
+    isLocal && shouldStartDevServer(process.env.E2E_BASE_URL)
+      ? {
+          command: "pnpm dev",
+          url: baseURL,
+          reuseExistingServer: !process.env.CI,
+        }
+      : undefined,
 });

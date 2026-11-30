@@ -1,9 +1,9 @@
 // @vitest-environment node
-import { Pool } from "@neondatabase/serverless";
 import { afterAll, describe, expect, it } from "vitest";
 
 import { AISLE_KEYS } from "../../src/modules/shopping/aisles";
 import { tagged } from "../factories/refusal";
+import { createTestPool } from "../factories/pool";
 
 // Migration 0011 (listes de courses) lue dans le catalogue Postgres, jamais dans le fichier SQL :
 // drizzle-kit écrit les colonnes qualifiées, Postgres les rend autrement (gotcha CHECK). Exige 0011
@@ -17,7 +17,7 @@ if (!ownerUrl) {
   );
 }
 
-const owner = new Pool({ connectionString: ownerUrl, max: 1 });
+const owner = createTestPool(ownerUrl, { max: 1, tagErrors: true });
 afterAll(() => owner.end());
 
 const TABLES = [

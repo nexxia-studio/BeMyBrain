@@ -108,7 +108,7 @@ test.afterEach(async ({ page, context }) => {
 test.describe("ordinateur (1440 px)", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test("passe en anglais dans les réglages, recharge et se reconnecte : l'anglais est conservé", async ({
+  test("@smoke passe en anglais dans les réglages, recharge et se reconnecte : l'anglais est conservé", async ({
     page,
   }) => {
     await switchToEnglishThenSignInAgain(page);

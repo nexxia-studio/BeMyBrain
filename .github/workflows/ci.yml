@@ -103,9 +103,24 @@ jobs:
           --guest-env DATABASE_TEST_GUEST_URL
       - run: pnpm test
 
+  # E2E de fumée (@smoke) : logique dans e2e.yml, partagée avec e2e-complet.yml. Même branche Neon que le job `tests`
+  # (CI_BRANCH) : `create` la retrouve. Bloquant : un échec du smoke fait échouer le check « e2e » (à
+  # ajouter aux checks requis de la branche `main` quand Antoine le décide).
+  e2e:
+    name: E2E
+    needs: tests
+    uses: ./.github/workflows/e2e.yml
+    with:
+      ci_branch: ci/run-${{ github.run_id }}
+      suite: smoke
+      create_branch: false
+    secrets:
+      NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+      NEON_PROJECT_ID: ${{ secrets.NEON_PROJECT_ID }}
+
   delete-ci-branch:
     name: Supprimer la branche Neon du run
-    needs: tests
+    needs: [tests, e2e]
     # Même en échec ou annulation. PR de fork : aucune branche créée, pas de secret.
     if: >-
       always()

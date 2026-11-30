@@ -12,12 +12,24 @@ export type AppPool = Pool & {
   evictIdle: () => Promise<void>;
 };
 
+/** Rôles de pool admis : seul détail écrit dans le journal (jamais une chaîne libre). */
+export type PoolRole = "app_backend" | "app_guest" | "propriétaire";
+
+/**
+ * Attente maximale d'une connexion (emprunt compris). Sans elle, pg-pool attend sans limite quand le pool est
+ * plein ou la base injoignable. Dépassé : « timeout exceeded when trying to connect », masquée en DatabaseError.
+ */
+export const CONNECTION_TIMEOUT_MS = 10_000;
+
 /**
  * Pool du pilote Neon, avec journalisation générique des erreurs de connexion.
  * `role` ne sert qu'au message : ni URL, ni claims, ni détail de l'erreur du pilote.
  */
-export function createPool(connectionString: string, role: string): AppPool {
-  const pool = new Pool({ connectionString });
+export function createPool(connectionString: string, role: PoolRole): AppPool {
+  const pool = new Pool({
+    connectionString,
+    connectionTimeoutMillis: CONNECTION_TIMEOUT_MS,
+  });
   const log = () => {
     console.error(`Erreur sur une connexion du pool ${role}.`);
   };

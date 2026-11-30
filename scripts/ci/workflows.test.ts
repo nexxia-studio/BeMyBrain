@@ -38,7 +38,10 @@ describe("app_guest en CI", () => {
     expect(migrate).toBeGreaterThan(-1);
     expect(guest).toBeGreaterThan(migrate);
     expect(suite).toBeGreaterThan(guest);
-    const step = tests.slice(tests.indexOf("- name: Poser le mot de passe d'app_guest"), suite);
+    const step = tests.slice(
+      tests.indexOf("- name: Poser le mot de passe d'app_guest"),
+      suite,
+    );
     expect(step).toContain("--guest-env DATABASE_TEST_GUEST_URL");
     expect(step).toContain('NODE_OPTIONS: ""');
     expect(step).toContain('BASH_ENV: ""');
@@ -54,7 +57,9 @@ describe("app_guest en CI", () => {
   it("la preview reçoit DATABASE_GUEST_URL dans le job de publication, jamais dans le job de migration", () => {
     const preview = workflow("preview-database.yml");
 
-    expect(job(preview, "publish-preview")).toContain("--guest-env DATABASE_GUEST_URL");
+    expect(job(preview, "publish-preview")).toContain(
+      "--guest-env DATABASE_GUEST_URL",
+    );
     expect(job(preview, "migrate-preview")).not.toContain("--guest-env");
   });
 
@@ -64,6 +69,288 @@ describe("app_guest en CI", () => {
       expect(text, name).not.toMatch(/vars\.\w*GUEST/);
       expect(text, name).not.toMatch(/GUEST_(URL|PASSWORD): /);
     }
+  });
+});
+
+describe("job e2e de la CI (BRAIN-75)", () => {
+  const ci = workflow("ci.yml");
+  const e2e = job(ci, "e2e");
+
+  it("appelle le workflow réutilisable en smoke, après tests, sur la branche du run", () => {
+    expect(e2e).toMatch(/\n {4}needs: tests\n/);
+    expect(e2e).toMatch(/\n {4}uses: \.\/\.github\/workflows\/e2e\.yml\n/);
+    expect(e2e).toMatch(
+      /\n {6}ci_branch: ci\/run-\$\{\{ github\.run_id \}\}\n/,
+    );
+    expect(e2e).toMatch(/\n {6}suite: smoke\n/);
+    expect(e2e).toMatch(/\n {6}create_branch: false\n/);
+  });
+
+  it("ne porte pas continue-on-error (interdit sur un job d'appel) et ne passe que les deux secrets Neon", () => {
+    expect(e2e).not.toMatch(/\n {4}continue-on-error:/);
+    expect(e2e).not.toContain("secrets: inherit");
+    expect([...e2e.matchAll(/secrets\.(\w+)/g)].map((m) => m[1])).toEqual([
+      "NEON_API_KEY",
+      "NEON_PROJECT_ID",
+    ]);
+  });
+
+  it("delete-ci-branch attend tests ET e2e", () => {
+    expect(job(ci, "delete-ci-branch")).toMatch(
+      /\n {4}needs: \[tests, e2e\]\n/,
+    );
+  });
+});
+
+/** Conventions communes aux workflows qui lancent les e2e sur une branche Neon éphémère. */
+describe.each(["e2e.yml", "e2e-complet.yml"])("conventions de %s", (name) => {
+  const source = workflow(name);
+
+  it("permissions contents: read seules, jamais pull_request_target ni artefact", () => {
+    expect(source).toMatch(/\npermissions:\n {2}contents: read\n/);
+    const code = source.replace(/^\s*#.*$/gm, "");
+    expect(code).not.toMatch(/pull_request_target|workflow_run/);
+    expect(code).not.toMatch(/upload-artifact|download-artifact/);
+    expect(source).not.toMatch(/write-all|: write/);
+  });
+
+  it("n'utilise ni secrets: inherit ni vars.* hors noms Neon anodins", () => {
+    expect(source).not.toContain("secrets: inherit");
+    const used = [...source.matchAll(/\bvars\.(\w+)/g)].map((m) => m[1]);
+    expect(
+      used.filter(
+        (v) =>
+          ![
+            "NEON_CI_PARENT_BRANCH",
+            "NEON_DATABASE",
+            "NEON_OWNER_ROLE",
+          ].includes(v ?? ""),
+      ),
+    ).toEqual([]);
+  });
+});
+
+describe("workflow réutilisable e2e.yml", () => {
+  const source = workflow("e2e.yml");
+  const e2e = job(source, "e2e");
+  const at = (text: string) => e2e.indexOf(text);
+
+  it("déclare workflow_call avec ses trois entrées et les deux seuls secrets Neon", () => {
+    const head = source.slice(0, source.indexOf("\njobs:\n"));
+
+    expect(head).toMatch(/\non:\n {2}workflow_call:\n/);
+    for (const input of ["ci_branch", "suite", "create_branch"])
+      expect(head).toMatch(new RegExp(`\\n {6}${input}:\\n`));
+    expect(head).toMatch(/create_branch:[\s\S]*?type: boolean/);
+    expect(head).toMatch(/\n {6}NEON_API_KEY:\n/);
+    expect(head).toMatch(/\n {6}NEON_PROJECT_ID:\n/);
+    expect([...source.matchAll(/secrets\.(\w+)/g)].map((m) => m[1])).toEqual([
+      "NEON_API_KEY",
+      "NEON_PROJECT_ID",
+    ]);
+  });
+
+  it("refuse une PR de fork en première étape", () => {
+    expect(e2e).toContain("head.repo.full_name != github.repository");
+    expect(at("- name: Refuser une PR de fork")).toBeLessThan(
+      at("actions/checkout@"),
+    );
+  });
+
+  it("délai de 15 min en smoke, 60 min en full", () => {
+    expect(e2e).toMatch(
+      /\n {4}timeout-minutes: \$\{\{ inputs\.suite == 'full' && 60 \|\| 15 \}\}\n/,
+    );
+  });
+
+  it("la clé d'API Neon n'existe que dans l'étape de création, avant pnpm install", () => {
+    expect(e2e.match(/secrets\./g)).toHaveLength(2);
+    expect(e2e.lastIndexOf("secrets.NEON_PROJECT_ID")).toBeLessThan(
+      at("- run: pnpm install --frozen-lockfile"),
+    );
+    expect(at("--owner-env DATABASE_URL")).toBeLessThan(
+      at("- run: pnpm install"),
+    );
+    expect(e2e).toContain("--app-env DATABASE_AUTHENTICATED_URL");
+    expect(e2e).toContain("--auth-env");
+  });
+
+  it("les entrées passent par l'environnement, jamais interpolées dans un script", () => {
+    const runs = [
+      ...e2e.matchAll(/\n {8}run: [|>]?\n?([\s\S]*?)(?=\n {6}- |\n {6}# |$)/g),
+    ];
+
+    expect(runs.length).toBeGreaterThan(10);
+    for (const [block] of runs) expect(block).not.toContain("${{");
+    expect(e2e).toContain("CI_BRANCH: ${{ inputs.ci_branch }}");
+  });
+
+  it("chaque étape à commande vide NODE_OPTIONS et BASH_ENV", () => {
+    const steps = e2e
+      .split("\n      - ")
+      .filter((step) => /\n {8}run:/.test(step));
+
+    expect(steps.length).toBeGreaterThanOrEqual(14);
+    for (const step of steps) {
+      expect(step).toContain('NODE_OPTIONS: ""');
+      expect(step).toContain('BASH_ENV: ""');
+    }
+  });
+
+  it("autorise l'inscription sur la branche du run, dans l'étape à clé d'API, avant pnpm install", () => {
+    const step = e2e.slice(
+      at("- name: Créer ou retrouver la branche Neon du run"),
+      at("- run: pnpm install"),
+    );
+
+    expect(step).toContain('allow-sign-up "$CI_BRANCH"');
+    expect(step.indexOf("neon-branch.mjs create")).toBeLessThan(
+      step.indexOf("allow-sign-up"),
+    );
+    expect(e2e.match(/allow-sign-up/g)).toHaveLength(1);
+  });
+
+  it("enchaîne : branche, install, migration, app_guest, compte e2e, seed, secrets, build, serveur, e2e, durées", () => {
+    const order = [
+      "scripts/ci/neon-branch.mjs create",
+      "- run: pnpm install --frozen-lockfile",
+      "run: pnpm db:migrate",
+      "scripts/ci/guest-password.mjs",
+      "scripts/ci/e2e-account.mjs",
+      "scripts/seed.ts",
+      "openssl rand -hex 32",
+      "openssl rand -base64 32",
+      "run: pnpm build",
+      "next start -p 3100",
+      "--project=desktop --project=mobile",
+      "--project=langue --no-deps",
+      "scripts/ci/e2e-durations.mjs",
+    ].map(at);
+
+    expect(order.every((index) => index > -1)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(e2e).toContain("--guest-env DATABASE_GUEST_URL");
+    expect(e2e).toContain("E2E_BASE_URL: http://localhost:3100");
+  });
+
+  it("lance next start sans l'URL propriétaire et masque la clé de partage et le secret de cookie", () => {
+    expect(e2e).toMatch(
+      /env -u DATABASE_URL \.\/node_modules\/\.bin\/next start/,
+    );
+    expect(e2e).not.toContain("ABLY_API_KEY=");
+    for (const [from, to] of [
+      ["openssl rand -base64 32", "- name: Construire l'app"],
+      ["openssl rand -hex 32", "- name: Générer la clé des jetons"],
+    ] as const) {
+      const step = e2e.slice(at(from), at(to));
+      expect(step.indexOf("::add-mask::")).toBeGreaterThan(-1);
+      expect(step.indexOf("::add-mask::")).toBeLessThan(
+        step.indexOf("GITHUB_ENV"),
+      );
+    }
+  });
+
+  it("smoke : @smoke, sans nouvelle tentative ; full : tout sauf @ably ; les deux passes excluent @ably", () => {
+    expect(e2e.match(/--grep-invert @ably/g)).toHaveLength(2);
+    expect(e2e.match(/--retries=0 --grep @smoke/g)).toHaveLength(2);
+    expect(e2e.match(/if \[ "\$SUITE" = smoke \]/g)).toHaveLength(2);
+    expect(e2e).toContain("--workers=1");
+    expect(e2e).toContain("--project=langue --no-deps");
+  });
+
+  it("smoke bloquant : aucun continue-on-error, ni sur le job d'appel ni sur les étapes de test", () => {
+    expect(source).not.toMatch(/continue-on-error/);
+    expect(e2e).not.toMatch(/continue-on-error/);
+  });
+
+  it("écrit les durées par le reporter json en ligne de commande, lues en always()", () => {
+    expect(e2e.match(/--reporter=github,json/g)).toHaveLength(2);
+    expect(
+      e2e.match(/PLAYWRIGHT_JSON_OUTPUT_NAME: \$\{\{ runner\.temp \}\}\//g),
+    ).toHaveLength(2);
+    const step = e2e.slice(at("- name: Durées des e2e"), at("- name: Journal"));
+    expect(step).toContain("if: always()");
+    expect(step).toContain("node scripts/ci/e2e-durations.mjs");
+    expect(step).not.toMatch(/secrets\./);
+  });
+
+  it("affiche la fin du journal du serveur en cas d'échec, masquée", () => {
+    const step = e2e.slice(
+      at("- name: Journal du serveur (échec)"),
+      e2e.lastIndexOf("- name: Arrêter le serveur"),
+    );
+
+    expect(step).toContain("failure()");
+    expect(step).toContain("tail -n");
+    expect(step).toContain("[url masquée]");
+    expect(step).toContain("[hôte masqué]");
+  });
+
+  it("arrête le serveur par son PID, même en échec, jamais par pkill", () => {
+    expect(e2e).not.toMatch(/pkill|killall/);
+    const stop = e2e.slice(e2e.lastIndexOf("- name: Arrêter le serveur"));
+
+    expect(stop).toContain("if: always()");
+    expect(stop).toMatch(/kill "\$\(cat /);
+  });
+});
+
+describe("workflow e2e-complet.yml", () => {
+  const source = workflow("e2e-complet.yml");
+  const call = job(source, "e2e");
+  const cleanup = job(source, "delete-ci-branch");
+
+  it("se déclenche la nuit sur main (cron), à la main et sur label de PR", () => {
+    const on = source.slice(
+      source.indexOf("\non:\n"),
+      source.indexOf("\npermissions:"),
+    );
+
+    expect(on).toMatch(/schedule:\n {4}- cron: "\d+ \d+ \* \* \*"/);
+    expect(on).toContain("workflow_dispatch:");
+    expect(on).toMatch(
+      /pull_request:\n {4}types: \[labeled, synchronize, reopened\]/,
+    );
+    expect(on).not.toContain("push:");
+  });
+
+  it("n'exécute une PR que si elle porte le label e2e-complet", () => {
+    expect(call).toContain(
+      "if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'e2e-complet')",
+    );
+  });
+
+  it("appelle e2e.yml en full, sur sa propre branche créée avec un TTL, secrets nommés", () => {
+    expect(call).toMatch(/\n {4}uses: \.\/\.github\/workflows\/e2e\.yml\n/);
+    expect(call).toMatch(
+      /\n {6}ci_branch: ci\/e2e-\$\{\{ github\.run_id \}\}\n/,
+    );
+    expect(call).toMatch(/\n {6}suite: full\n/);
+    expect(call).toMatch(/\n {6}create_branch: true\n/);
+    expect(call).not.toMatch(/\n {4}continue-on-error:/);
+    expect([...call.matchAll(/secrets\.(\w+)/g)].map((m) => m[1])).toEqual([
+      "NEON_API_KEY",
+      "NEON_PROJECT_ID",
+    ]);
+  });
+
+  it("supprime la branche en always(), sans installation, hors PR de fork", () => {
+    expect(cleanup).toMatch(/\n {4}needs: e2e\n/);
+    expect(cleanup).toContain("always()");
+    expect(cleanup).toContain(
+      "github.event.pull_request.head.repo.full_name == github.repository",
+    );
+    expect(cleanup).toContain('neon-branch.mjs delete "$CI_BRANCH"');
+    expect(cleanup).toContain("CI_BRANCH: ci/e2e-${{ github.run_id }}");
+    expect(cleanup).not.toMatch(/pnpm|npm |npx|corepack|cache:/);
+    expect(cleanup).toContain('NODE_OPTIONS: ""');
+    expect(cleanup).toContain('BASH_ENV: ""');
+  });
+
+  it("annule un run seulement sur une PR, groupé par PR ou par ref", () => {
+    expect(source).toMatch(
+      /\nconcurrency:\n(?: {2}#.*\n)* {2}group: e2e-complet-\$\{\{ github\.event\.pull_request\.number \|\| github\.ref \}\}-\$\{\{ contains\(github\.event\.pull_request\.labels\.\*\.name, 'e2e-complet'\) \}\}\n(?: {2}#.*\n)* {2}cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}\n/,
+    );
   });
 });
 
@@ -219,7 +506,9 @@ describe("workflow du mot de passe app_guest en production", () => {
   const source = workflow("guest-password-production.yml");
 
   it("à la main seulement, sur main, dans l'environnement production, permissions minimales", () => {
-    expect(source).toMatch(/\non:\n {2}workflow_dispatch:\n\npermissions:\n {2}contents: read\n/);
+    expect(source).toMatch(
+      /\non:\n {2}workflow_dispatch:\n\npermissions:\n {2}contents: read\n/,
+    );
     expect(source).not.toMatch(/pull_request|push:|schedule:|workflow_run/);
     expect(source).toContain("if: github.ref == 'refs/heads/main'");
     expect(source.match(/\n {4}environment: production\n/g)).toHaveLength(1);
@@ -237,9 +526,13 @@ describe("workflow du mot de passe app_guest en production", () => {
   it("la base et le jeton Vercel vont à l'étape qui en a besoin, jamais au niveau du job, rien dans GITHUB_ENV", () => {
     const [first, second] = source.split("- name: Redéployer la production");
     expect(first).toContain("DATABASE_URL: ${{ secrets.DATABASE_URL }}");
-    expect(first).toContain("VERCEL_TOKEN: ${{ secrets.VERCEL_PRODUCTION_TOKEN }}");
+    expect(first).toContain(
+      "VERCEL_TOKEN: ${{ secrets.VERCEL_PRODUCTION_TOKEN }}",
+    );
     expect(second).not.toContain("DATABASE_URL");
-    expect(second).toContain("VERCEL_TOKEN: ${{ secrets.VERCEL_PRODUCTION_TOKEN }}");
+    expect(second).toContain(
+      "VERCEL_TOKEN: ${{ secrets.VERCEL_PRODUCTION_TOKEN }}",
+    );
     expect(source).not.toMatch(/\n {4}env:/);
     expect(source).not.toMatch(/GITHUB_ENV|GITHUB_OUTPUT|::set-output/);
     expect(source).not.toContain("secrets.VERCEL_TOKEN");
@@ -261,7 +554,9 @@ describe("workflow du mot de passe app_guest en production", () => {
   });
 
   it("partage le groupe de concurrence de la migration, sans annulation", () => {
-    expect(source).toMatch(/group: migrate-production\n {2}cancel-in-progress: false/);
+    expect(source).toMatch(
+      /group: migrate-production\n {2}cancel-in-progress: false/,
+    );
   });
 });
 

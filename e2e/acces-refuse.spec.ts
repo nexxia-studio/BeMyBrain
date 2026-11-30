@@ -3,6 +3,9 @@ import { expect, test } from "@playwright/test";
 import fr from "../messages/fr.json";
 import { watchCspViolations } from "./csp";
 
+// Parcours de connexion, de déconnexion ou de session : navigateur sans session, connexion propre (BRAIN-75).
+test.use({ storageState: { cookies: [], origins: [] } });
+
 // Scénario 3 de la spec socle : desktop seulement (le projet mobile exclut le tag @desktop).
 test.use({ locale: "fr-FR" });
 

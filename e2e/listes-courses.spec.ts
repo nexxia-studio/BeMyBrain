@@ -11,10 +11,6 @@ test.use({ locale: "fr-FR" });
 
 const created: string[] = [];
 
-test.beforeEach(async ({ context }) => {
-  await context.clearCookies();
-});
-
 // Nettoyage : chaque article de test est supprimé par le menu de sa ligne (tâche 15). La suppression part 5 s après
 // le clic (« Annuler » ; un second « Supprimer » envoie la précédente tout de suite) : on attend la fin du délai de
 // la dernière, puis on recharge pour vérifier qu'elles sont bien parties.
@@ -44,12 +40,16 @@ test.afterEach(async ({ page }) => {
     }
   }
   await expect(removedToast(page)).toBeHidden({ timeout: 10_000 });
-  await page.reload();
-  for (const label of labels) {
-    await expect(
-      page.getByRole("checkbox", { name: label, exact: true }),
-    ).toHaveCount(0);
-  }
+  // La suppression part après le délai d'annulation : un rechargement trop tôt revoit la ligne (CI lente, vu
+  // le 2026-11-30). On recharge jusqu'à ce que l'enregistrement soit visible, au lieu d'un seul rechargement.
+  await expect(async () => {
+    await page.reload();
+    for (const label of labels) {
+      await expect(
+        page.getByRole("checkbox", { name: label, exact: true }),
+      ).toHaveCount(0, { timeout: 3_000 });
+    }
+  }).toPass({ timeout: 40_000 });
 });
 
 const removedToast = (page: Page) => page.getByTestId("removed-toast");
@@ -93,7 +93,7 @@ async function focusField(page: Page) {
   return field(page);
 }
 
-test("ajout enchaîné de quatre articles, focus gardé", async ({ page }) => {
+test("@smoke ajout enchaîné de quatre articles, focus gardé", async ({ page }) => {
   await signIn(page);
   await page.goto("/lists/shopping");
   const input = await focusField(page);
@@ -301,7 +301,7 @@ test("changer un article de rayon mémorise la correction", async ({ page }) => 
 });
 
 // « Vider les cochés » : la confirmation précède la suppression, puis seuls les cochés partent.
-test("vider les cochés demande confirmation puis ne supprime que les cochés", async ({
+test("@smoke vider les cochés demande confirmation puis ne supprime que les cochés", async ({
   page,
 }) => {
   await signIn(page);

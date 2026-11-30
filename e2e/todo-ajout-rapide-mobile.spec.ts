@@ -27,15 +27,11 @@ test.use({ locale: "fr-FR" });
 
 const created: string[] = [];
 
-test.beforeEach(async ({ context }) => {
-  await context.clearCookies();
-});
-
 test.afterEach(async ({ page }) => {
   await trashTasks(page, created.splice(0));
 });
 
-test("@mobile ajoute « Relancer le devis » avec espace, tag et demain, puis la retrouve dans la liste Pro filtrée Trustup", async ({
+test("@mobile @smoke ajoute « Relancer le devis » avec espace, tag et demain, puis la retrouve dans la liste Pro filtrée Trustup", async ({
   page,
 }) => {
   const violations = await watchCspViolations(page);

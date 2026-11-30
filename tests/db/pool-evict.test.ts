@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { Pool, type PoolClient } from "@neondatabase/serverless";
+import type { PoolClient } from "@neondatabase/serverless";
 import {
   afterAll,
   afterEach,
@@ -13,6 +13,7 @@ import {
 import { createPool } from "@/db/pool";
 
 import { errorTag } from "../factories/error-tag";
+import { createTestPool } from "../factories/pool";
 
 // BRAIN-50, règle 3 de la spec : avant la nouvelle tentative, les connexions au repos du pool (gelées en même
 // temps que la connexion morte, donc suspectes) sont retirées. evictIdle les ferme par l'API publique de
@@ -43,8 +44,7 @@ function safe<T>(promise: Promise<T>): Promise<T> {
   });
 }
 
-const observer = new Pool({ connectionString: directBackendUrl, max: 1 });
-observer.on("error", () => undefined);
+const observer = createTestPool(directBackendUrl, { max: 1 });
 
 afterAll(async () => {
   await observer.end();

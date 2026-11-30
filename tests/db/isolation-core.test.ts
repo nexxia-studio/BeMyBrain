@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { Pool, type PoolClient } from "@neondatabase/serverless";
+import { type PoolClient } from "@neondatabase/serverless";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import {
@@ -8,6 +8,8 @@ import {
   newCoreFixture,
 } from "../factories/core";
 import { createAsUser } from "../factories/backend-tx";
+import { rejectionTag } from "../factories/error-tag";
+import { createTestPool } from "../factories/pool";
 
 // Isolation au niveau de la base (ADR-002) : assertions en app_backend, claims posés à la main,
 // AUCUN filtre applicatif. Les clauses `id = any(...)` ne font que restreindre aux lignes de ce run.
@@ -24,8 +26,8 @@ const INSUFFICIENT_PRIVILEGE = "42501"; // GRANT absent ou WITH CHECK de la RLS
 const CHECK_VIOLATION = "23514";
 const UNIQUE_VIOLATION = "23505";
 
-const owner = new Pool({ connectionString: ownerUrl, max: 1 });
-const backend = new Pool({ connectionString: backendUrl, max: 2 });
+const owner = createTestPool(ownerUrl, { max: 1, tagErrors: true });
+const backend = createTestPool(backendUrl, { max: 2 });
 const f = newCoreFixture();
 
 beforeAll(() => insertCoreFixture(owner, f));
@@ -126,9 +128,7 @@ describe("isolation des tables workspaces, workspace_members, contexts (RLS, app
       ),
     );
 
-    await expect(insert).rejects.toMatchObject({
-      code: INSUFFICIENT_PRIVILEGE,
-    });
+    expect(await rejectionTag(insert)).toBe(INSUFFICIENT_PRIVILEGE);
   });
 
   it("l'utilisateur de B ne peut pas modifier un contexte de A", async () => {
@@ -222,7 +222,7 @@ describe("isolation des tables workspaces, workspace_members, contexts (RLS, app
       ]),
     );
 
-    await expect(move).rejects.toMatchObject({ code: INSUFFICIENT_PRIVILEGE });
+    expect(await rejectionTag(move)).toBe(INSUFFICIENT_PRIVILEGE);
   });
 
   it("un membre crée, modifie et supprime un contexte de son workspace", async () => {
@@ -253,7 +253,7 @@ describe("isolation des tables workspaces, workspace_members, contexts (RLS, app
       ),
     );
 
-    await expect(insert).rejects.toMatchObject({ code: CHECK_VIOLATION });
+    expect(await rejectionTag(insert)).toBe(CHECK_VIOLATION);
   });
 
   it("l'utilisateur de B ne peut pas modifier la locale d'un membre de A", async () => {
@@ -307,9 +307,7 @@ describe("isolation des tables workspaces, workspace_members, contexts (RLS, app
       ),
     );
 
-    await expect(promote).rejects.toMatchObject({
-      code: INSUFFICIENT_PRIVILEGE,
-    });
+    expect(await rejectionTag(promote)).toBe(INSUFFICIENT_PRIVILEGE);
   });
 
   it("ne peut pas rattacher sa propre appartenance à un autre workspace", async () => {
@@ -320,7 +318,7 @@ describe("isolation des tables workspaces, workspace_members, contexts (RLS, app
       ),
     );
 
-    await expect(move).rejects.toMatchObject({ code: INSUFFICIENT_PRIVILEGE });
+    expect(await rejectionTag(move)).toBe(INSUFFICIENT_PRIVILEGE);
   });
 
   it("une locale hors fr/en est refusée", async () => {
@@ -331,7 +329,7 @@ describe("isolation des tables workspaces, workspace_members, contexts (RLS, app
       ),
     );
 
-    await expect(update).rejects.toMatchObject({ code: CHECK_VIOLATION });
+    expect(await rejectionTag(update)).toBe(CHECK_VIOLATION);
   });
 
   it("ne peut pas créer de workspace", async () => {
@@ -339,9 +337,7 @@ describe("isolation des tables workspaces, workspace_members, contexts (RLS, app
       db.query("insert into workspaces (name) values ('pirate')"),
     );
 
-    await expect(insert).rejects.toMatchObject({
-      code: INSUFFICIENT_PRIVILEGE,
-    });
+    expect(await rejectionTag(insert)).toBe(INSUFFICIENT_PRIVILEGE);
   });
 
   it("ne peut pas se créer d'appartenance, même dans un workspace dont il est membre", async () => {
@@ -352,9 +348,7 @@ describe("isolation des tables workspaces, workspace_members, contexts (RLS, app
       ),
     );
 
-    await expect(insert).rejects.toMatchObject({
-      code: INSUFFICIENT_PRIVILEGE,
-    });
+    expect(await rejectionTag(insert)).toBe(INSUFFICIENT_PRIVILEGE);
   });
 
   it("ne peut pas supprimer son workspace", async () => {
@@ -362,9 +356,7 @@ describe("isolation des tables workspaces, workspace_members, contexts (RLS, app
       db.query("delete from workspaces where id = $1", [f.workspaceA]),
     );
 
-    await expect(remove).rejects.toMatchObject({
-      code: INSUFFICIENT_PRIVILEGE,
-    });
+    expect(await rejectionTag(remove)).toBe(INSUFFICIENT_PRIVILEGE);
   });
 
   it("ne peut pas supprimer une appartenance, même en owner", async () => {
@@ -372,9 +364,7 @@ describe("isolation des tables workspaces, workspace_members, contexts (RLS, app
       db.query("delete from workspace_members where user_id = $1", [f.userA2]),
     );
 
-    await expect(remove).rejects.toMatchObject({
-      code: INSUFFICIENT_PRIVILEGE,
-    });
+    expect(await rejectionTag(remove)).toBe(INSUFFICIENT_PRIVILEGE);
   });
 
   it("modifier sa locale renseigne updated_at", async () => {
@@ -430,9 +420,7 @@ describe("isolation des tables workspaces, workspace_members, contexts (RLS, app
         ]),
       );
 
-      await expect(update).rejects.toMatchObject({
-        code: INSUFFICIENT_PRIVILEGE,
-      });
+      expect(await rejectionTag(update)).toBe(INSUFFICIENT_PRIVILEGE);
     },
   );
 
@@ -448,9 +436,7 @@ describe("isolation des tables workspaces, workspace_members, contexts (RLS, app
         ),
       );
 
-      await expect(insert).rejects.toMatchObject({
-        code: INSUFFICIENT_PRIVILEGE,
-      });
+      expect(await rejectionTag(insert)).toBe(INSUFFICIENT_PRIVILEGE);
     },
   );
 
@@ -462,7 +448,7 @@ describe("isolation des tables workspaces, workspace_members, contexts (RLS, app
       ),
     );
 
-    await expect(insert).rejects.toMatchObject({ code: UNIQUE_VIOLATION });
+    expect(await rejectionTag(insert)).toBe(UNIQUE_VIOLATION);
   });
 
   it("un même nom de contexte est autorisé dans deux workspaces", async () => {

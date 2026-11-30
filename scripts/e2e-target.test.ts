@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 
-import { assertE2eTargetAllowed } from "./e2e-target.mjs";
+import { assertE2eTargetAllowed, shouldStartDevServer } from "./e2e-target.mjs";
 
 const FORBIDDEN = "bemybrain.example.test, app.example.test";
 
@@ -45,5 +45,11 @@ describe("cible des e2e connectés", () => {
     const check = () => assertE2eTargetAllowed("http://localhost:3000", " , ,");
 
     expect(check).not.toThrow();
+  });
+
+  it("ne lance pas pnpm dev quand E2E_BASE_URL est fournie, même en http local", () => {
+    expect(shouldStartDevServer("http://localhost:3100")).toBe(false);
+    expect(shouldStartDevServer(undefined)).toBe(true);
+    expect(shouldStartDevServer("")).toBe(true);
   });
 });

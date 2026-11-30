@@ -21,3 +21,14 @@ export function assertE2eTargetAllowed(baseURL, forbiddenHosts) {
     );
   }
 }
+
+/**
+ * Playwright démarre `pnpm dev` seulement sans E2E_BASE_URL : une cible fournie explicitement (serveur de
+ * production de la CI, serveur déjà lancé, preview) est supposée déjà servie ; si rien n'écoute, les tests
+ * échouent au lieu de lancer un serveur de dev sur la mauvaise base.
+ * @param {string | undefined} explicitBaseURL valeur brute de E2E_BASE_URL
+ * @returns {boolean}
+ */
+export function shouldStartDevServer(explicitBaseURL) {
+  return !explicitBaseURL;
+}

@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 
-import { Pool } from "@neondatabase/serverless";
+import type { Pool } from "@neondatabase/serverless";
+
+import { createTestPool } from "./pool";
 
 // Données des tests d'isolation, créées avec le rôle propriétaire (DATABASE_TEST_URL).
 // Identifiants aléatoires par run : deux runs simultanés ne se marchent pas dessus.
@@ -24,7 +26,7 @@ export type CoreFixture = {
 
 /** Pool propriétaire de la branche test (DATABASE_TEST_URL), pour préparer et nettoyer la fixture. */
 export function createOwnerPool(ownerUrl: string): Pool {
-  return new Pool({ connectionString: ownerUrl, max: 1 });
+  return createTestPool(ownerUrl, { max: 1, tagErrors: true });
 }
 
 /** Identifiants du run, générés AVANT toute insertion : le nettoyage les connaît même si l'insertion échoue. */

@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { Pool, type PoolClient } from "@neondatabase/serverless";
+import { type PoolClient } from "@neondatabase/serverless";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import {
@@ -8,8 +8,17 @@ import {
   newCoreFixture,
 } from "../factories/core";
 import { createAsUser } from "../factories/backend-tx";
-import { OK, outcome, tagged } from "../factories/refusal";
+import { rejectionTag } from "../factories/error-tag";
+import {
+  GRANT_REFUSAL as GRANT_TAG,
+  OK,
+  outcome,
+  refusalTag,
+  RLS_REFUSAL,
+  tagged,
+} from "../factories/refusal";
 import { insertTasksFixture, newTasksFixture } from "../factories/tasks";
+import { createTestPool } from "../factories/pool";
 
 // Isolation de la to-do au niveau de la base (ADR-002) : tasks, tags, task_tags, en app_backend,
 // claims posés à la main, AUCUN filtre applicatif. Les clauses `= any(...)` ne font que restreindre
@@ -23,15 +32,12 @@ if (!ownerUrl || !backendUrl) {
   );
 }
 
-// 42501 couvre deux couches : WITH CHECK de la RLS (« row-level security ») et droit absent
-// (« permission denied »). Chaque refus vérifie aussi le message, pour l'attribuer à la bonne couche.
-const INSUFFICIENT_PRIVILEGE = "42501";
-const RLS_REFUSAL = /row-level security/;
-const GRANT_REFUSAL = /permission denied/;
+// 42501 couvre deux couches : WITH CHECK de la RLS et droit absent ; `refusalTag` les distingue et
+// reconnaît la RLS positivement (message « row-level security »).
 const FOREIGN_KEY_VIOLATION = "23503";
 
-const owner = new Pool({ connectionString: ownerUrl, max: 1 });
-const backend = new Pool({ connectionString: backendUrl, max: 2 });
+const owner = createTestPool(ownerUrl, { max: 1, tagErrors: true });
+const backend = createTestPool(backendUrl, { max: 2 });
 const f = newCoreFixture();
 const t = newTasksFixture();
 
@@ -72,6 +78,9 @@ async function countAll(db: PoolClient, workspaceIds: string[]) {
     taskTags: await countByWorkspace(db, "task_tags", workspaceIds),
   };
 }
+
+// Tâches de B dans la fixture (taskB, subtaskB) : même valeur que le témoin de lecture ci-dessus.
+const NB_TASKS_B = 2;
 
 async function rowCount(db: PoolClient, sql: string, params: unknown[]) {
   return (await db.query(sql, params)).rowCount;
@@ -136,10 +145,7 @@ describe("isolation de tasks, tags, task_tags : insertion", () => {
     async (_label, sql, params) => {
       const insert = asUser(f.userB, (db) => db.query(sql, params()));
 
-      await expect(insert).rejects.toMatchObject({
-        code: INSUFFICIENT_PRIVILEGE,
-        message: expect.stringMatching(RLS_REFUSAL),
-      });
+      expect(await outcome(tagged(insert))).toBe(RLS_REFUSAL);
     },
   );
 
@@ -167,9 +173,7 @@ describe("isolation de tasks, tags, task_tags : insertion", () => {
   ])("refuse %s (clé étrangère composite)", async (_label, sql, params) => {
     const insert = asUser(f.userB, (db) => db.query(sql, params()));
 
-    await expect(insert).rejects.toMatchObject({
-      code: FOREIGN_KEY_VIOLATION,
-    });
+    expect(await rejectionTag(insert)).toBe(FOREIGN_KEY_VIOLATION);
   });
 
   // Avec une clé (task_id, tag_id), l'insertion (workspace_B, tâche_A, tag_A) heurtait le lien de A
@@ -225,18 +229,17 @@ describe("isolation de tasks, tags, task_tags : insertion", () => {
              on conflict (workspace_id, lower(name)) ${action}`,
             [f.workspaceA, name],
           ),
-        ).catch((error) => ({
-          code: error.code,
-          rls: RLS_REFUSAL.test(error.message),
-        }));
+        ).then(
+          () => OK,
+          (error: unknown) => refusalTag(error),
+        );
 
       const codes = await Promise.all([
         attempt(`tag-A-${f.run}`),
         attempt(`absent-${f.run}`),
       ]);
 
-      const refusal = { code: INSUFFICIENT_PRIVILEGE, rls: true };
-      expect(codes).toEqual([refusal, refusal]);
+      expect(codes).toEqual([RLS_REFUSAL, RLS_REFUSAL]);
     },
   );
 });
@@ -301,6 +304,25 @@ describe("isolation de tasks, tags, task_tags : modification et suppression", ()
     },
   );
 
+  // Instruction sans WHERE ni RETURNING : la policy SELECT ne peut pas « cacher » une cible choisie par un
+  // id. L'utilisateur de B n'atteint que ses propres lignes : le nombre affecté est celui des tâches de B
+  // de la fixture (la transaction d'asUser est annulée : aucune relecture après coup ne prouverait quoi que ce soit).
+  it.each([
+    ["la clé d'ordre", "update tasks set sort_key = 'a1'"],
+    ["le rattachement parent", "update tasks set parent_id = null"],
+  ])(
+    "UPDATE de %s sans WHERE ni RETURNING par l'utilisateur de B : n'affecte que les lignes de B",
+    async (_label, sql) => {
+      const { ownRows, affected } = await asUser(f.userB, async (db) => ({
+        ownRows: await countByWorkspace(db, "tasks", [f.workspaceB]),
+        affected: await tagged(rowCount(db, sql, [])),
+      }));
+
+      expect(ownRows).toBe(NB_TASKS_B);
+      expect(affected).toBe(ownRows);
+    },
+  );
+
   it.each([
     [
       "tasks",
@@ -350,10 +372,7 @@ describe("isolation de tasks, tags, task_tags : modification et suppression", ()
     async (_label, sql, params) => {
       const move = asUser(f.userB, (db) => db.query(sql, params()));
 
-      await expect(move).rejects.toMatchObject({
-        code: INSUFFICIENT_PRIVILEGE,
-        message: expect.stringMatching(GRANT_REFUSAL),
-      });
+      expect(await outcome(tagged(move))).toBe(GRANT_TAG);
     },
   );
 });
@@ -445,8 +464,6 @@ describe("limite documentée : espace de la sous-tâche non lié à celui de la 
       ]);
     });
 
-    await expect(change).rejects.toMatchObject({
-      code: FOREIGN_KEY_VIOLATION,
-    });
+    expect(await rejectionTag(change)).toBe(FOREIGN_KEY_VIOLATION);
   });
 });

@@ -3,6 +3,9 @@ import { expect, test } from "@playwright/test";
 import fr from "../messages/fr.json";
 import { signIn } from "./session";
 
+// Parcours de connexion, de déconnexion ou de session : navigateur sans session, connexion propre (BRAIN-75).
+test.use({ storageState: { cookies: [], origins: [] } });
+
 // QA-2 du plan socle : /login ouvert en étant connecté → renvoi vers le tableau de bord (ou le `next` interne).
 // Ne dépend pas de la largeur : ordinateur seulement.
 test.use({ locale: "fr-FR", viewport: { width: 1440, height: 900 } });

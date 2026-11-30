@@ -3,6 +3,9 @@ import { type BrowserContext, expect, type Page, test } from "@playwright/test";
 import fr from "../messages/fr.json";
 import { credentials, signIn } from "./session";
 
+// Parcours de connexion, de déconnexion ou de session : navigateur sans session, connexion propre (BRAIN-75).
+test.use({ storageState: { cookies: [], origins: [] } });
+
 // QA-1 du plan socle : session expirée pendant une action → /login, puis retour sur la page d'origine.
 // Expiration simulée côté navigateur, faute de pouvoir faire expirer une session Neon Auth à la demande :
 // cookies de l'auth retirés (le navigateur les jette à l'expiration), ou jeton de session remplacé par une

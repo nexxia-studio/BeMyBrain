@@ -1,13 +1,15 @@
 // @vitest-environment node
-import { Pool, type PoolClient } from "@neondatabase/serverless";
+import { type PoolClient } from "@neondatabase/serverless";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { createAsUser } from "../factories/backend-tx";
+import { rejectionTag } from "../factories/error-tag";
 import {
   deleteCoreFixture,
   insertCoreFixture,
   newCoreFixture,
 } from "../factories/core";
+import { createTestPool } from "../factories/pool";
 
 // Couleur des espaces (drizzle/0007) : contrainte, défaut, et droits d'app_backend (lecture seule).
 
@@ -24,8 +26,8 @@ if (!ownerUrl || !backendUrl) {
 const INSUFFICIENT_PRIVILEGE = "42501";
 const CHECK_VIOLATION = "23514";
 
-const owner = new Pool({ connectionString: ownerUrl, max: 1 });
-const backend = new Pool({ connectionString: backendUrl, max: 2 });
+const owner = createTestPool(ownerUrl, { max: 1, tagErrors: true });
+const backend = createTestPool(backendUrl, { max: 2 });
 const f = newCoreFixture();
 const asUser = createAsUser(backend);
 
@@ -57,7 +59,7 @@ describe("couleur des espaces (contexts.color)", () => {
       db.query("update contexts set color = 'red' where id = $1", [f.contextA]),
     );
 
-    await expect(update).rejects.toMatchObject({ code: CHECK_VIOLATION });
+    expect(await rejectionTag(update)).toBe(CHECK_VIOLATION);
   });
 
   it("un espace créé sans couleur est neutral", async () => {
@@ -91,9 +93,7 @@ describe("couleur des espaces (contexts.color)", () => {
       ]),
     );
 
-    await expect(update).rejects.toMatchObject({
-      code: INSUFFICIENT_PRIVILEGE,
-    });
+    expect(await rejectionTag(update)).toBe(INSUFFICIENT_PRIVILEGE);
   });
 
   it("app_backend ne peut pas fixer la couleur à la création d'un espace", async () => {
@@ -104,8 +104,6 @@ describe("couleur des espaces (contexts.color)", () => {
       ),
     );
 
-    await expect(insert).rejects.toMatchObject({
-      code: INSUFFICIENT_PRIVILEGE,
-    });
+    expect(await rejectionTag(insert)).toBe(INSUFFICIENT_PRIVILEGE);
   });
 });

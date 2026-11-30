@@ -13,6 +13,7 @@
 //   avec --guest-env (rôle créé par la migration 0013 : branche déjà migrée), seule l'URL
 //   demandée est écrite. Branche du même nom retrouvée : réutilisée, mots de passe réinitialisés.)
 //   node scripts/ci/neon-branch.mjs trust <nom>      (origine lue dans TRUSTED_ORIGIN)
+//   node scripts/ci/neon-branch.mjs allow-sign-up <nom>   (branche éphémère seulement)
 //   node scripts/ci/neon-branch.mjs delete <nom>
 // Variables : NEON_API_KEY, NEON_PROJECT_ID (secrets, posés sur cette seule étape) ;
 // NEON_PARENT_BRANCH (défaut test), NEON_DATABASE (défaut neondb), NEON_OWNER_ROLE (défaut neondb_owner) ;
@@ -355,6 +356,30 @@ export async function trustOrigin(api, name, origin) {
   return true;
 }
 
+/**
+ * Autorise l'inscription par e-mail et mot de passe sur la branche éphémère `name` (le parent `test` la
+ * interdit, et la branche en hérite : le compte e2e ne pourrait pas être créé). Jamais sur une branche
+ * par défaut ou protégée. Corps de réponse jamais cité.
+ * @param {Api} api @param {string} name
+ */
+export async function allowSignUp(api, name) {
+  assertManagedBranchName(name);
+  const branch = await findBranch(api, name);
+  if (!branch) throw new Error("Branche introuvable.");
+  if (branch.default || branch.protected) {
+    throw new Error(
+      "Branche protégée ou par défaut : modification de l'inscription refusée.",
+    );
+  }
+  await call(api, `/branches/${branch.id}/auth/email_and_password`, {
+    method: "PATCH",
+    body: JSON.stringify({
+      disable_sign_up: false,
+      require_email_verification: false,
+    }),
+  });
+}
+
 /** Valeurs à masquer d'une configuration Neon Auth : hôte, son premier segment, origine, URL. */
 function authSecretsOf(
   /** @type {Awaited<ReturnType<typeof getAuthConfig>>} */ auth,
@@ -453,6 +478,11 @@ export async function run(argv, env, io) {
     );
     return;
   }
+  if (command === "allow-sign-up") {
+    await allowSignUp(api, name);
+    io.log(`Inscription autorisée sur Neon Auth de ${name}.`);
+    return;
+  }
   if (command === "delete") {
     const deleted = await deleteBranch(api, name);
     io.log(
@@ -463,7 +493,7 @@ export async function run(argv, env, io) {
     return;
   }
   if (command !== "create")
-    throw new Error("Commande inconnue : create, trust ou delete.");
+    throw new Error("Commande inconnue : create, trust, allow-sign-up ou delete.");
 
   const ownerEnv = option(args, "--owner-env");
   const appEnv = option(args, "--app-env");

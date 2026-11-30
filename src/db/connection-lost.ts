@@ -5,7 +5,8 @@ import { DatabaseError, sqlStateOf } from "./database-error";
 //   était en train de se fermer (veille Neon : le premier, sans SQLSTATE, BEMYBRAIN-3) ;
 // - requête sur un client fermé ou devenu non requêtable après une erreur de connexion.
 // Comparaison exacte : un message libre (« terminated », « timeout ») ne suffit pas. « Connection terminated due
-// to connection timeout » (délai de connexion de pg-pool, non configuré ici) n'en fait pas partie.
+// to connection timeout » (délai de connexion de pg-pool, posé à 10 s par createPool depuis la tâche 9) n'en fait
+// pas partie : volontairement non rejoué, une base qui ne répond pas en 10 s n'est pas une connexion perdue.
 const DRIVER_MESSAGES = new Set([
   "Connection terminated unexpectedly",
   "Connection terminated",

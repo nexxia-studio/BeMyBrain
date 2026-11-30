@@ -85,10 +85,6 @@ function trashRow(page: Page, ...texts: string[]): Locator {
   );
 }
 
-test.beforeEach(async ({ context }) => {
-  await context.clearCookies();
-});
-
 test.afterEach(async ({ page }) => {
   await trashTasks(page, created.splice(0));
 });

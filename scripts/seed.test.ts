@@ -29,7 +29,7 @@ if (!ownerUrl || !backendUrl) {
 }
 
 // Même mécanisme que withAdminTx (src/db/admin.ts), sur le pool propriétaire de la branche test.
-const pool = createPool(ownerUrl, "test");
+const pool = createPool(ownerUrl, "propriétaire");
 const transaction: SeedTransaction = (fn) =>
   runTransaction(
     { db: createPooledDb(pool), evictIdle: pool.evictIdle, poolName: "test" },

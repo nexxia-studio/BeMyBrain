@@ -2,6 +2,9 @@ import { expect, test } from "@playwright/test";
 
 import { watchCspViolations } from "./csp";
 
+// Parcours de connexion, de déconnexion ou de session : navigateur sans session, connexion propre (BRAIN-75).
+test.use({ storageState: { cookies: [], origins: [] } });
+
 // Audit de la tâche 10 du socle : en-têtes de sécurité et CSP à nonce. Chromium desktop (tag @desktop).
 test.describe("en-têtes de sécurité", { tag: "@desktop" }, () => {
   test.beforeEach(async ({ context }) => {

@@ -244,7 +244,7 @@ async function terminateBackends(
   // Import tardif : les tests des gardes ne chargent pas le pilote.
   const { createPool } = await import("../../src/db/pool");
   // createPool : écouteurs d'erreur posés sur le pool et chaque connexion (aucune erreur du pilote non écoutée).
-  const killer = createPool(targetUrl, "repro");
+  const killer = createPool(targetUrl, "app_backend");
   const query = async <Row,>(text: string, values: unknown[]) => {
     try {
       return (await killer.query(text, values)).rows as Row[];

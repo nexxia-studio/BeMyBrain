@@ -1,11 +1,10 @@
-import { Pool } from "@neondatabase/serverless";
-
 import { createPooledDb } from "../../src/db/transaction-retry";
 import {
   createWithUserDb,
   type UserIdentity,
   type UserTx,
 } from "../../src/db/user-db";
+import { createTestPool } from "./pool";
 
 // withUserDb réel (amorçage pg_session_jwt, set_config, vérification d'identité) sur la branche test,
 // en rôle app_backend (DATABASE_TEST_AUTHENTICATED_URL). Seule la vérification du jeton est remplacée :
@@ -25,7 +24,7 @@ export function createTestUserDb(backendUrl: string): TestUserDb {
   if (!process.env.VITEST) {
     throw new Error("createTestUserDb est réservé aux tests Vitest.");
   }
-  const pool = new Pool({ connectionString: backendUrl, max: 2 });
+  const pool = createTestPool(backendUrl, { max: 2 });
   const withUserDb = createWithUserDb({
     verify: async (userId) => ({ sub: userId, role: "authenticated" }),
     // Comme src/db/client.ts : connexion prise et rendue par transaction.

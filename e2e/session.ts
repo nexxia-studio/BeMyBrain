@@ -17,8 +17,17 @@ export function credentials(): { email: string; password: string } {
   return { email, password };
 }
 
-/** Se connecte par l'écran de connexion (interface en français) et attend le tableau de bord. */
+/**
+ * Se connecte par l'écran de connexion (interface en français) et attend le tableau de bord. Si le contexte
+ * porte déjà une session (storageState du projet), ouvre simplement le tableau de bord ; session refusée ou
+ * expirée (renvoi vers /login) : vraie connexion. Un test qui veut le parcours complet vide d'abord les cookies.
+ */
 export async function signIn(page: Page): Promise<void> {
+  const cookies = await page.context().cookies();
+  if (cookies.some((cookie) => cookie.name.includes("neon-auth"))) {
+    await page.goto("/dashboard");
+    if (/\/dashboard$/.test(new URL(page.url()).pathname)) return;
+  }
   const { email, password } = credentials();
   await page.goto("/login");
   await page.getByLabel(fr.auth.login.email).fill(email);

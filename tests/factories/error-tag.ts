@@ -11,3 +11,16 @@ export function errorTag(error: unknown): string {
       ?.name as string | undefined) ?? typeof error
   );
 }
+
+/**
+ * Étiquette (`errorTag`) du rejet d'une promesse, ou « resolved » si elle aboutit. Remplace
+ * `expect(promesse).rejects.toMatchObject(…)` : l'erreur brute du pilote ne sort jamais vers `expect`.
+ */
+export async function rejectionTag(promise: Promise<unknown>): Promise<string> {
+  try {
+    await promise;
+    return "resolved";
+  } catch (error) {
+    return errorTag(error);
+  }
+}

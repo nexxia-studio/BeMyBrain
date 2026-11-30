@@ -20,15 +20,11 @@ test.use({ locale: "fr-FR", viewport: { width: 1280, height: 1100 } });
 
 const created: string[] = [];
 
-test.beforeEach(async ({ context }) => {
-  await context.clearCookies();
-});
-
 test.afterEach(async ({ page }) => {
   await trashTasks(page, created.splice(0));
 });
 
-test("@desktop notes vides focalisées, puis corbeille en un seul clic", async ({
+test("@desktop @smoke notes vides focalisées, puis corbeille en un seul clic", async ({
   page,
 }) => {
   const title = uniqueTitle("Ranger le garage");

@@ -57,9 +57,8 @@ let created: string[] = [];
 /** Restes du préfixe balayés une fois par lancement. */
 let swept = false;
 
-test.beforeEach(async ({ context }) => {
+test.beforeEach(async () => {
   created = [];
-  await context.clearCookies();
 });
 
 test.afterEach(async ({ page, context }) => {
@@ -478,7 +477,7 @@ async function twoFrames(page: Page): Promise<void> {
 
 // ---------- Scénario 1 : faire avancer une tâche
 
-test("scénario 1 : une carte déposée de « À faire » dans « En cours » (souris au milieu de la colonne, doigt sur l'onglet) y est encore après rechargement", async ({
+test("@smoke scénario 1 : une carte déposée de « À faire » dans « En cours » (souris au milieu de la colonne, doigt sur l'onglet) y est encore après rechargement", async ({
   page,
 }) => {
   const messages = await start(page);

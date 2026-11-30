@@ -25,7 +25,8 @@ import { uniqueTitle } from "./todo";
 //   `pnpm dev:guest-password` la pose dans `.env` (base `dev`).
 // - Synchro instantanée et réseau coupé : `ABLY_API_KEY` (application « previews et local »).
 // - « Lien réaffiché » : `SHARE_TOKEN_KEY`.
-// Aucun `test.skip` : l'e2e ne tourne pas en CI, les variables manquantes font échouer les tests.
+// Aucun `test.skip` : les variables manquantes font échouer les tests. En CI (job e2e), `ABLY_API_KEY` n'est pas posée :
+// les scénarios Ably portent le tag @ably dans le titre et sont exclus par `--grep-invert @ably`.
 test.use({ locale: "fr-FR" });
 
 const SYNC_BUDGET = 2_500;
@@ -34,8 +35,7 @@ const ownerLabels: string[] = [];
 const guestContexts: BrowserContext[] = [];
 let ownerTouched = false;
 
-test.beforeEach(async ({ context }) => {
-  await context.clearCookies();
+test.beforeEach(async () => {
   ownerTouched = false;
 });
 
@@ -226,7 +226,7 @@ test("l'URL /lists/shopping demande une connexion sans session", async ({
 });
 
 // Scénario 4, première moitié : lien, QR et Copier ; même lien à la réouverture (« le lendemain »).
-test("la feuille Partager crée le lien, son QR et Copier, et les réaffiche à la réouverture", async ({
+test("@smoke la feuille Partager crée le lien, son QR et Copier, et les réaffiche à la réouverture", async ({
   page,
 }) => {
   await openOwnerList(page);
@@ -447,9 +447,9 @@ test.describe("page invitée", () => {
     ).toBeVisible();
   });
 
-  // --- Temps réel (Ably) : jamais en CI -----------------------------------------------------------------------
+  // --- Temps réel (Ably) : exclu en CI (@ably) -----------------------------------------------------------------------
 
-  test.describe("temps réel", () => {
+  test.describe("temps réel @ably", () => {
     // Scénario 4 : changements vus des deux côtés sans recharger, en moins de ~2 s.
     test("la synchro est instantanée dans les deux sens (propriétaire et invité)", async ({
       page,

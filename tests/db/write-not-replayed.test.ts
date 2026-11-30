@@ -1,7 +1,6 @@
 // @vitest-environment node
 import { randomUUID } from "node:crypto";
 
-import { Pool } from "@neondatabase/serverless";
 import { sql } from "drizzle-orm";
 import {
   afterAll,
@@ -24,6 +23,7 @@ import {
   insertCoreFixture,
   newCoreFixture,
 } from "../factories/core";
+import { createTestPool } from "../factories/pool";
 
 // BRAIN-50, règle 1 de la spec : dès que la fonction métier a commencé, aucune nouvelle tentative. Une écriture
 // dont la connexion tombe pendant fn n'est jamais rejouée : fn appelée une fois, transaction annulée, aucune
@@ -57,8 +57,7 @@ function safe<T>(promise: Promise<T>): Promise<T> {
 
 const owner = createOwnerPool(ownerUrl);
 owner.on("error", () => undefined);
-const killer = new Pool({ connectionString: directBackendUrl, max: 1 });
-killer.on("error", () => undefined);
+const killer = createTestPool(directBackendUrl, { max: 1 });
 const f = newCoreFixture();
 const SLEEP_LIMIT_MS = 5_000;
 
