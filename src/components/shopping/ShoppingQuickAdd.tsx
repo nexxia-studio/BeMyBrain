@@ -1,6 +1,6 @@
 "use client";
 
-// Champ d'ajout du propriétaire : branche `QuickAddField` sur la Server Action `addShoppingItem`. Erreurs
+// Ajout du propriétaire (bouton rond sous 1024 px, champ collant dès 1024 px : `AddItemControl`) : branche l'ajout sur la Server Action `addShoppingItem`. Erreurs
 // `list_full` et `label_too_long` traduites ; tout autre échec : « Pas enregistré ». Pas de `catch {}` nu :
 // `settleAction`. Le champ lui-même n'importe aucune action (la page invitée le partage).
 import { useTranslations } from "next-intl";
@@ -8,7 +8,7 @@ import { useTranslations } from "next-intl";
 import { addShoppingItem } from "@/app/(app)/lists/shopping/actions";
 import { settleAction } from "@/lib/settle-action";
 
-import { QuickAddField } from "./QuickAddField";
+import { AddItemControl } from "./AddItemControl";
 import { useTrackWrite } from "./ShoppingSyncProvider";
 
 export function ShoppingQuickAdd() {
@@ -27,5 +27,5 @@ export function ShoppingQuickAdd() {
     return t("list.notSaved");
   }
 
-  return <QuickAddField onSubmit={submit} />;
+  return <AddItemControl onSubmit={submit} />;
 }

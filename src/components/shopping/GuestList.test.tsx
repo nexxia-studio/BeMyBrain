@@ -66,7 +66,17 @@ function renderList(aisles: AisleGroup[] = AISLES, rev = 5) {
 
 const field = () => screen.getByRole("textbox") as HTMLInputElement;
 
+// Ordinateur : champ collant ; sous 1024 px (défaut de jsdom, sans matchMedia) : bouton rond.
+function stubDesktop() {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query.includes("min-width: 1024px"),
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+}
+
 beforeEach(() => {
+  stubDesktop();
   getToken.mockResolvedValue({
     ok: true,
     channel: "prod:abc",
@@ -77,6 +87,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
 
@@ -257,6 +268,30 @@ describe("GuestList", () => {
   it("ne met aucun identifiant d'article dans le DOM", () => {
     const { container } = renderList();
     expect(container.innerHTML).not.toMatch(/a1|a2/);
+  });
+
+  it("sous 1024 px : bouton rond sans réserve de barre d'onglets, pas de champ collant, saisie ouverte au tap", async () => {
+    vi.unstubAllGlobals();
+    const { container } = renderList();
+    expect(container.querySelector("[data-quick-add]")).toBeNull();
+    const fab = screen.getByRole("button", { name: "Ajouter un article" });
+    expect(fab.className).toContain("bottom-tabbar-offset");
+    expect(fab.className).not.toContain("bottom-page");
+    expect(fab.className).not.toContain("bottom-tabbar-reserve");
+    fireEvent.click(fab);
+    expect(field()).toBeTruthy();
+    await act(async () => {
+      fireEvent.change(field(), { target: { value: "Pain" } });
+      fireEvent.submit(field().closest("form")!);
+    });
+    expect(addItem).toHaveBeenCalledWith("Pain");
+  });
+
+  it("réserve la place du bouton rond sous la liste, sous 1024 px seulement", () => {
+    const { container } = renderList();
+    expect((container.firstElementChild as HTMLElement).className).toContain(
+      "max-lg:pb-fab-reserve",
+    );
   });
 
   it("liste vide : état vide, le champ d'ajout reste là", () => {
