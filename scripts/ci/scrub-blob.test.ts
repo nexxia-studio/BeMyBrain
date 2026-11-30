@@ -5,6 +5,7 @@ import {
   mkdirSync,
   mkdtempSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -153,5 +154,37 @@ describe("scrubBlob", () => {
     const zip = join(dir, "faux.zip");
     writeFileSync(zip, "pas un zip");
     expect(() => scrubBlob(zip, collectSecrets(env))).toThrow(/illisible/);
+  });
+  it("échoue fermé, sans afficher la valeur, si une valeur reste sous forme base64", () => {
+    const dir = tmp();
+    const b64 = Buffer.from(`xx${env.E2E_USER_PASSWORD}yy`).toString("base64");
+    const zip = makeBlob(dir, { "resources/a.md": `donnée: ${b64}\n` });
+    let message = "";
+    try {
+      scrubBlob(zip, collectSecrets(env));
+    } catch (error) {
+      message = error instanceof Error ? error.message : "";
+    }
+    expect(message).toMatch(/restante/);
+    expect(message).not.toContain(env.E2E_USER_PASSWORD);
+    expect(message).not.toContain(b64);
+    expect(existsSync(`${zip}.clean`)).toBe(false);
+  });
+  it("refuse un lien symbolique dans le blob", () => {
+    const dir = tmp();
+    const src = tmp();
+    writeFileSync(join(src, "a.md"), "ok");
+    symlinkSync("a.md", join(src, "lien.md"));
+    const zip = join(dir, "report-2.zip");
+    execFileSync("zip", ["-q", "-r", "-y", "-X", zip, "."], { cwd: src });
+    expect(() => scrubBlob(zip, collectSecrets(env))).toThrow(/symbolique/);
+    expect(existsSync(`${zip}.clean`)).toBe(false);
+  });
+  it("supprime le fichier .clean résiduel quand la vérification échoue", () => {
+    const dir = tmp();
+    const b64 = Buffer.from(env.E2E_USER_PASSWORD).toString("base64");
+    const zip = makeBlob(dir, { "a.md": b64 });
+    expect(() => scrubBlob(zip, collectSecrets(env))).toThrow();
+    expect(existsSync(`${zip}.clean`)).toBe(false);
   });
 });

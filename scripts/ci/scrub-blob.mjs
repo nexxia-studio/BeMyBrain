@@ -8,8 +8,8 @@
 // valeur restante, fichier binaire qui la contient, variable obligatoire absente) lève une erreur SANS afficher
 // la valeur ; l'étape échoue et l'artefact n'est pas envoyé.
 //
-// Limite : seules les formes brute, échappée JSON et encodée URL des valeurs sont cherchées (pas leur base64) ;
-// un fichier binaire (octet nul) n'est pas modifié : s'il contient une valeur, c'est un échec.
+// Formes cherchées : brute, échappée JSON et encodée URL (nettoyées) ; base64 et base64url (VÉRIFIÉES seulement :
+// si l'une est trouvée, échec fermé, pas de masquage). Un lien symbolique dans le blob est refusé. Un fichier binaire (octet nul) n'est pas modifié : s'il contient une valeur, c'est un échec.
 // Dépendances : aucune (CLI `zip` et `unzip` du système, présentes sur ubuntu-latest).
 //
 // Usage : node scripts/ci/scrub-blob.mjs <dossier-de-blobs>
@@ -75,6 +75,26 @@ function variants(value) {
   ].filter((v) => v.length > 0);
 }
 
+/**
+ * Formes base64 (standard et url) d'une valeur, aux trois alignements possibles dans un flux base64, sans les
+ * caractères de bord qui dépendent des octets voisins. Sert à la vérification seulement.
+ * @param {string} value
+ */
+export function base64Forms(value) {
+  const out = new Set();
+  for (let offset = 0; offset < 3; offset += 1) {
+    const raw = Buffer.concat([Buffer.alloc(offset, 0x78), Buffer.from(value)]);
+    const std = raw.toString("base64").replace(/=+$/, "");
+    const skip = [0, 2, 3][offset];
+    const drop = [0, 2, 3][raw.length % 3];
+    const core = std.slice(skip, std.length - drop);
+    if (core.length < 8) continue;
+    out.add(core);
+    out.add(core.replace(/\+/g, "-").replace(/\//g, "_"));
+  }
+  return [...out];
+}
+
 /** @param {Record<string, string | undefined>} env */
 export function collectSecrets(env) {
   const missing = REQUIRED_VARS.filter((name) => !env[name]);
@@ -110,6 +130,8 @@ function listFiles(dir) {
   const out = [];
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const path = join(dir, entry.name);
+    if (entry.isSymbolicLink())
+      throw new Error("Lien symbolique refusé dans le blob.");
     if (entry.isDirectory()) out.push(...listFiles(path));
     else if (entry.isFile()) out.push(path);
   }
@@ -122,7 +144,9 @@ function listFiles(dir) {
  */
 export function scrubBlob(zipPath, secrets) {
   const work = mkdtempSync(join(tmpdir(), "scrub-blob-"));
+  const next = `${zipPath}.clean`;
   try {
+    rmSync(next, { force: true });
     try {
       execFileSync("unzip", ["-q", "-o", zipPath, "-d", work], {
         stdio: "ignore",
@@ -149,8 +173,6 @@ export function scrubBlob(zipPath, secrets) {
       }
     }
     // Vérification sur ce qui sera réellement envoyé : rezip, puis relecture complète.
-    const next = `${zipPath}.clean`;
-    rmSync(next, { force: true });
     try {
       execFileSync("zip", ["-q", "-r", "-X", "-D", next, "."], {
         cwd: work,
@@ -164,12 +186,14 @@ export function scrubBlob(zipPath, secrets) {
     return changed;
   } finally {
     rmSync(work, { recursive: true, force: true });
+    rmSync(next, { force: true });
   }
 }
 
 /** Relit un blob (décompressé à part) : lève une erreur sans afficher de valeur si quelque chose reste. */
 export function verifyBlob(zipPath, secrets) {
   const check = mkdtempSync(join(tmpdir(), "verify-blob-"));
+  const encoded = secrets.flatMap(base64Forms);
   try {
     try {
       execFileSync("unzip", ["-q", "-o", zipPath, "-d", check], {
@@ -181,11 +205,12 @@ export function verifyBlob(zipPath, secrets) {
     for (const file of listFiles(check)) {
       const buffer = readFileSync(file);
       if (buffer.includes(0)) {
-        if (secrets.some((s) => buffer.includes(s)))
+        if ([...secrets, ...encoded].some((s) => buffer.includes(s)))
           throw new Error("Valeur sensible restante (fichier binaire).");
         continue;
       }
-      if (!isClean(buffer.toString("utf8"), secrets))
+      const text = buffer.toString("utf8");
+      if (!isClean(text, secrets) || encoded.some((s) => text.includes(s)))
         throw new Error("Valeur sensible restante après nettoyage.");
     }
   } finally {
