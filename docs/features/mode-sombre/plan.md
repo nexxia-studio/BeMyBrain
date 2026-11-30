@@ -24,7 +24,7 @@
 - [ ] **6. Contrastes AA sur verre, deux thèmes**
   - Fichiers : `tests/design/contrast.test.ts`, `src/components/tasks/priority-icons.test.ts`
   - Fini quand : test vert pour texte principal, secondaire, priorités, chips, on-primary sur verre
-- [ ] **7. Revue des écrans à 390 px, correctifs**
+- [x] **7. Revue des écrans à 390 px, correctifs**
   - Fichiers : composants des écrans listés dans la spec ; `scripts/theme-screenshots.mts`
   - Fini quand : captures des deux thèmes, aucune couleur en dur restante
 

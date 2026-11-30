@@ -44,3 +44,4 @@ Un second thème sombre pour BeMyBrain, suivant le système par défaut, avec un
 
 ## Points non traités / à valider
 (alimenté en fin de feature : P2 de `/impeccable critique`, essais iPhone)
+- Tâche 7 (revue à 390 px, 2026-11-30) : 12 écrans capturés dans les deux thèmes (`pnpm exec tsx scripts/theme-screenshots.mts`, serveur `next start` ; sortie `qa-screenshots/theme/`, gitignorée). Aucune couleur en dur restante dans `src/` (hors `src/lib/theme.ts`, couleurs de `theme-color`), aucun défaut visible : aucun correctif de composant nécessaire. `/login` et `/l/<jeton>` suivent le thème (`data-theme`, `color-scheme`). Non vérifiables en capture : survol, focus clavier, barre d'état iOS, sélecteur de date natif sur iPhone (essais iPhone).
