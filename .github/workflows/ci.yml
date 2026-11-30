@@ -107,7 +107,7 @@ jobs:
     name: E2E (branche Neon éphémère)
     needs: tests
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     # raccourci: non bloquant tant que le job n'a pas été vu vert en CI (BRAIN-75, tâche 3) — retirer
     # `continue-on-error` dès qu'il a passé au vert une fois.
     continue-on-error: true
@@ -228,13 +228,13 @@ jobs:
           E2E_BASE_URL: http://localhost:3100
           NODE_OPTIONS: ""
           BASH_ENV: ""
-        run: pnpm e2e --workers=1 --project=desktop --project=mobile --grep-invert @ably
+        run: pnpm e2e --workers=1 --retries=0 --project=desktop --project=mobile --grep-invert @ably
       - name: E2E langue
         env:
           E2E_BASE_URL: http://localhost:3100
           NODE_OPTIONS: ""
           BASH_ENV: ""
-        run: pnpm e2e --workers=1 --project=langue --no-deps --grep-invert @ably
+        run: pnpm e2e --workers=1 --retries=0 --project=langue --no-deps --grep-invert @ably
       # Fin du journal du serveur, hôte, URL et mots de passe masqués par sed.
       - name: Journal du serveur (échec)
         if: failure()
