@@ -25,8 +25,33 @@ const MAX_TAG_CHARS = 4000;
 const MAX_TAGS = 2000;
 const USER_AGENT = "BeMyBrain-LinkPreview/1.0";
 
+/**
+ * Raison d'un aperçu en échec : code FIXE, jamais l'URL, l'hôte, l'adresse ni le contenu de la page (le journal
+ * de l'action en dépend, règle Sentry). `blocked` : 401, 403, 429 ou 503 (page de contrôle anti-robot, comme
+ * Amazon).
+ */
+export type PreviewFailure =
+  | "url_refused"
+  | "dns"
+  | "redirect"
+  | "blocked"
+  | "status"
+  | "not_html"
+  | "too_large"
+  | "timeout"
+  | "network";
+
+/** Pourquoi un aperçu réussi n'a pas d'image : aucune balise lisible, ou toutes refusées par les vérifications. */
+export type ImageIssue = "absent" | "refused";
+
 export type LinkPreview =
-  { ok: true; title: string | null; imageUrl: string | null } | { ok: false };
+  | {
+      ok: true;
+      title: string | null;
+      imageUrl: string | null;
+      imageIssue?: ImageIssue;
+    }
+  | { ok: false; reason: PreviewFailure };
 
 /** Cible de connexion d'une adresse vérifiée. Réservé aux tests : jamais atteignable par une entrée. */
 export type ConnectTarget = { host: string; port: number; ca?: string };
@@ -38,9 +63,11 @@ export type LinkPreviewDeps = {
   connect?: (verifiedIp: string) => ConnectTarget;
 };
 
-const FAIL: LinkPreview = { ok: false };
-
-class Refused extends Error {}
+class Refused extends Error {
+  constructor(readonly reason: PreviewFailure = "network") {
+    super("refused");
+  }
+}
 
 async function defaultResolve(hostname: string): Promise<string[]> {
   const found = await dnsLookup(hostname, { all: true, verbatim: true });
@@ -49,8 +76,8 @@ async function defaultResolve(hostname: string): Promise<string[]> {
 
 function withAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
   return new Promise<T>((ok, ko) => {
-    if (signal.aborted) return ko(new Refused());
-    const onAbort = () => ko(new Refused());
+    if (signal.aborted) return ko(new Refused("timeout"));
+    const onAbort = () => ko(new Refused("timeout"));
     signal.addEventListener("abort", onAbort, { once: true });
     promise
       .then(ok, ko)
@@ -66,10 +93,15 @@ type Hop = {
 // Même contrôle pour l'URL de départ et pour chaque saut : https, ≤ 2048, sans identifiants (parseLink),
 // port 443, hôte trié par classifyHost sur `url.hostname`.
 function checkUrl(href: string): Hop {
-  const url = new URL(parseLink(href));
-  if (url.port !== "") throw new Refused();
+  let url: URL;
+  try {
+    url = new URL(parseLink(href));
+  } catch {
+    throw new Refused("url_refused");
+  }
+  if (url.port !== "") throw new Refused("url_refused");
   const host = classifyHost(url.hostname);
-  if (host.kind === "refused") throw new Refused();
+  if (host.kind === "refused") throw new Refused("url_refused");
   return { url, host };
 }
 
@@ -79,16 +111,21 @@ async function verifiedAddresses(
   deps: LinkPreviewDeps,
 ): Promise<string[]> {
   if (hop.host.kind === "ip") {
-    if (!isAllowedAddress(hop.host.ip)) throw new Refused();
+    if (!isAllowedAddress(hop.host.ip)) throw new Refused("url_refused");
     return [hop.host.ip];
   }
   // Point final : le résolveur n'ajoute aucun domaine de recherche.
   const name = `${hop.host.name}.`;
   const found = await withAbort(
-    Promise.resolve().then(() => (deps.resolve ?? defaultResolve)(name)),
+    Promise.resolve()
+      .then(() => (deps.resolve ?? defaultResolve)(name))
+      .catch(() => {
+        throw new Refused("dns");
+      }),
     signal,
   );
-  if (found.length === 0 || !found.every(isAllowedAddress)) throw new Refused();
+  if (found.length === 0 || !found.every(isAllowedAddress))
+    throw new Refused("dns");
   return found;
 }
 
@@ -137,10 +174,10 @@ function fetchOnce(
   return new Promise<Outcome>((ok, ko) => {
     const req = request(options, (res) => {
       const status = res.statusCode ?? 0;
-      const refuse = () => {
+      const refuse = (reason: PreviewFailure) => {
         res.destroy();
         req.destroy();
-        ko(new Refused());
+        ko(new Refused(reason));
       };
       if ([301, 302, 303, 307, 308].includes(status)) {
         const location = res.headers.location;
@@ -149,7 +186,7 @@ function fetchOnce(
           location === "" ||
           location.length > LINK_MAX
         ) {
-          return refuse();
+          return refuse("redirect");
         }
         res.destroy();
         req.destroy();
@@ -158,20 +195,23 @@ function fetchOnce(
       const type = String(res.headers["content-type"] ?? "")
         .trim()
         .toLowerCase();
-      if (status < 200 || status > 299 || !/^text\/html(?:\s*;|$)/.test(type)) {
-        return refuse();
+      if (status < 200 || status > 299) {
+        return refuse(
+          [401, 403, 429, 503].includes(status) ? "blocked" : "status",
+        );
       }
+      if (!/^text\/html(?:\s*;|$)/.test(type)) return refuse("not_html");
 
       const chunks: Buffer[] = [];
       let total = 0;
       let tail = "";
       let done = false;
-      const finish = (found: boolean) => {
+      const finish = (found: boolean, reason: PreviewFailure = "too_large") => {
         if (done) return;
         done = true;
         res.destroy();
         req.destroy();
-        if (!found) return ko(new Refused());
+        if (!found) return ko(new Refused(reason));
         ok({ html: Buffer.concat(chunks).toString("utf8") });
       };
       res.on("data", (chunk: Buffer) => {
@@ -191,10 +231,12 @@ function fetchOnce(
       });
       // Fin du flux sans </head> : page courte lue en entier (déjà bornée à 512 Kio).
       res.on("end", () => finish(true));
-      res.on("error", () => finish(false));
-      res.on("aborted", () => finish(false));
+      res.on("error", () => finish(false, "network"));
+      res.on("aborted", () => finish(false, "network"));
     });
-    req.on("error", () => ko(new Refused()));
+    req.on("error", () =>
+      ko(new Refused(signal.aborted ? "timeout" : "network")),
+    );
     req.end();
   });
 }
@@ -325,19 +367,31 @@ function readTag(
 }
 
 const META_TAG = /<meta/gi;
+// Ordre de préférence des balises d'image.
+const IMAGE_KEYS = [
+  "og:image:secure_url",
+  "og:image",
+  "twitter:image",
+  "twitter:image:src",
+];
 
-/** Titre et image (bruts, entités décodées, non vérifiés) des <meta> du début de la page. */
+/**
+ * Titre et images (bruts, entités décodées, NON vérifiés) des <meta> du début de la page. `images` : candidats
+ * dans l'ordre de préférence (og:image:secure_url, og:image, twitter:image, twitter:image:src) ; `image` : le
+ * premier. Shopify donne un og:image en http:// et la même adresse en https dans og:image:secure_url.
+ */
 export function extractPreviewMeta(html: string): {
   title: string | null;
   image: string | null;
+  images: string[];
 } {
-  const { title, image } = scanMeta(html);
-  return { title, image };
+  const { title, images } = scanMeta(html);
+  return { title, image: images[0] ?? null, images };
 }
 
 function scanMeta(html: string): {
   title: string | null;
-  image: string | null;
+  images: string[];
   siteName: string | null;
 } {
   // Recherche insensible à la casse sur l'original : toLowerCase() peut allonger la chaîne (« İ ») et
@@ -345,9 +399,9 @@ function scanMeta(html: string): {
   const headEnd = html.search(/<\/head/i);
   const head = headEnd === -1 ? html : html.slice(0, headEnd);
   let title: string | null = null;
-  let og: string | null = null;
-  let twitter: string | null = null;
   let siteName: string | null = null;
+  // Première valeur de chaque propriété d'image.
+  const found_: Record<string, string | undefined> = {};
   let i = 0;
   let tags = 0;
   while (tags < MAX_TAGS) {
@@ -370,13 +424,16 @@ function scanMeta(html: string): {
     const content = attrs.get("content");
     if (content === undefined) continue;
     if (key === "og:title" && title === null) title = decodeEntities(content);
-    else if (key === "og:image" && og === null) og = decodeEntities(content);
-    else if (key === "twitter:image" && twitter === null)
-      twitter = decodeEntities(content);
+    else if (IMAGE_KEYS.includes(key) && found_[key] === undefined)
+      found_[key] = decodeEntities(content);
     else if (key === "og:site_name" && siteName === null)
       siteName = decodeEntities(content);
   }
-  return { title, image: og ?? twitter, siteName };
+  const images = IMAGE_KEYS.flatMap((key) => {
+    const value = found_[key];
+    return value === undefined ? [] : [value];
+  });
+  return { title, images, siteName };
 }
 
 // --- Titre du produit : JSON-LD, puis og:title, puis <title> ----------------------------------------------------
@@ -396,16 +453,20 @@ function isProductType(type: unknown): boolean {
   return Array.isArray(type) ? type.some(is) : is(type);
 }
 
-function productNameFromLd(
+/** Valeur voulue d'un nœud Product (null si absente) : le nom, ou l'image. */
+type ProductPick<T> = (product: Record<string, unknown>) => T | null;
+
+function productFieldFromLd<T>(
   value: unknown,
   budget: { n: number },
+  pick: ProductPick<T>,
   depth = 0,
-): string | null {
+): T | null {
   if (depth > LD_MAX_DEPTH || budget.n++ > LD_MAX_NODES) return null;
   if (Array.isArray(value)) {
     for (const v of value) {
       if (budget.n > LD_MAX_NODES) return null;
-      const found = productNameFromLd(v, budget, depth + 1);
+      const found = productFieldFromLd(v, budget, pick, depth + 1);
       if (found) return found;
     }
     return null;
@@ -413,19 +474,36 @@ function productNameFromLd(
   if (typeof value !== "object" || value === null) return null;
   const node = value as Record<string, unknown>;
   if (isProductType(node["@type"])) {
-    const name = node.name;
-    if (typeof name === "string" && name.trim() !== "") return name;
+    const picked = pick(node);
+    if (picked) return picked;
   }
   for (const key of ["@graph", "mainEntity", "itemListElement", "item"]) {
     if (key in node) {
-      const found = productNameFromLd(node[key], budget, depth + 1);
+      const found = productFieldFromLd(node[key], budget, pick, depth + 1);
       if (found) return found;
     }
   }
   return null;
 }
 
-function jsonLdProductName(head: string): string | null {
+const pickProductName: ProductPick<string> = (node) =>
+  typeof node.name === "string" && node.name.trim() !== "" ? node.name : null;
+
+/** `image` d'un Product : une chaîne, un ImageObject (`url`), ou un tableau de l'un ou l'autre (3 au plus). */
+const pickProductImages: ProductPick<string[]> = (node) => {
+  const out: string[] = [];
+  const add = (v: unknown, depth = 0) => {
+    if (out.length >= 3 || depth > 1) return;
+    if (typeof v === "string" && v.trim() !== "") out.push(v);
+    else if (Array.isArray(v)) for (const x of v) add(x, depth + 1);
+    else if (typeof v === "object" && v !== null)
+      add((v as Record<string, unknown>).url, depth + 1);
+  };
+  add(node.image);
+  return out.length > 0 ? out : null;
+};
+
+function jsonLdProduct<T>(head: string, pick: ProductPick<T>): T | null {
   LD_SCRIPT.lastIndex = 0;
   let blocks = 0;
   let tags = 0;
@@ -441,10 +519,12 @@ function jsonLdProductName(head: string): string | null {
     const end = head.slice(from, from + LD_MAX_CHARS + 20).search(/<\/script/i);
     if (end === -1 || end > LD_MAX_CHARS) continue;
     try {
-      const name = productNameFromLd(JSON.parse(head.slice(from, from + end)), {
-        n: 0,
-      });
-      if (name) return decodeEntities(name);
+      const found = productFieldFromLd(
+        JSON.parse(head.slice(from, from + end)),
+        { n: 0 },
+        pick,
+      );
+      if (found) return found;
     } catch {
       // JSON invalide : bloc ignoré.
     }
@@ -462,7 +542,8 @@ export function extractProductTitle(
   const head = headEnd === -1 ? html : html.slice(0, headEnd);
   const { title: og, siteName } = scanMeta(html);
   const titleTag = /<title\b[^>]{0,300}>([^<]{0,500})/i.exec(head);
-  const ld = jsonLdProductName(head);
+  const ldName = jsonLdProduct(head, pickProductName);
+  const ld = ldName === null ? null : decodeEntities(ldName);
   const fallback = og ?? (titleTag ? decodeEntities(titleTag[1]) : null);
   const raw = (ld ?? fallback)?.slice(0, 2000) ?? null;
   if (raw === null) return null;
@@ -500,13 +581,33 @@ function previewTitle(raw: string | null): string | null {
 
 // URL d'image : https, ≤ 2048, sans identifiants (parseLink), hôte revérifié (IP privée, localhost, formes
 // trompeuses). L'hôte d'un nom n'est pas résolu ici : l'image est chargée par le navigateur (CSP, tâche 44).
-function cleanImage(raw: string | null, base: string): string | null {
-  if (raw === null) return null;
+//
+// `http://` (port par défaut) est passé en `https://` ICI, pour l'URL d'image seulement (Shopify publie son
+// og:image en http://) : jamais pour la page lue, qui reste https (checkUrl). L'adresse obtenue repasse par
+// TOUTES les vérifications de checkImageUrl (hôte, port, longueur, identifiants), comme toute autre image.
+function cleanImage(raw: string, base: string): string | null {
   try {
-    return checkImageUrl(new URL(raw.trim(), base).href);
+    const url = new URL(raw.trim(), base);
+    if (url.protocol === "http:" && url.port === "") url.protocol = "https:";
+    return checkImageUrl(url.href);
   } catch {
     return null;
   }
+}
+
+/** Première image candidate qui passe les vérifications ; sinon pourquoi il n'y en a pas. */
+function pickImage(
+  candidates: string[],
+  base: string,
+): { imageUrl: string | null; imageIssue?: ImageIssue } {
+  for (const raw of candidates) {
+    const imageUrl = cleanImage(raw, base);
+    if (imageUrl !== null) return { imageUrl };
+  }
+  return {
+    imageUrl: null,
+    imageIssue: candidates.length === 0 ? "absent" : "refused",
+  };
 }
 
 export async function fetchLinkPreview(
@@ -522,19 +623,31 @@ export async function fetchLinkPreview(
       const outcome = await fetchHop(hop, controller.signal, deps);
       if ("html" in outcome) {
         const meta = extractPreviewMeta(outcome.html);
+        // Les balises <meta> d'abord ; l'image du Product en JSON-LD seulement en dernier recours.
+        const candidates = [...meta.images];
+        const headEnd = outcome.html.search(/<\/head/i);
+        const head =
+          headEnd === -1 ? outcome.html : outcome.html.slice(0, headEnd);
+        candidates.push(
+          ...(jsonLdProduct(head, pickProductImages) ?? []).map(decodeEntities),
+        );
         return {
           ok: true,
           title: previewTitle(
             extractProductTitle(outcome.html, hop.url.hostname),
           ),
-          imageUrl: cleanImage(meta.image, hop.url.href),
+          ...pickImage(candidates, hop.url.href),
         };
       }
-      if (redirects >= MAX_REDIRECTS) return FAIL;
+      if (redirects >= MAX_REDIRECTS) return { ok: false, reason: "redirect" };
       hop = checkUrl(new URL(outcome.redirect, hop.url).href);
     }
-  } catch {
-    return FAIL;
+  } catch (error) {
+    // Code fixe : jamais le message ni la cause de l'erreur.
+    return {
+      ok: false,
+      reason: error instanceof Refused ? error.reason : "network",
+    };
   } finally {
     clearTimeout(timer);
     controller.abort();
