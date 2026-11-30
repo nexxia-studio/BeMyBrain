@@ -18,4 +18,6 @@
 - [x] `e2e.yml` : reporter `blob` seulement si SHARD > 0 ; `--pass-with-no-tests` sur la seule passe langue.
 - [ ] Connexion du setup par `request` (hors `fill`) : non faite, voir « Choix de nuit ».
 - [ ] À vérifier au run CI de la PR : un blob nettoyé se fusionne bien (`merge-reports --reporter=json`), le nettoyage ne dépasse pas quelques secondes.
+- [x] Premier run CI (46533385613) : création des branches échelonnée (15 s × (part−1)) et réessai borné du 422 de `POST /branches` (`neon-branch.mjs`, testé) ; étapes de blobs conditionnées à `steps.account` ; D4 mobile (`todo-kanban.spec.ts`) : le test place la barre d'onglets lui-même (l'app n'est pas en cause) ; options de durée dans `spec.md` (rien activé).
+- [ ] À mesurer au prochain run : 422 disparu, durées par part, D4 mobile vert, choix 6 parts / scission du kanban.
 ## Terminé
