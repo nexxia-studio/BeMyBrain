@@ -133,8 +133,10 @@ async function newGuest(
   page: Page,
   baseURL: string | undefined,
 ) {
+  // Sans session : `browser.newContext` reprend le `storageState` du projet (BRAIN-75), l'invité serait connecté.
   const context = await browser.newContext({
     baseURL,
+    storageState: { cookies: [], origins: [] },
     locale: "fr-FR",
     viewport: page.viewportSize(),
   });
@@ -219,10 +221,21 @@ test("en-têtes noindex, no-referrer et no-store sur /l/<jeton>", async ({
 });
 
 test("l'URL /lists/shopping demande une connexion sans session", async ({
-  page,
+  browser,
+  baseURL,
 }) => {
-  await page.goto("/lists/shopping");
-  await expect(page).toHaveURL(/\/login/);
+  // Contexte vierge : la page du projet porte la session du compte e2e (BRAIN-75).
+  const context = await browser.newContext({
+    baseURL,
+    storageState: { cookies: [], origins: [] },
+  });
+  const page = await context.newPage();
+  try {
+    await page.goto("/lists/shopping");
+    await expect(page).toHaveURL(/\/login/);
+  } finally {
+    await context.close();
+  }
 });
 
 // Scénario 4, première moitié : lien, QR et Copier ; même lien à la réouverture (« le lendemain »).

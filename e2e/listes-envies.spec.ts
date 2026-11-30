@@ -119,10 +119,12 @@ async function addWish(
   await f.getByLabel(fr.wishlist.form.titleLabel).fill(fields.title);
   if (fields.price)
     await f.getByLabel(fr.wishlist.form.priceLabel).fill(fields.price);
-  if (fields.priority)
-    await f
-      .getByRole("radio", { name: fields.priority })
-      .check({ force: true });
+  if (fields.priority) {
+    // Le vrai geste : toucher l'étiquette (le radio est un point de 1 px, `sr-only`, qu'un clic forcé vise à
+    // l'aveugle : à 390 px ce point est sous la barre d'onglets, le clic tombait sur la barre).
+    await f.getByText(fields.priority, { exact: true }).click();
+    await expect(f.getByRole("radio", { name: fields.priority })).toBeChecked();
+  }
   await f
     .getByLabel(fr.wishlist.form.categoryLabel)
     .selectOption({ label: fr.categories.base.wishlist.tech });
@@ -171,7 +173,9 @@ test("variante : un lien local est refusé par l'aperçu, l'envie se crée sans 
 
   const row = rowOf(page, title);
   await expect(row).toBeVisible();
-  await expect(page.getByRole("alert")).toHaveCount(0);
+  // Dans la page seulement : l'annonceur de routes de Next (`next-route-announcer`, hors de <main>) porte un
+  // role="alert" vide dès la première navigation douce, et n'est pas un message de l'app.
+  await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
   await expect(row.locator("img")).toHaveCount(0);
   await expect(
     row.getByRole("link", {
@@ -237,7 +241,10 @@ async function renameCategory(page: Page, from: string, to: string) {
 async function deleteCategory(page: Page, name: string) {
   await categoryRowButton(page, fr.categories.manager.remove, name).click();
   await manager(page)
-    .getByRole("button", { name: fr.categories.manager.removeConfirm })
+    .getByRole("button", {
+      name: fr.categories.manager.removeConfirm,
+      exact: true,
+    })
     .click();
   await expect(
     categoryRowButton(page, fr.categories.manager.remove, name),
@@ -271,8 +278,8 @@ test("créer, renommer et supprimer une catégorie : les souhaits passent en « 
       categoryRowButton(page, fr.categories.manager.rename, garden),
     ).toBeVisible();
 
+    renamed = true; // avant l'appel : un renommage enregistré puis un échec d'attente doit être défait
     await renameCategory(page, tech, "Électronique");
-    renamed = true;
     await page.keyboard.press("Escape");
     await expect(manager(page)).toHaveCount(0);
 
@@ -293,7 +300,10 @@ test("créer, renommer et supprimer une catégorie : les souhaits passent en « 
     await categoryRowButton(page, fr.categories.manager.remove, garden).click();
     await expect(manager(page).getByText(/1 envie passera en/)).toBeVisible();
     await manager(page)
-      .getByRole("button", { name: fr.categories.manager.removeConfirm })
+      .getByRole("button", {
+        name: fr.categories.manager.removeConfirm,
+        exact: true,
+      })
       .click();
     await expect(
       categoryRowButton(page, fr.categories.manager.remove, garden),
@@ -316,7 +326,16 @@ test("créer, renommer et supprimer une catégorie : les souhaits passent en « 
     ) {
       await deleteCategory(page, garden);
     }
-    if (renamed) await renameCategory(page, "Électronique", tech);
+    if (
+      renamed &&
+      (await categoryRowButton(
+        page,
+        fr.categories.manager.rename,
+        "Électronique",
+      ).count()) > 0
+    ) {
+      await renameCategory(page, "Électronique", tech);
+    }
   }
 });
 
@@ -503,7 +522,7 @@ test("une image https s'affiche sur /lists/wishlist, sans Referer, et reste refu
 });
 
 // Session expirée sur la Wishlist (modèle : session-expiree.spec.ts) : l'action renvoie vers
-// /login?next=/lists/wishlist ; après connexion, la page est RECHARGÉE (window.location.assign, pas un redirect
+// /login?next=/lists/wishlist ; après connexion, la page est RECHARGÉE (window.location.replace, pas un redirect
 // d'action) et porte la CSP `https:`. Un marqueur posé sur `window` disparaît : preuve du rechargement complet.
 // Ordinateur seulement (le sélecteur de côté est dans la barre latérale), comme session-expiree.spec.ts.
 test.describe("session expirée", { tag: "@desktop" }, () => {

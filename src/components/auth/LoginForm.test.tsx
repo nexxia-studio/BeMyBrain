@@ -104,14 +104,14 @@ describe("formulaire de connexion", () => {
   });
 
   describe("retour vers la Wishlist (rechargement complet)", () => {
-    const assign = vi.fn();
+    const replace = vi.fn();
     const original = window.location;
 
     beforeEach(() => {
-      assign.mockReset();
+      replace.mockReset();
       Object.defineProperty(window, "location", {
         configurable: true,
-        value: { ...original, assign },
+        value: { ...original, replace },
       });
     });
     afterEach(() => {
@@ -128,9 +128,9 @@ describe("formulaire de connexion", () => {
       submit("a@example.test");
 
       await waitFor(() =>
-        expect(assign).toHaveBeenCalledWith("/lists/wishlist"),
+        expect(replace).toHaveBeenCalledWith("/lists/wishlist"),
       );
-      expect(assign).toHaveBeenCalledTimes(1);
+      expect(replace).toHaveBeenCalledTimes(1);
     });
 
     it.each([
@@ -148,7 +148,7 @@ describe("formulaire de connexion", () => {
       // Garde du client : message générique affiché, bouton réactivé, rien n'est ouvert.
       await screen.findByRole("alert");
       await act(async () => {});
-      expect(assign).not.toHaveBeenCalled();
+      expect(replace).not.toHaveBeenCalled();
     });
   });
 

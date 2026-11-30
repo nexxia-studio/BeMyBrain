@@ -28,6 +28,13 @@ vi.mock("@/components/auth/LoginForm", () => ({
   ),
 }));
 
+// Rechargement complet : testé à part, remplacé ici par un témoin qui expose sa cible.
+vi.mock("@/components/auth/FullReload", () => ({
+  FullReload: ({ to }: { to: string }) => (
+    <div data-testid="full-reload" data-to={to} />
+  ),
+}));
+
 import LoginPage from "./page";
 
 function renderPage(params: Record<string, string> = {}) {
@@ -66,6 +73,32 @@ describe("/login (QA-2)", () => {
 
     await expect(run).rejects.toThrow(/^REDIRECT:\/settings$/);
   });
+
+  it("avec une session valide et un next Wishlist, demande un rechargement complet au lieu d'une redirection (CSP du document)", async () => {
+    hasActiveSession.mockResolvedValue(true);
+
+    render(await renderPage({ next: "/lists/wishlist" }));
+
+    expect(screen.getByTestId("full-reload").getAttribute("data-to")).toBe(
+      "/lists/wishlist",
+    );
+    expect(redirect).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["autre origine", "https://autre.test/lists/wishlist"],
+    ["chemin voisin de la Wishlist", "/lists/wishlistx"],
+  ])(
+    "avec une session valide et un next Wishlist refusé (%s), redirige sans rechargement forcé",
+    async (_nom, next) => {
+      hasActiveSession.mockResolvedValue(true);
+
+      const run = renderPage({ next });
+
+      await expect(run).rejects.toThrow(/^REDIRECT:/);
+      expect(screen.queryByTestId("full-reload")).toBeNull();
+    },
+  );
 
   it.each([
     ["autre origine", "https://autre.test/settings"],
