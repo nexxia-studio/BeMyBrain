@@ -412,6 +412,14 @@ describe("removeCategory", () => {
   });
 
   it("pose « Autre » si le jeu de base n'existe pas encore, puis y reclasse", async () => {
+    // Les tests précédents ont reclassé des souhaits dans « Autre » de A : sans les retirer d'abord,
+    // la clé étrangère wishlist_items_category_fk refuse la suppression (23503).
+    await owner.query(
+      `delete from wishlist_items where workspace_id = $1 and category_id in (
+         select id from list_categories
+         where workspace_id = $1 and kind = 'wishlist' and key = 'other')`,
+      [f.workspaceA],
+    );
     await owner.query(
       `delete from list_categories where workspace_id = $1 and kind = 'wishlist' and key = 'other'`,
       [f.workspaceA],

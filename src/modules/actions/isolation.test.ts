@@ -997,31 +997,71 @@ describe("registre d'actions : isolation des actions wishlist.*, bucket.* et cat
     }
   });
 
-  it("chaque écriture de A visant B (workspace de B, ou identifiant de B) est refusée, B inchangé", async () => {
-    const before = await listsStateOf(f.workspaceB);
+  // Découpé par famille et par workspace visé : la base éphémère de la CI est environ cinq fois plus lente,
+  // 26 appels dans un seul `it` dépassaient 20 s.
+  const families: [string, string[]][] = [
+    [
+      "souhaits",
+      [
+        "wishlist.addItem",
+        "wishlist.updateItem",
+        "wishlist.markPurchased",
+        "wishlist.removeItem",
+      ],
+    ],
+    [
+      "catégories de la wishlist",
+      ["wishlist.saveCategory", "wishlist.removeCategory"],
+    ],
+    [
+      "éléments de la bucket list",
+      [
+        "bucket.addItem",
+        "bucket.updateItem",
+        "bucket.markDone",
+        "bucket.removeItem",
+      ],
+    ],
+    [
+      "catégories de la bucket list",
+      ["bucket.saveCategory", "bucket.removeCategory"],
+    ],
+  ];
+  const targets: [string, () => string][] = [
+    ["workspace de B", () => f.workspaceB],
+    ["workspace de A, identifiants de B", () => f.workspaceA],
+  ];
 
-    for (const workspace of [f.workspaceB, f.workspaceA]) {
-      for (const [name, params] of LISTS_WRITES) {
-        const code = await run(f.userA, workspace, name, params).then(
-          () => "ok",
-          (e: unknown) => errorTag(e),
-        );
+  for (const [familyLabel, names] of families) {
+    for (const [targetLabel, target] of targets) {
+      it(`écritures sur les ${familyLabel} de A visant B (${targetLabel}) : refusées, B inchangé`, async () => {
+        const workspace = target();
+        const before = await listsStateOf(f.workspaceB);
 
-        // Un ajout sans catégorie dans son propre workspace est légitime : seul B doit rester intact.
-        if (code === "ok") {
-          expect(workspace, name).toBe(f.workspaceA);
-          expect(
-            params.itemId ?? params.id ?? params.categoryId,
-            name,
-          ).toBeUndefined();
-        } else {
-          expect(REFUSALS, `${name} : ${code}`).toContain(code);
+        for (const [name, params] of LISTS_WRITES.filter(([n]) =>
+          names.includes(n),
+        )) {
+          const code = await run(f.userA, workspace, name, params).then(
+            () => "ok",
+            (e: unknown) => errorTag(e),
+          );
+
+          // Un ajout sans catégorie dans son propre workspace est légitime : seul B doit rester intact.
+          if (code === "ok") {
+            expect(workspace, name).toBe(f.workspaceA);
+            expect(
+              params.itemId ?? params.id ?? params.categoryId,
+              name,
+            ).toBeUndefined();
+          } else {
+            expect(REFUSALS, `${name} : ${code}`).toContain(code);
+          }
         }
-      }
-    }
 
-    expect(await listsStateOf(f.workspaceB)).toEqual(before);
-  });
+        expect(await listsStateOf(f.workspaceB)).toEqual(before);
+      });
+    }
+  }
 
   it("saveCategory en création sur B, addItem sans catégorie sur B : refusés, B inchangé", async () => {
     const before = await listsStateOf(f.workspaceB);
