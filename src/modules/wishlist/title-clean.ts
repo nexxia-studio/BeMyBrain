@@ -37,6 +37,14 @@ function isVariantPart(part: string): boolean {
   );
 }
 
+// Retire « .. », « … » (et blancs) en fin de titre. Boucle depuis la fin : aucun quantificateur imbriqué (ReDoS).
+function stripTruncation(title: string): string {
+  let end = title.length;
+  while (end > 0 && /[\s.…]/u.test(title[end - 1])) end--;
+  const tail = title.slice(end);
+  return /\.\.|…/u.test(tail) ? title.slice(0, end) : title.trim();
+}
+
 /**
  * @param raw   titre brut (JSON-LD, og:title ou <title>)
  * @param hints noms du site (og:site_name, nom de domaine) à retirer du titre
@@ -75,7 +83,7 @@ export function cleanProductTitle(
   const kept = segments.filter((s) => !isSite(s));
   if (structured) {
     title = (kept.length > 0 ? kept : segments).join(" - ").trim();
-    title = title.replace(/(?:\s*(?:\.{2,}|…))+$/u, "").trim();
+    title = stripTruncation(title);
     return title === "" ? null : title;
   }
   title = (kept[0] ?? segments[0] ?? "").trim();
@@ -103,8 +111,7 @@ export function cleanProductTitle(
   title = words.join(" ");
 
   // Troncature du site (« Minuit.. », « … ») et ponctuation de fin.
-  title = title
-    .replace(/(?:\s*(?:\.{2,}|…))+$/u, "")
+  title = stripTruncation(title)
     .replace(/[\s,;:|–—-]+$/u, "")
     .trim();
   return title === "" ? null : title;

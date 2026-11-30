@@ -92,4 +92,22 @@ describe("cleanProductTitle", () => {
       "BILLY Bibliothèque, blanc",
     );
   });
+
+  it.each([false, true])(
+    "reste borné sur une longue suite de points (structured=%s)",
+    (structured) => {
+      const start = performance.now();
+      cleanProductTitle("a" + ".".repeat(1990) + "x", [], { structured });
+      cleanProductTitle("Sac" + ".".repeat(1990), [], { structured });
+      expect(performance.now() - start).toBeLessThan(50);
+    },
+  );
+
+  it("retire la troncature « .. » et « … » de fin", () => {
+    expect(cleanProductTitle("Lampe..")).toBe("Lampe");
+    expect(cleanProductTitle("Lampe …", [], { structured: true })).toBe(
+      "Lampe",
+    );
+    expect(cleanProductTitle("Lampe v1.")).toBe("Lampe v1.");
+  });
 });

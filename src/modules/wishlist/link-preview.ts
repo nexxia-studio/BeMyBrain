@@ -404,6 +404,7 @@ function productNameFromLd(
   if (depth > LD_MAX_DEPTH || budget.n++ > LD_MAX_NODES) return null;
   if (Array.isArray(value)) {
     for (const v of value) {
+      if (budget.n > LD_MAX_NODES) return null;
       const found = productNameFromLd(v, budget, depth + 1);
       if (found) return found;
     }
