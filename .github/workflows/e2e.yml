@@ -73,8 +73,19 @@ jobs:
           : > "$RUNNER_TEMP/e2e-main.txt"
           : > "$RUNNER_TEMP/e2e-langue.txt"
           echo all > "$RUNNER_TEMP/e2e-mode.txt"
-          IFS=$' \t\r\n,' read -r -d '' -a list <<< "$FILES" || true
-          [ "${#list[@]}" -gt 0 ] || exit 0
+          IFS=$' \t\r\n,' read -r -d '' -a fields <<< "$FILES" || true
+          # Champs vides (virgules en série) écartés : ils ne comptent ni dans la limite ni comme demande.
+          list=()
+          for f in ${fields[@]+"${fields[@]}"}; do
+            [ -n "$f" ] && list+=("$f")
+          done
+          if [ "${#list[@]}" -eq 0 ]; then
+            if printf '%s' "$FILES" | grep -q '[^[:space:]]'; then
+              echo "::error::Saisie sans aucun chemin de fichier (séparateurs seuls)."
+              exit 1
+            fi
+            exit 0
+          fi
           if [ "$SUITE" != full ]; then
             echo "::error::Des fichiers ne peuvent être demandés qu'avec la suite full."
             exit 1
@@ -84,14 +95,15 @@ jobs:
             exit 1
           fi
           echo files > "$RUNNER_TEMP/e2e-mode.txt"
+          rank=0
           for f in "${list[@]}"; do
-            [ -n "$f" ] || continue
-            if ! printf '%s' "$f" | grep -Eq '^e2e/[a-z0-9-]+\.spec\.ts$'; then
-              echo "::error::Entrée refusée : seuls les chemins de la forme e2e/nom-du-fichier.spec.ts sont admis."
+            rank=$((rank + 1))
+            if ! printf '%s' "$f" | LC_ALL=C grep -Eq '^e2e/[a-z0-9-]+\.spec\.ts$'; then
+              echo "::error::Entrée n°$rank refusée : seuls les chemins de la forme e2e/nom-du-fichier.spec.ts sont admis."
               exit 1
             fi
             if [ ! -f "$f" ]; then
-              echo "::error::Fichier introuvable dans ce commit : $f"
+              echo "::error::Entrée n°$rank : fichier introuvable dans ce commit."
               exit 1
             fi
             if printf '%s' "$f" | grep -Eq '(changer-de-langue|palette|todo-langue|listes-langue)\.spec\.ts$'; then

@@ -5,6 +5,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  rmSync,
   readFileSync,
   writeFileSync,
 } from "node:fs";
@@ -649,7 +650,7 @@ describe("run ciblé des e2e (champ « fichiers »)", () => {
       ["e2e-complet.yml", complet],
     ] as const) {
       for (const m of text.matchAll(
-        /\$\{\{\s*inputs\.(fichiers|files)\s*\}\}/g,
+        /\$\{\{[^}]*inputs(?:\.|\[['"])(?:fichiers|files)[^}]*\}\}/g,
       )) {
         const before = text.slice(0, m.index);
         const line = before.slice(before.lastIndexOf("\n") + 1);
@@ -676,18 +677,30 @@ describe("run ciblé des e2e (champ « fichiers »)", () => {
         RUNNER_TEMP: temp,
         FILES: files,
         SUITE: suite,
-      },
+      } as unknown as NodeJS.ProcessEnv,
       encoding: "utf8",
     });
     const read = (n: string) => readFileSync(join(temp, n), "utf8");
-    return {
+    const result = {
       status: run.status,
       out: run.stdout,
       mode: read("e2e-mode.txt").trim(),
       main: read("e2e-main.txt"),
       langue: read("e2e-langue.txt"),
     };
+    rmSync(root, { recursive: true, force: true });
+    return result;
   }
+
+  it("la répartition langue du workflow suit ACCOUNT_LOCALE_SPEC de playwright.config.ts", () => {
+    const fromConfig = /ACCOUNT_LOCALE_SPEC =\s*\/\(([^)]+)\)\\\.spec/.exec(
+      readFileSync(join(process.cwd(), "playwright.config.ts"), "utf8"),
+    )?.[1];
+    const fromWorkflow = /grep -Eq '\(([^)]+)\)\\\.spec/.exec(validation)?.[1];
+
+    expect(fromConfig).toBeDefined();
+    expect(fromWorkflow).toBe(fromConfig);
+  });
 
   it("vide : suite complète", () => {
     const r = validate("");
@@ -716,6 +729,8 @@ describe("run ciblé des e2e (champ « fichiers »)", () => {
     "e2e/sous/a-b.spec.ts",
     "--grep",
     "e2e/inconnu.spec.ts",
+    ",,,",
+    " , ",
   ])("refuse %s", (entry) => {
     const r = validate(entry);
 
