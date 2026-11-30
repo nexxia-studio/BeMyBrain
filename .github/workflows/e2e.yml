@@ -102,8 +102,8 @@ jobs:
               echo "::error::Entrée n°$rank refusée : seuls les chemins de la forme e2e/nom-du-fichier.spec.ts sont admis."
               exit 1
             fi
-            if [ ! -f "$f" ]; then
-              echo "::error::Entrée n°$rank : fichier introuvable dans ce commit."
+            if [ ! -f "$f" ] || [ -L "$f" ]; then
+              echo "::error::Entrée n°$rank : fichier introuvable dans ce commit (ou lien symbolique)."
               exit 1
             fi
             if printf '%s' "$f" | grep -Eq '(changer-de-langue|palette|todo-langue|listes-langue)\.spec\.ts$'; then
@@ -230,7 +230,8 @@ jobs:
           if [ "$(cat "$RUNNER_TEMP/e2e-mode.txt")" = files ]; then
             if [ ! -s "$RUNNER_TEMP/e2e-main.txt" ]; then echo "Aucun fichier pour cette passe."; exit 0; fi
             mapfile -t selected < "$RUNNER_TEMP/e2e-main.txt"
-            args+=("${selected[@]}")
+            # Playwright lit ses arguments comme des regex : points échappés, fin ancrée (chemin exact).
+            for f in "${selected[@]}"; do args+=("${f//./\\.}$"); done
           fi
           pnpm e2e "${args[@]}"
       - name: E2E langue
@@ -247,7 +248,8 @@ jobs:
           if [ "$(cat "$RUNNER_TEMP/e2e-mode.txt")" = files ]; then
             if [ ! -s "$RUNNER_TEMP/e2e-langue.txt" ]; then echo "Aucun fichier pour cette passe."; exit 0; fi
             mapfile -t selected < "$RUNNER_TEMP/e2e-langue.txt"
-            args+=("${selected[@]}")
+            # Playwright lit ses arguments comme des regex : points échappés, fin ancrée (chemin exact).
+            for f in "${selected[@]}"; do args+=("${f//./\\.}$"); done
           fi
           pnpm e2e "${args[@]}"
       # Durées : titres et temps seulement (jamais erreurs, sorties ni pièces jointes), dans le résumé du run.
