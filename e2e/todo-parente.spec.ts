@@ -30,8 +30,7 @@ test.setTimeout(90_000);
 
 const created: string[] = [];
 
-test.beforeEach(async ({ context }) => {
-  await context.clearCookies();
+test.beforeEach(async () => {
   takeQuickAdded(); // repart d'une liste propre à ce test
 });
 

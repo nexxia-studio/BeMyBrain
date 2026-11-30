@@ -35,8 +35,7 @@ const ownerLabels: string[] = [];
 const guestContexts: BrowserContext[] = [];
 let ownerTouched = false;
 
-test.beforeEach(async ({ context }) => {
-  await context.clearCookies();
+test.beforeEach(async () => {
   ownerTouched = false;
 });
 

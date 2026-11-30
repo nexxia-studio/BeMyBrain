@@ -11,9 +11,7 @@ test.describe.configure({ timeout: 60_000 });
 for (const width of [1280, 1920]) {
   test(`@desktop le tableau occupe la largeur de la fenêtre à ${width} px, colonnes de 320 px`, async ({
     page,
-    context,
   }) => {
-    await context.clearCookies();
     await page.setViewportSize({ width, height: 900 });
     await signIn(page);
     await setBoardPreferences(page);

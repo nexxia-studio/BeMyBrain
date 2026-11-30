@@ -57,9 +57,8 @@ let created: string[] = [];
 /** Restes du préfixe balayés une fois par lancement. */
 let swept = false;
 
-test.beforeEach(async ({ context }) => {
+test.beforeEach(async () => {
   created = [];
-  await context.clearCookies();
 });
 
 test.afterEach(async ({ page, context }) => {

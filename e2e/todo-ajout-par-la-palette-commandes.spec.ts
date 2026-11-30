@@ -34,10 +34,6 @@ async function openPalette(page: Page) {
   return palette;
 }
 
-test.beforeEach(async ({ context }) => {
-  await context.clearCookies();
-});
-
 test.afterEach(async ({ page }) => {
   await trashTasks(page, created.splice(0));
 });

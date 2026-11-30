@@ -38,10 +38,6 @@ async function expectCookie(page: Page, name: string) {
     .toBe(true);
 }
 
-test.beforeEach(async ({ context }) => {
-  await context.clearCookies();
-});
-
 test.describe("ordinateur (1440 px)", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 

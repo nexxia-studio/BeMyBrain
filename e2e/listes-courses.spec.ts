@@ -11,10 +11,6 @@ test.use({ locale: "fr-FR" });
 
 const created: string[] = [];
 
-test.beforeEach(async ({ context }) => {
-  await context.clearCookies();
-});
-
 // Nettoyage : chaque article de test est supprimé par le menu de sa ligne (tâche 15). La suppression part 5 s après
 // le clic (« Annuler » ; un second « Supprimer » envoie la précédente tout de suite) : on attend la fin du délai de
 // la dernière, puis on recharge pour vérifier qu'elles sont bien parties.

@@ -17,6 +17,8 @@ test-results/
 playwright-report/
 blob-report/
 playwright/.cache/
+# storageState des e2e : cookies de session (BRAIN-75)
+.auth/
 next-env.d.ts
 *.tsbuildinfo
 .vercel

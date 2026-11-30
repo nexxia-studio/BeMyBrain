@@ -25,10 +25,6 @@ test.setTimeout(90_000);
 
 const created: string[] = [];
 
-test.beforeEach(async ({ context }) => {
-  await context.clearCookies();
-});
-
 test.afterEach(async ({ page }) => {
   await trashTasks(page, created.splice(0));
 });

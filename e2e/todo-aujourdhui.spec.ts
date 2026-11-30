@@ -46,10 +46,6 @@ async function dueCounts(page: Page) {
   };
 }
 
-test.beforeEach(async ({ context }) => {
-  await context.clearCookies();
-});
-
 test.afterEach(async ({ page }) => {
   await trashTasks(page, created.splice(0));
 });

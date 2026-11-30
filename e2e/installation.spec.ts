@@ -2,6 +2,9 @@ import { expect, test } from "@playwright/test";
 
 import { watchCspViolations } from "./csp";
 
+// Parcours de connexion, de déconnexion ou de session : navigateur sans session, connexion propre (BRAIN-75).
+test.use({ storageState: { cookies: [], origins: [] } });
+
 // Scénario 5 de la spec socle (installer l'app). La proposition d'installation elle-même n'est
 // pas observable en headless : on vérifie ce qui la conditionne (manifeste servi sans session,
 // icônes présentes, liens du document). Chromium desktop seulement (tag @desktop).
