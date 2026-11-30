@@ -96,19 +96,11 @@ export function cleanProductTitle(
     parts.pop();
   title = parts.join(", ");
 
-  // Couleur en fin de titre sans séparateur : « AirPods Max 2 Minuit » (deux mots restent au moins).
-  let words = title.split(" ");
-  // Pas de retrait si le titre contient « de », « en », « d' »… : « vin rouge », « bague en or » sont des noms.
-  const hasPreposition = words
-    .slice(0, -1)
-    .some((w) => /^(?:de|du|des|en|d['’].*|of|in|with|avec|au|aux)$/iu.test(w));
-  while (
-    !hasPreposition &&
-    words.length > 2 &&
-    isColorWord(words[words.length - 1])
-  )
-    words = words.slice(0, -1);
-  title = words.join(" ");
+  // Variante après « / » en fin de titre : « Lampe / noir ». Un mot de couleur nu (« thé vert ») reste.
+  const slashed = title.split(/\s+\/\s+/u);
+  while (slashed.length > 1 && isVariantPart(slashed[slashed.length - 1]))
+    slashed.pop();
+  title = slashed.join(" / ");
 
   // Troncature du site (« Minuit.. », « … ») et ponctuation de fin.
   title = stripTruncation(title)

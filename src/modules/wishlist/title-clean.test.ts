@@ -25,12 +25,12 @@ describe("cleanProductTitle", () => {
     [
       "Apple AirPods Max 2 Minuit - Casque sans fil - Casque - Fnac",
       ["Fnac"],
-      "Apple AirPods Max 2",
+      "Apple AirPods Max 2 Minuit",
     ],
     [
       "Sony WH-1000XM5 Noir - Coolblue - Avant 23:59, demain chez vous",
       ["Coolblue"],
-      "Sony WH-1000XM5",
+      "Sony WH-1000XM5 Noir",
     ],
     [
       "BILLY Bibliothèque, blanc, 80x28x106 cm - IKEA",
@@ -57,9 +57,16 @@ describe("cleanProductTitle", () => {
     ).toBe("Apple AirPods Max 2");
   });
 
-  it("garde au moins deux mots même si le dernier est une couleur", () => {
+  it("une couleur n'est retirée qu'après un séparateur, jamais comme mot nu", () => {
     expect(cleanProductTitle("Rouge", [])).toBe("Rouge");
     expect(cleanProductTitle("Table noir", [])).toBe("Table noir");
+    expect(cleanProductTitle("Coffret thé vert")).toBe("Coffret thé vert");
+    expect(cleanProductTitle("Thé vert matcha")).toBe("Thé vert matcha");
+    expect(cleanProductTitle("Lampe, noir")).toBe("Lampe");
+    expect(cleanProductTitle("Lampe / noir")).toBe("Lampe");
+    expect(cleanProductTitle("Lampe - noir - Site", ["Site"])).toBe("Lampe");
+    expect(cleanProductTitle("Lampe | noir")).toBe("Lampe");
+    expect(cleanProductTitle("Lampe – noir")).toBe("Lampe");
   });
 
   it("rend null s'il ne reste rien", () => {
