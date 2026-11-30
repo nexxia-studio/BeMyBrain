@@ -604,6 +604,51 @@ test("@mobile liste plus haute que l'écran : le dernier article reste au-dessus
   if (last && fab) expect(last.y + last.height).toBeLessThanOrEqual(fab.y);
 });
 
+test("@mobile liste de 19 articles défilée tout en bas : la barre reste cachée (BRAIN-83)", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await signIn(page);
+  await page.goto("/lists/shopping");
+  await expect(page.getByTestId("shopping-frost")).toHaveCount(0);
+  await launcher(page).click();
+  for (let i = 0; i < 19; i++) {
+    const label = uniqueTitle(`Bas${i}`);
+    created.push(label);
+    await page.keyboard.type(label);
+    await page.keyboard.press("Enter");
+    await expect(
+      page.getByRole("checkbox", { name: label, exact: true }),
+    ).toBeVisible();
+  }
+  await page.getByRole("button", { name: fr.shopping.quickAdd.close }).click();
+  await expect(launcher(page)).toBeVisible();
+
+  await page.mouse.move(120, 400);
+  await page.mouse.wheel(0, 100000);
+  await expect(page.locator("[data-tab-bar]")).toHaveAttribute(
+    "data-hidden",
+    "true",
+  );
+  // Aucune remontée : la page, en bas, ne doit ni rebondir ni changer de hauteur au point de rendre la barre.
+  const seen = await page.evaluate(
+    () =>
+      new Promise<boolean[]>((resolve) => {
+        const bar = document.querySelector("[data-tab-bar]");
+        const states: boolean[] = [];
+        const id = setInterval(
+          () => states.push(bar?.getAttribute("data-hidden") === "true"),
+          100,
+        );
+        setTimeout(() => {
+          clearInterval(id);
+          resolve(states);
+        }, 2000);
+      }),
+  );
+  expect(seen.every(Boolean)).toBe(true);
+});
+
 test("@mobile la bulle « Article supprimé » se pose 12 px au-dessus du bouton rond, barre visible puis cachée", async ({
   page,
 }) => {

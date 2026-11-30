@@ -96,4 +96,51 @@ describe("nextVisibility", () => {
     expect(run(clamped, [625]).hidden).toBe(true);
     expect(run(clamped, [621]).hidden).toBe(false);
   });
+  describe("rebond élastique (hors de [0, max])", () => {
+    // Page de 5000 px, écran de 800 : max = 4200.
+    const hiddenAtBottom = () => run(initialVisibility, [100, 2000, 4200]);
+
+    it("reste cachée quand scrollY dépasse le max puis revient au max", () => {
+      const state = hiddenAtBottom();
+      expect(state.hidden).toBe(true);
+      expect(run(state, [4230, 4260, 4230, 4200]).hidden).toBe(true);
+    });
+
+    it("ne lit pas le retour du rebond comme une remontée, même dans les bornes", () => {
+      const state = hiddenAtBottom();
+      // retour du rebond qui finit 20 px sous le max (page qui se tasse) : premier retour dans les bornes ignoré
+      expect(run(state, [4260, 4180]).hidden).toBe(true);
+      // la mesure repart de là : une vraie remontée de 8 px la ramène (ici scrollY < écran impossible, elle reste cachée)
+      expect(run(state, [4260, 4180, 4100]).hidden).toBe(true);
+    });
+
+    it("un rebond du bas ne change pas l'état d'une barre visible", () => {
+      const shown = run(initialVisibility, [3]);
+      expect(run(shown, [4300, 4200], { scrollHeight: 5000 }).hidden).toBe(
+        false,
+      );
+    });
+
+    it("sur une page de moins de deux écrans, le rebond du bas ne la fait pas revenir", () => {
+      // max = 600 < une hauteur d'écran : le bas de page est aussi « le haut » selon la règle des 800 px
+      const short = { scrollHeight: 1400 };
+      const state = run(initialVisibility, [100, 400, 600], short);
+      expect(state.hidden).toBe(true);
+      expect(run(state, [640, 620, 600], short).hidden).toBe(true);
+    });
+
+    it("une vraie remontée après le rebond fait revenir la barre dans le premier écran", () => {
+      const short = { scrollHeight: 1400 };
+      const state = run(initialVisibility, [100, 400, 600], short);
+      expect(run(state, [640, 600, 560, 500], short).hidden).toBe(false);
+    });
+
+    it("rebond du haut (scrollY < 0) puis retour : la barre reste visible, mesure remise au haut", () => {
+      const state = run(initialVisibility, [100, 300]);
+      const top = run(state, [-30, -10, 0]);
+      expect(top.hidden).toBe(false);
+      expect(run(top, [5]).hidden).toBe(false);
+      expect(run(top, [9]).hidden).toBe(true);
+    });
+  });
 });

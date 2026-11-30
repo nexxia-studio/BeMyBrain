@@ -98,6 +98,46 @@ describe("useTabBarVisibility", () => {
     expect(result.current).toBe(false);
   });
 
+  it("rebond élastique du bas : la barre cachée ne revient pas (page de moins de deux écrans)", () => {
+    const { result } = renderHook(() => useTabBarVisibility());
+    const page = { height: 800, scrollHeight: 1400 }; // max = 600 < une hauteur d'écran
+
+    scrollTo(300, page);
+    scrollTo(600, page);
+    expect(result.current).toBe(true);
+
+    // dépassement puis retour, le retour arrive après la fenêtre de geste (sans geste)
+    scrollTo(650, page);
+    scrollTo(630, { ...page, gesture: false });
+    scrollTo(600, { ...page, gesture: false });
+    expect(result.current).toBe(true);
+  });
+
+  it("rebond du haut (scrollY < 0) puis retour : barre visible, puis se recache normalement", () => {
+    const { result } = renderHook(() => useTabBarVisibility());
+    scrollTo(100);
+    scrollTo(300);
+    expect(result.current).toBe(true);
+    scrollTo(-40);
+    expect(result.current).toBe(false);
+    scrollTo(-10, { gesture: false });
+    scrollTo(0, { gesture: false });
+    expect(result.current).toBe(false);
+    scrollTo(200);
+    expect(result.current).toBe(true);
+  });
+
+  it("une vraie remontée après le rebond du bas fait revenir la barre dans le premier écran", () => {
+    const { result } = renderHook(() => useTabBarVisibility());
+    const page = { height: 800, scrollHeight: 1400 };
+    scrollTo(300, page);
+    scrollTo(600, page);
+    scrollTo(650, page);
+    scrollTo(600, { ...page, gesture: false });
+    scrollTo(500, page);
+    expect(result.current).toBe(false);
+  });
+
   it("reste visible quand la page ne défile pas", () => {
     const { result } = renderHook(() => useTabBarVisibility());
     scrollTo(50, { scrollHeight: 800 });
