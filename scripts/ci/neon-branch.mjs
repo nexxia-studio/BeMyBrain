@@ -33,9 +33,13 @@ const FAILED = new Set(["failed", "error", "cancelled"]);
 const POLL_MS = 2_000;
 const POLL_LIMIT = 90; // 3 min
 const LOCKED_RETRIES = 5;
+// 422 sur POST /branches : vu quand 4 parts créent ensemble une branche depuis le même parent (run 46533385613).
+// Réessai borné (3 tentatives en tout), attente croissante + jitter pour que les parts ne repartent pas ensemble.
+const CREATE_ATTEMPTS = 3;
+const CREATE_BACKOFF_MS = 5_000;
 
 /**
- * @typedef {{ apiKey: string, projectId: string, fetch: typeof fetch, sleep?: (ms: number) => Promise<void>, randomPassword?: () => string }} Api
+ * @typedef {{ apiKey: string, projectId: string, fetch: typeof fetch, sleep?: (ms: number) => Promise<void>, random?: () => number, randomPassword?: () => string }} Api
  * @typedef {{ id: string, name: string, default?: boolean, protected?: boolean }} Branch
  * @typedef {{ id: string, status: string }} Operation
  */
@@ -76,10 +80,12 @@ export function redactPath(path) {
 
 /**
  * @param {Api} api @param {string} path @param {RequestInit} [init]
- * @param {{ allowNotFound?: boolean }} [options] 404 → null au lieu d'une erreur.
+ * @param {{ allowNotFound?: boolean, retryUnprocessable?: boolean }} [options] 404 → null au lieu d'une erreur ;
+ * retryUnprocessable : 422 réessayé (3 tentatives, attente croissante avec jitter), corps jamais lu.
  */
 async function call(api, path, init = {}, options = {}) {
   const sleep = api.sleep ?? defaultSleep;
+  let unprocessable = 0;
   for (let attempt = 0; ; attempt++) {
     const response = await api.fetch(
       `${API}/projects/${api.projectId}${path}`,
@@ -95,6 +101,16 @@ async function call(api, path, init = {}, options = {}) {
     // 423 : projet verrouillé par une opération en cours (doc Neon « Operations ») → réessai.
     if (response.status === 423 && attempt < LOCKED_RETRIES) {
       await sleep(POLL_MS * 2 ** attempt);
+      continue;
+    }
+    if (
+      response.status === 422 &&
+      options.retryUnprocessable &&
+      unprocessable < CREATE_ATTEMPTS - 1
+    ) {
+      const jitter = (api.random ?? Math.random)() * CREATE_BACKOFF_MS;
+      await sleep(CREATE_BACKOFF_MS * 2 ** unprocessable + jitter);
+      unprocessable++;
       continue;
     }
     if (response.status === 404 && options.allowNotFound) return null;
@@ -211,17 +227,22 @@ export async function createBranch(api, options) {
   } else {
     const parent = await findBranch(api, options.parent);
     if (!parent) throw new Error("Branche parente introuvable.");
-    const { branch, operations } = await call(api, "/branches", {
-      method: "POST",
-      body: JSON.stringify({
-        branch: {
-          name: options.name,
-          parent_id: parent.id,
-          ...(options.expiresAt ? { expires_at: options.expiresAt } : {}),
-        },
-        endpoints: [{ type: "read_write" }],
-      }),
-    });
+    const { branch, operations } = await call(
+      api,
+      "/branches",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          branch: {
+            name: options.name,
+            parent_id: parent.id,
+            ...(options.expiresAt ? { expires_at: options.expiresAt } : {}),
+          },
+          endpoints: [{ type: "read_write" }],
+        }),
+      },
+      { retryUnprocessable: true },
+    );
     branchId = branch.id;
     await waitForOperations(api, operations);
   }
@@ -493,7 +514,9 @@ export async function run(argv, env, io) {
     return;
   }
   if (command !== "create")
-    throw new Error("Commande inconnue : create, trust, allow-sign-up ou delete.");
+    throw new Error(
+      "Commande inconnue : create, trust, allow-sign-up ou delete.",
+    );
 
   const ownerEnv = option(args, "--owner-env");
   const appEnv = option(args, "--app-env");
