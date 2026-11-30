@@ -67,7 +67,8 @@ export function cleanProductTitle(
     );
   };
 
-  let title = raw.replace(/\s+/gu, " ").trim();
+  // Borne propre à la fonction (exportée) : les regex de fin de chaîne restent bornées quel que soit l'appelant.
+  let title = raw.slice(0, 2000).replace(/\s+/gu, " ").trim();
 
   // « Amazon.fr : Produit » : nom du site en tête, suivi de deux-points.
   const lead = /^([^:]{3,30}?)\s*:\s+(.+)$/u.exec(title);
