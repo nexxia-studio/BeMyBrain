@@ -237,7 +237,10 @@ async function renameCategory(page: Page, from: string, to: string) {
 async function deleteCategory(page: Page, name: string) {
   await categoryRowButton(page, fr.categories.manager.remove, name).click();
   await manager(page)
-    .getByRole("button", { name: fr.categories.manager.removeConfirm })
+    .getByRole("button", {
+      name: fr.categories.manager.removeConfirm,
+      exact: true,
+    })
     .click();
   await expect(
     categoryRowButton(page, fr.categories.manager.remove, name),
@@ -271,8 +274,8 @@ test("créer, renommer et supprimer une catégorie : les souhaits passent en « 
       categoryRowButton(page, fr.categories.manager.rename, garden),
     ).toBeVisible();
 
+    renamed = true; // avant l'appel : un renommage enregistré puis un échec d'attente doit être défait
     await renameCategory(page, tech, "Électronique");
-    renamed = true;
     await page.keyboard.press("Escape");
     await expect(manager(page)).toHaveCount(0);
 
@@ -293,7 +296,10 @@ test("créer, renommer et supprimer une catégorie : les souhaits passent en « 
     await categoryRowButton(page, fr.categories.manager.remove, garden).click();
     await expect(manager(page).getByText(/1 envie passera en/)).toBeVisible();
     await manager(page)
-      .getByRole("button", { name: fr.categories.manager.removeConfirm })
+      .getByRole("button", {
+      name: fr.categories.manager.removeConfirm,
+      exact: true,
+    })
       .click();
     await expect(
       categoryRowButton(page, fr.categories.manager.remove, garden),
@@ -316,7 +322,16 @@ test("créer, renommer et supprimer une catégorie : les souhaits passent en « 
     ) {
       await deleteCategory(page, garden);
     }
-    if (renamed) await renameCategory(page, "Électronique", tech);
+    if (
+      renamed &&
+      (await categoryRowButton(
+        page,
+        fr.categories.manager.rename,
+        "Électronique",
+      ).count()) > 0
+    ) {
+      await renameCategory(page, "Électronique", tech);
+    }
   }
 });
 
