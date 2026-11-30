@@ -1,0 +1,61 @@
+# E2E complets (BRAIN-75) : toute la suite sauf @ably, sur sa propre branche Neon éphémère (fille de `test`, TTL 3 h).
+# Déclencheurs : chaque nuit sur main, à la main, et sur une PR portant le label `e2e-complet`.
+# Jamais `pull_request_target` : le code de la PR tourne avec des secrets seulement si elle vient du dépôt.
+# Sur `schedule`, le checkout est la branche par défaut (main).
+name: E2E complets
+
+on:
+  schedule:
+    - cron: "0 2 * * *"
+  workflow_dispatch:
+  pull_request:
+    types: [labeled, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-complet-${{ github.event.pull_request.number || github.ref }}
+  # Un nouveau push sur une PR annule le run précédent ; jamais sur main ni sur le cron.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  e2e:
+    name: E2E complets
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'e2e-complet')
+    uses: ./.github/workflows/e2e.yml
+    with:
+      ci_branch: ci/e2e-${{ github.run_id }}
+      suite: full
+      create_branch: true
+    secrets:
+      NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+      NEON_PROJECT_ID: ${{ secrets.NEON_PROJECT_ID }}
+
+  delete-ci-branch:
+    name: Supprimer la branche Neon du run
+    needs: e2e
+    # Même en échec ou annulation. PR de fork : aucune branche créée, pas de secret.
+    if: >-
+      always()
+      && (github.event_name != 'pull_request'
+      || (github.event.pull_request.head.repo.full_name == github.repository
+      && contains(github.event.pull_request.labels.*.name, 'e2e-complet')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      # Script sans dépendance : pas d'installation. Branche absente : rien à faire.
+      - name: Supprimer la branche Neon du run
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          NEON_PROJECT_ID: ${{ secrets.NEON_PROJECT_ID }}
+          CI_BRANCH: ci/e2e-${{ github.run_id }}
+          NODE_OPTIONS: ""
+          BASH_ENV: ""
+        run: node scripts/ci/neon-branch.mjs delete "$CI_BRANCH"

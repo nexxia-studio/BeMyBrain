@@ -103,156 +103,21 @@ jobs:
           --guest-env DATABASE_TEST_GUEST_URL
       - run: pnpm test
 
+  # E2E de fumée (@smoke) : logique dans e2e.yml, partagée avec e2e-complet.yml. Même branche Neon que le job `tests`
+  # (CI_BRANCH) : `create` la retrouve. Un job d'appel (`uses:`) n'accepte pas `continue-on-error` (clés admises :
+  # name, uses, with, secrets, needs, if, permissions, concurrency, strategy) : la non-bloquance est portée par les
+  # étapes de test de e2e.yml (`continue-on-error` en smoke). Le check « e2e » n'est pas dans les checks requis.
   e2e:
-    name: E2E (branche Neon éphémère)
+    name: E2E
     needs: tests
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    # raccourci: non bloquant tant que le job n'a pas été vu vert en CI (BRAIN-75, tâche 3) — retirer
-    # `continue-on-error` dès qu'il a passé au vert une fois.
-    continue-on-error: true
-    # Même branche Neon que le job `tests` (CI_BRANCH) : `create` la retrouve et réinitialise ses mots de passe.
-    # Elle peut avoir été recréée sans les migrations de la PR : `pnpm db:migrate` les rejoue (idempotent).
-    # Mêmes règles que `tests` : NEON_API_KEY seulement dans l'étape de création, avant pnpm install.
-    steps:
-      - name: Refuser une PR de fork
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
-        env:
-          NODE_OPTIONS: ""
-          BASH_ENV: ""
-        run: |
-          echo "::error::PR de fork : pas d'accès à Neon, e2e impossibles. Reprendre la branche dans le dépôt."
-          exit 1
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24
-          cache: pnpm
-      # URL propriétaire (DATABASE_URL : seed et compte e2e), app_backend (DATABASE_AUTHENTICATED_URL : l'app)
-      # et NEON_AUTH_* de la branche. Pas de domaine de confiance : `neon-branch.mjs trust` refuse une origine http,
-      # et localhost reste à prouver (voir la PR).
-      - name: Retrouver la branche Neon du run
-        env:
-          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
-          NEON_PROJECT_ID: ${{ secrets.NEON_PROJECT_ID }}
-          NEON_PARENT_BRANCH: ${{ vars.NEON_CI_PARENT_BRANCH || 'test' }}
-          NEON_DATABASE: ${{ vars.NEON_DATABASE }}
-          NEON_OWNER_ROLE: ${{ vars.NEON_OWNER_ROLE }}
-          NODE_OPTIONS: ""
-          BASH_ENV: ""
-        run: |
-          node scripts/ci/neon-branch.mjs create "$CI_BRANCH" --owner-env DATABASE_URL --app-env DATABASE_AUTHENTICATED_URL --auth-env --ttl-hours 2
-          # Neon Auth de la branche, copié de `test`, interdit l'inscription (EMAIL_PASSWORD_SIGN_UP_DISABLED) :
-          # autorisée sur cette branche éphémère seulement, pour créer le compte e2e (BRAIN-75).
-          node scripts/ci/neon-branch.mjs allow-sign-up "$CI_BRANCH"
-      # Plus aucun secret d'API dans ce job à partir d'ici.
-      - run: pnpm install --frozen-lockfile
-      # La branche du run peut être recréée sans les migrations de la PR : les appliquer (DATABASE_URL = branche du run).
-      - name: Migrer la branche du run
-        env:
-          NODE_OPTIONS: ""
-          BASH_ENV: ""
-        run: pnpm db:migrate
-      # app_guest : mot de passe réinitialisé par la réutilisation de la branche, reposé par ALTER ROLE.
-      - name: Poser le mot de passe d'app_guest sur la branche du run
-        env:
-          NODE_OPTIONS: ""
-          BASH_ENV: ""
-        run: >
-          node scripts/ci/guest-password.mjs
-          --owner-env DATABASE_URL
-          --guest-env DATABASE_GUEST_URL
-      # Compte e2e (E2E_USER_EMAIL, E2E_USER_PASSWORD, SEED_OWNER_USER_ID masqués), puis son workspace.
-      - name: Créer le compte e2e
-        env:
-          NODE_OPTIONS: ""
-          BASH_ENV: ""
-        run: node scripts/ci/e2e-account.mjs --owner-env DATABASE_URL --origin http://localhost:3100
-      - name: Créer le workspace du compte e2e
-        env:
-          NODE_OPTIONS: ""
-          BASH_ENV: ""
-        run: pnpm exec tsx scripts/seed.ts
-      - name: Générer le secret de cookie Neon Auth
-        env:
-          NODE_OPTIONS: ""
-          BASH_ENV: ""
-        run: |
-          secret="$(openssl rand -hex 32)"
-          echo "::add-mask::$secret"
-          echo "NEON_AUTH_COOKIE_SECRET=$secret" >> "$GITHUB_ENV"
-      # Clé de chiffrement des jetons de partage (base64, 32 octets) : « Lien réaffiché ». ABLY_API_KEY n'est
-      # PAS posée : les scénarios @ably sont exclus plus bas.
-      - name: Générer la clé des jetons de partage
-        env:
-          NODE_OPTIONS: ""
-          BASH_ENV: ""
-        run: |
-          key="$(openssl rand -base64 32)"
-          echo "::add-mask::$key"
-          echo "SHARE_TOKEN_KEY=$key" >> "$GITHUB_ENV"
-      - name: Construire l'app
-        env:
-          NODE_OPTIONS: ""
-          BASH_ENV: ""
-        run: pnpm build
-      # WebKit inutile : en http local, le projet mobile tourne sous Chromium (playwright.config.ts).
-      - name: Installer Chromium
-        env:
-          NODE_OPTIONS: ""
-          BASH_ENV: ""
-        run: pnpm exec playwright install --with-deps chromium
-      # Binaire lancé directement (pas par pnpm) pour que le PID noté soit celui du serveur. Journal hors
-      # artefacts. Attente bornée : 60 essais d'une seconde.
-      - name: Démarrer le serveur de production
-        env:
-          NODE_OPTIONS: ""
-          BASH_ENV: ""
-        run: |
-          # `env -u DATABASE_URL` : l'app ne doit voir que DATABASE_AUTHENTICATED_URL (rôle app_backend), jamais
-          # l'URL propriétaire de la branche (qui contourne la RLS).
-          env -u DATABASE_URL ./node_modules/.bin/next start -p 3100 > "$RUNNER_TEMP/next.log" 2>&1 &
-          echo $! > "$RUNNER_TEMP/next.pid"
-          for _ in $(seq 1 60); do
-            if curl -s -o /dev/null http://localhost:3100/login; then exit 0; fi
-            sleep 1
-          done
-          echo "::error::Le serveur n'a pas répondu en 60 s."
-          exit 1
-      # Deux passes (docs/gotchas.md) : langue seule après les autres, sans refaire ses dépendances.
-      - name: E2E ordinateur et mobile
-        env:
-          E2E_BASE_URL: http://localhost:3100
-          NODE_OPTIONS: ""
-          BASH_ENV: ""
-        run: pnpm e2e --workers=1 --retries=0 --project=desktop --project=mobile --grep-invert @ably
-      - name: E2E langue
-        env:
-          E2E_BASE_URL: http://localhost:3100
-          NODE_OPTIONS: ""
-          BASH_ENV: ""
-        run: pnpm e2e --workers=1 --retries=0 --project=langue --no-deps --grep-invert @ably
-      # Fin du journal du serveur, hôte, URL et mots de passe masqués par sed.
-      - name: Journal du serveur (échec)
-        if: failure()
-        env:
-          NODE_OPTIONS: ""
-          BASH_ENV: ""
-        run: |
-          if [ -f "$RUNNER_TEMP/next.log" ]; then
-            tail -n 80 "$RUNNER_TEMP/next.log" | sed -E 's#postgres(ql)?://[^ ]*#[url masquée]#g; s#(password[^:=]*[:=] *)[^ ,}]*#\1[masqué]#g; s#ep-[a-z0-9-]+[a-z0-9.-]*#[hôte masqué]#g'
-          fi
-      - name: Arrêter le serveur
-        if: always()
-        env:
-          NODE_OPTIONS: ""
-          BASH_ENV: ""
-        run: |
-          if [ -f "$RUNNER_TEMP/next.pid" ]; then kill "$(cat "$RUNNER_TEMP/next.pid")" || true; fi
-      # Aucun rapport ni artefact envoyé : journaux et captures peuvent porter des données de la branche.
+    uses: ./.github/workflows/e2e.yml
+    with:
+      ci_branch: ci/run-${{ github.run_id }}
+      suite: smoke
+      create_branch: false
+    secrets:
+      NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+      NEON_PROJECT_ID: ${{ secrets.NEON_PROJECT_ID }}
 
   delete-ci-branch:
     name: Supprimer la branche Neon du run

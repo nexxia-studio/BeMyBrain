@@ -75,19 +75,96 @@ describe("app_guest en CI", () => {
 describe("job e2e de la CI (BRAIN-75)", () => {
   const ci = workflow("ci.yml");
   const e2e = job(ci, "e2e");
+
+  it("appelle le workflow réutilisable en smoke, après tests, sur la branche du run", () => {
+    expect(e2e).toMatch(/\n {4}needs: tests\n/);
+    expect(e2e).toMatch(/\n {4}uses: \.\/\.github\/workflows\/e2e\.yml\n/);
+    expect(e2e).toMatch(
+      /\n {6}ci_branch: ci\/run-\$\{\{ github\.run_id \}\}\n/,
+    );
+    expect(e2e).toMatch(/\n {6}suite: smoke\n/);
+    expect(e2e).toMatch(/\n {6}create_branch: false\n/);
+  });
+
+  it("ne porte pas continue-on-error (interdit sur un job d'appel) et ne passe que les deux secrets Neon", () => {
+    expect(e2e).not.toMatch(/\n {4}continue-on-error:/);
+    expect(e2e).not.toContain("secrets: inherit");
+    expect([...e2e.matchAll(/secrets\.(\w+)/g)].map((m) => m[1])).toEqual([
+      "NEON_API_KEY",
+      "NEON_PROJECT_ID",
+    ]);
+  });
+
+  it("delete-ci-branch attend tests ET e2e", () => {
+    expect(job(ci, "delete-ci-branch")).toMatch(
+      /\n {4}needs: \[tests, e2e\]\n/,
+    );
+  });
+});
+
+/** Conventions communes aux workflows qui lancent les e2e sur une branche Neon éphémère. */
+describe.each(["e2e.yml", "e2e-complet.yml"])("conventions de %s", (name) => {
+  const source = workflow(name);
+
+  it("permissions contents: read seules, jamais pull_request_target ni artefact", () => {
+    expect(source).toMatch(/\npermissions:\n {2}contents: read\n/);
+    const code = source.replace(/^\s*#.*$/gm, "");
+    expect(code).not.toMatch(/pull_request_target|workflow_run/);
+    expect(code).not.toMatch(/upload-artifact|download-artifact/);
+    expect(source).not.toMatch(/write-all|: write/);
+  });
+
+  it("n'utilise ni secrets: inherit ni vars.* hors noms Neon anodins", () => {
+    expect(source).not.toContain("secrets: inherit");
+    const used = [...source.matchAll(/\bvars\.(\w+)/g)].map((m) => m[1]);
+    expect(
+      used.filter(
+        (v) =>
+          ![
+            "NEON_CI_PARENT_BRANCH",
+            "NEON_DATABASE",
+            "NEON_OWNER_ROLE",
+          ].includes(v ?? ""),
+      ),
+    ).toEqual([]);
+  });
+});
+
+describe("workflow réutilisable e2e.yml", () => {
+  const source = workflow("e2e.yml");
+  const e2e = job(source, "e2e");
   const at = (text: string) => e2e.indexOf(text);
 
-  it("attend tests, refuse une PR de fork et reste non bloquant tant qu'il n'a pas été vu vert", () => {
-    expect(e2e).toMatch(/\n {4}needs: tests\n/);
-    expect(e2e).toMatch(/\n {4}name: E2E \(branche Neon éphémère\)\n/);
-    expect(e2e).toMatch(/\n {4}timeout-minutes: 45\n/);
+  it("déclare workflow_call avec ses trois entrées et les deux seuls secrets Neon", () => {
+    const head = source.slice(0, source.indexOf("\njobs:\n"));
+
+    expect(head).toMatch(/\non:\n {2}workflow_call:\n/);
+    for (const input of ["ci_branch", "suite", "create_branch"])
+      expect(head).toMatch(new RegExp(`\\n {6}${input}:\\n`));
+    expect(head).toMatch(/create_branch:[\s\S]*?type: boolean/);
+    expect(head).toMatch(/\n {6}NEON_API_KEY:\n/);
+    expect(head).toMatch(/\n {6}NEON_PROJECT_ID:\n/);
+    expect([...source.matchAll(/secrets\.(\w+)/g)].map((m) => m[1])).toEqual([
+      "NEON_API_KEY",
+      "NEON_PROJECT_ID",
+    ]);
+  });
+
+  it("refuse une PR de fork en première étape", () => {
     expect(e2e).toContain("head.repo.full_name != github.repository");
-    expect(e2e).toMatch(/\n {4}continue-on-error: true\n/);
+    expect(at("- name: Refuser une PR de fork")).toBeLessThan(
+      at("actions/checkout@"),
+    );
+  });
+
+  it("délai de 15 min en smoke, 60 min en full", () => {
+    expect(e2e).toMatch(
+      /\n {4}timeout-minutes: \$\{\{ inputs\.suite == 'full' && 60 \|\| 15 \}\}\n/,
+    );
   });
 
   it("la clé d'API Neon n'existe que dans l'étape de création, avant pnpm install", () => {
     expect(e2e.match(/secrets\./g)).toHaveLength(2);
-    expect(at("secrets.NEON_API_KEY")).toBeGreaterThan(-1);
     expect(e2e.lastIndexOf("secrets.NEON_PROJECT_ID")).toBeLessThan(
       at("- run: pnpm install --frozen-lockfile"),
     );
@@ -98,14 +175,22 @@ describe("job e2e de la CI (BRAIN-75)", () => {
     expect(e2e).toContain("--auth-env");
   });
 
-  it("chaque étape à secret ou à script de CI vide NODE_OPTIONS et BASH_ENV", () => {
+  it("les entrées passent par l'environnement, jamais interpolées dans un script", () => {
+    const runs = [
+      ...e2e.matchAll(/\n {8}run: [|>]?\n?([\s\S]*?)(?=\n {6}- |\n {6}# |$)/g),
+    ];
+
+    expect(runs.length).toBeGreaterThan(10);
+    for (const [block] of runs) expect(block).not.toContain("${{");
+    expect(e2e).toContain("CI_BRANCH: ${{ inputs.ci_branch }}");
+  });
+
+  it("chaque étape à commande vide NODE_OPTIONS et BASH_ENV", () => {
     const steps = e2e
       .split("\n      - ")
-      .filter((step) =>
-        /\bnode scripts\/ci\/|openssl|tsx scripts\/seed/.test(step),
-      );
+      .filter((step) => /\n {8}run:/.test(step));
 
-    expect(steps.length).toBeGreaterThanOrEqual(5);
+    expect(steps.length).toBeGreaterThanOrEqual(14);
     for (const step of steps) {
       expect(step).toContain('NODE_OPTIONS: ""');
       expect(step).toContain('BASH_ENV: ""');
@@ -114,7 +199,7 @@ describe("job e2e de la CI (BRAIN-75)", () => {
 
   it("autorise l'inscription sur la branche du run, dans l'étape à clé d'API, avant pnpm install", () => {
     const step = e2e.slice(
-      at("- name: Retrouver la branche Neon du run"),
+      at("- name: Créer ou retrouver la branche Neon du run"),
       at("- run: pnpm install"),
     );
 
@@ -123,24 +208,9 @@ describe("job e2e de la CI (BRAIN-75)", () => {
       step.indexOf("allow-sign-up"),
     );
     expect(e2e.match(/allow-sign-up/g)).toHaveLength(1);
-    expect(e2e.lastIndexOf("allow-sign-up")).toBeLessThan(
-      at("- run: pnpm install"),
-    );
   });
 
-  it("chaque étape à commande (hors install) vide NODE_OPTIONS et BASH_ENV", () => {
-    const steps = e2e
-      .split("\n      - ")
-      .filter((step) => /\n {8}run:/.test(step));
-
-    expect(steps.length).toBeGreaterThanOrEqual(12);
-    for (const step of steps) {
-      expect(step).toContain('NODE_OPTIONS: ""');
-      expect(step).toContain('BASH_ENV: ""');
-    }
-  });
-
-  it("enchaîne : branche, install, app_guest, compte e2e, seed, secret de cookie, build, serveur, e2e", () => {
+  it("enchaîne : branche, install, migration, app_guest, compte e2e, seed, secrets, build, serveur, e2e, durées", () => {
     const order = [
       "scripts/ci/neon-branch.mjs create",
       "- run: pnpm install --frozen-lockfile",
@@ -154,6 +224,7 @@ describe("job e2e de la CI (BRAIN-75)", () => {
       "next start -p 3100",
       "--project=desktop --project=mobile",
       "--project=langue --no-deps",
+      "scripts/ci/e2e-durations.mjs",
     ].map(at);
 
     expect(order.every((index) => index > -1)).toBe(true);
@@ -162,41 +233,62 @@ describe("job e2e de la CI (BRAIN-75)", () => {
     expect(e2e).toContain("E2E_BASE_URL: http://localhost:3100");
   });
 
-  it("lance next start sans l'URL propriétaire, exclut les scénarios @ably et masque la clé de partage", () => {
+  it("lance next start sans l'URL propriétaire et masque la clé de partage et le secret de cookie", () => {
     expect(e2e).toMatch(
       /env -u DATABASE_URL \.\/node_modules\/\.bin\/next start/,
     );
     expect(e2e).not.toContain("ABLY_API_KEY=");
-    expect(e2e.match(/--grep-invert @ably/g)).toHaveLength(2);
-    const step = e2e.slice(
-      at("openssl rand -base64 32"),
-      at("- run: pnpm build"),
-    );
-    expect(step.indexOf("::add-mask::")).toBeGreaterThan(-1);
-    expect(step.indexOf("::add-mask::")).toBeLessThan(
-      step.indexOf("GITHUB_ENV"),
-    );
+    for (const [from, to] of [
+      ["openssl rand -base64 32", "- name: Construire l'app"],
+      ["openssl rand -hex 32", "- name: Générer la clé des jetons"],
+    ] as const) {
+      const step = e2e.slice(at(from), at(to));
+      expect(step.indexOf("::add-mask::")).toBeGreaterThan(-1);
+      expect(step.indexOf("::add-mask::")).toBeLessThan(
+        step.indexOf("GITHUB_ENV"),
+      );
+    }
   });
 
-  it("affiche la fin du journal du serveur en cas d'échec, masquée", () => {
+  it("smoke : @smoke, sans nouvelle tentative ; full : tout sauf @ably ; les deux passes excluent @ably", () => {
+    expect(e2e.match(/--grep-invert @ably/g)).toHaveLength(2);
+    expect(e2e.match(/--retries=0 --grep @smoke/g)).toHaveLength(2);
+    expect(e2e.match(/if \[ "\$SUITE" = smoke \]/g)).toHaveLength(2);
+    expect(e2e).toContain("--workers=1");
+    expect(e2e).toContain("--project=langue --no-deps");
+  });
+
+  it("smoke non bloquant au niveau de l'étape (un job d'appel n'a pas continue-on-error), jamais en full", () => {
+    expect(source).not.toMatch(/\n {4}continue-on-error:/);
+    expect(
+      e2e.match(/continue-on-error: \$\{\{ inputs\.suite == 'smoke' \}\}/g),
+    ).toHaveLength(2);
+    expect(e2e).not.toMatch(/continue-on-error: true/);
+  });
+
+  it("écrit les durées par le reporter json en ligne de commande, lues en always()", () => {
+    expect(e2e.match(/--reporter=github,json/g)).toHaveLength(2);
+    expect(
+      e2e.match(/PLAYWRIGHT_JSON_OUTPUT_NAME: \$\{\{ runner\.temp \}\}\//g),
+    ).toHaveLength(2);
+    const step = e2e.slice(at("- name: Durées des e2e"), at("- name: Journal"));
+    expect(step).toContain("if: always()");
+    expect(step).toContain("node scripts/ci/e2e-durations.mjs");
+    expect(step).not.toMatch(/secrets\./);
+  });
+
+  it("affiche la fin du journal du serveur en cas d'échec (même non bloquant), masquée", () => {
     const step = e2e.slice(
       at("- name: Journal du serveur (échec)"),
       e2e.lastIndexOf("- name: Arrêter le serveur"),
     );
 
-    expect(step).toContain("if: failure()");
+    expect(step).toContain("failure()");
+    expect(step).toContain("steps.e2e_desktop.outcome == 'failure'");
+    expect(step).toContain("steps.e2e_langue.outcome == 'failure'");
     expect(step).toContain("tail -n");
     expect(step).toContain("[url masquée]");
     expect(step).toContain("[hôte masqué]");
-  });
-
-  it("masque le secret de cookie avant de l'écrire dans GITHUB_ENV", () => {
-    const step = e2e.slice(at("openssl rand -hex 32"), at("- run: pnpm build"));
-
-    expect(step.indexOf("::add-mask::")).toBeGreaterThan(-1);
-    expect(step.indexOf("::add-mask::")).toBeLessThan(
-      step.indexOf("GITHUB_ENV"),
-    );
   });
 
   it("arrête le serveur par son PID, même en échec, jamais par pkill", () => {
@@ -206,14 +298,63 @@ describe("job e2e de la CI (BRAIN-75)", () => {
     expect(stop).toContain("if: always()");
     expect(stop).toMatch(/kill "\$\(cat /);
   });
+});
 
-  it("n'envoie aucun rapport ni artefact (les journaux et captures peuvent porter des secrets)", () => {
-    expect(e2e).not.toContain("upload-artifact");
+describe("workflow e2e-complet.yml", () => {
+  const source = workflow("e2e-complet.yml");
+  const call = job(source, "e2e");
+  const cleanup = job(source, "delete-ci-branch");
+
+  it("se déclenche la nuit sur main (cron), à la main et sur label de PR", () => {
+    const on = source.slice(
+      source.indexOf("\non:\n"),
+      source.indexOf("\npermissions:"),
+    );
+
+    expect(on).toMatch(/schedule:\n {4}- cron: "\d+ \d+ \* \* \*"/);
+    expect(on).toContain("workflow_dispatch:");
+    expect(on).toMatch(
+      /pull_request:\n {4}types: \[labeled, synchronize, reopened\]/,
+    );
+    expect(on).not.toContain("push:");
   });
 
-  it("delete-ci-branch attend tests ET e2e", () => {
-    expect(job(ci, "delete-ci-branch")).toMatch(
-      /\n {4}needs: \[tests, e2e\]\n/,
+  it("n'exécute une PR que si elle porte le label e2e-complet", () => {
+    expect(call).toContain(
+      "if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'e2e-complet')",
+    );
+  });
+
+  it("appelle e2e.yml en full, sur sa propre branche créée avec un TTL, secrets nommés", () => {
+    expect(call).toMatch(/\n {4}uses: \.\/\.github\/workflows\/e2e\.yml\n/);
+    expect(call).toMatch(
+      /\n {6}ci_branch: ci\/e2e-\$\{\{ github\.run_id \}\}\n/,
+    );
+    expect(call).toMatch(/\n {6}suite: full\n/);
+    expect(call).toMatch(/\n {6}create_branch: true\n/);
+    expect(call).not.toMatch(/\n {4}continue-on-error:/);
+    expect([...call.matchAll(/secrets\.(\w+)/g)].map((m) => m[1])).toEqual([
+      "NEON_API_KEY",
+      "NEON_PROJECT_ID",
+    ]);
+  });
+
+  it("supprime la branche en always(), sans installation, hors PR de fork", () => {
+    expect(cleanup).toMatch(/\n {4}needs: e2e\n/);
+    expect(cleanup).toContain("always()");
+    expect(cleanup).toContain(
+      "github.event.pull_request.head.repo.full_name == github.repository",
+    );
+    expect(cleanup).toContain('neon-branch.mjs delete "$CI_BRANCH"');
+    expect(cleanup).toContain("CI_BRANCH: ci/e2e-${{ github.run_id }}");
+    expect(cleanup).not.toMatch(/pnpm|npm |npx|corepack|cache:/);
+    expect(cleanup).toContain('NODE_OPTIONS: ""');
+    expect(cleanup).toContain('BASH_ENV: ""');
+  });
+
+  it("annule un run seulement sur une PR, groupé par PR ou par ref", () => {
+    expect(source).toMatch(
+      /\nconcurrency:\n {2}group: e2e-complet-\$\{\{ github\.event\.pull_request\.number \|\| github\.ref \}\}\n(?: {2}#.*\n)* {2}cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}\n/,
     );
   });
 });
