@@ -36,6 +36,9 @@ Pas de parcours utilisateur nouveau : la preuve est la CI de la PR (job `e2e` ve
 3. **BRAIN-56** : verrou en test Vitest qui lit les fichiers de `tests/db` (pas une règle eslint : plus simple à prouver sur un exemple fautif, même style que `tests/lint/server-actions.test.ts`).
 4. **BRAIN-51** : délai de connexion de 10 s (à ajuster) ; points 3 et 4 laissés au ticket, point 5 vérifié et consigné dans la PR.
 5. Aucune nouvelle dépendance.
+6. **Balayage des fixtures orphelines (BRAIN-62)** : écrit et testé en unitaire, mais NON branché dans Vitest ; son test de base bloquait en CI sans cause trouvée (voir `docs/gotchas.md`). `tests/db/delete-order-sweep.test.ts` verrouille la liste des tables.
+7. **Job e2e** : `continue-on-error`, `--retries=0`, 45 min ; il ne finit pas encore dans le délai. Création de compte par `allow-sign-up` (PATCH Neon Auth de la branche éphémère seulement) et `Origin: http://localhost:3100` sans domaine de confiance.
+8. **BRAIN-51** : le délai de connexion (10 s) devient une `DatabaseError` sans nouvelle tentative (une saturation du pool n'est pas une connexion perdue) ; points 3, 4 non faits, point 5 constaté seulement.
 
 ## Questions ouvertes
 - Neon Auth de la branche accepte-t-il l'inscription sans origine de confiance ni vérification d'e-mail ? À prouver par la CI (voir plan, tâche 3).
