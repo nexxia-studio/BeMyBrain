@@ -45,6 +45,8 @@ function isVariantPart(part: string): boolean {
 export function cleanProductTitle(
   raw: string,
   hints: ReadonlyArray<string | null | undefined> = [],
+  // `structured` : nom issu du JSON-LD, déjà propre ; on ne retire que le nom du site.
+  { structured = false }: { structured?: boolean } = {},
 ): string | null {
   const sites = hints.map((h) => norm(h ?? "")).filter((h) => h.length >= 3);
   const isSite = (segment: string) => {
@@ -71,6 +73,11 @@ export function cleanProductTitle(
     .map((s) => s.trim())
     .filter(Boolean);
   const kept = segments.filter((s) => !isSite(s));
+  if (structured) {
+    title = (kept.length > 0 ? kept : segments).join(" - ").trim();
+    title = title.replace(/(?:\s*(?:\.{2,}|…))+$/u, "").trim();
+    return title === "" ? null : title;
+  }
   title = (kept[0] ?? segments[0] ?? "").trim();
 
   title = title.replace(ACTION_PREFIX, "");
@@ -83,7 +90,15 @@ export function cleanProductTitle(
 
   // Couleur en fin de titre sans séparateur : « AirPods Max 2 Minuit » (deux mots restent au moins).
   let words = title.split(" ");
-  while (words.length > 2 && isColorWord(words[words.length - 1]))
+  // Pas de retrait si le titre contient « de », « en », « d' »… : « vin rouge », « bague en or » sont des noms.
+  const hasPreposition = words
+    .slice(0, -1)
+    .some((w) => /^(?:de|du|des|en|d['’].*|of|in|with|avec|au|aux)$/iu.test(w));
+  while (
+    !hasPreposition &&
+    words.length > 2 &&
+    isColorWord(words[words.length - 1])
+  )
     words = words.slice(0, -1);
   title = words.join(" ");
 

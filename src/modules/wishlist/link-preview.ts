@@ -383,7 +383,8 @@ function scanMeta(html: string): {
 // Entrée hostile : tout est borné (5 blocs, 100 000 caractères chacun, 500 nœuds, profondeur 6) ; le JSON est
 // analysé par JSON.parse seul, jamais évalué. Le résultat passe ensuite par previewTitle (cleanText, 120).
 
-const LD_SCRIPT = /<script\b[^>]*>/gi;
+// Balise bornée à 300 caractères : une balise sans `>` ne coûte jamais plus que cela par départ (pas de quadratique).
+const LD_SCRIPT = /<script\b[^>]{0,300}>/gi;
 const LD_MAX_BLOCKS = 5;
 const LD_MAX_CHARS = 100_000;
 const LD_MAX_NODES = 500;
@@ -459,16 +460,15 @@ export function extractProductTitle(
   const headEnd = html.search(/<\/head/i);
   const head = headEnd === -1 ? html : html.slice(0, headEnd);
   const { title: og, siteName } = scanMeta(html);
-  const titleTag = /<title\b[^>]*>([^<]{0,500})/i.exec(head);
-  let raw =
-    jsonLdProductName(head) ??
-    og ??
-    (titleTag ? decodeEntities(titleTag[1]) : null);
+  const titleTag = /<title\b[^>]{0,300}>([^<]{0,500})/i.exec(head);
+  const ld = jsonLdProductName(head);
+  const fallback = og ?? (titleTag ? decodeEntities(titleTag[1]) : null);
+  const raw = (ld ?? fallback)?.slice(0, 2000) ?? null;
   if (raw === null) return null;
-  raw = raw.slice(0, 2000);
   // Nom de domaine sans extension (« www.amazon.fr » → « amazon »).
   const label = pageHost.replace(/^www\./i, "").split(".")[0];
-  return cleanProductTitle(raw, [siteName, label]);
+  // Le name du Product est déjà propre : seul le nom du site est retiré (`structured`).
+  return cleanProductTitle(raw, [siteName, label], { structured: ld !== null });
 }
 
 function previewTitle(raw: string | null): string | null {

@@ -66,4 +66,30 @@ describe("cleanProductTitle", () => {
     expect(cleanProductTitle("   ", [])).toBeNull();
     expect(cleanProductTitle("Apple", ["Apple"])).toBe("Apple");
   });
+
+  it("ne retire pas une couleur qui fait partie du nom", () => {
+    expect(cleanProductTitle("Bouteille de vin rouge")).toBe(
+      "Bouteille de vin rouge",
+    );
+    expect(cleanProductTitle("Bague en or")).toBe("Bague en or");
+    expect(cleanProductTitle("Boîte d'or")).toBe("Boîte d'or");
+  });
+
+  it("nom structuré (JSON-LD) : seul le nom du site est retiré", () => {
+    const opts = { structured: true };
+    expect(
+      cleanProductTitle(
+        "Harry Potter - Tome 1 - L'école des sorciers",
+        [],
+        opts,
+      ),
+    ).toBe("Harry Potter - Tome 1 - L'école des sorciers");
+    expect(cleanProductTitle("Johnnie Walker Black", [], opts)).toBe(
+      "Johnnie Walker Black",
+    );
+    expect(cleanProductTitle("Lampe - Site", ["Site"], opts)).toBe("Lampe");
+    expect(cleanProductTitle("BILLY Bibliothèque, blanc", [], opts)).toBe(
+      "BILLY Bibliothèque, blanc",
+    );
+  });
 });

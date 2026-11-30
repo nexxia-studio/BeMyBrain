@@ -307,6 +307,23 @@ describe("fetchLinkPreview : redirections", () => {
     expect(result).toEqual({ ok: false });
   });
 
+  it("titre : JSON-LD avant og:title, nom du site de la page finale retiré", async () => {
+    handler = (req, res) => {
+      if (req.url === "/start") {
+        res.writeHead(301, { location: "https://autre.example.com/p" });
+        res.end();
+        return;
+      }
+      html(
+        `<head><meta property="og:title" content="Acheter un modèle OG - Autre"><script type="application/ld+json">{"@type":"Product","name":"AirPods Max 2 - Autre"}</script></head>`,
+      )(req, res);
+    };
+
+    const result = await fetchLinkPreview("https://shop.example.com/start", makeDeps());
+
+    expect(result).toMatchObject({ ok: true, title: "AirPods Max 2" });
+  });
+
   it("résout l'image contre l'URL finale après redirection", async () => {
     handler = (req, res) => {
       if (req.url === "/start") {
@@ -725,6 +742,28 @@ describe("extractProductTitle", () => {
     expect(extractProductTitle(ld(deep))).toBe("OG");
     const big = `{"@type":"Product","name":"${"x".repeat(150_000)}"}`;
     expect(extractProductTitle(ld(big))).toBe("OG");
+  });
+
+  it.each([
+    ["<script ", "script sans fin"],
+    ["<title ", "title sans fin"],
+    ['<script type="application/ld+json">', "JSON-LD sans fin"],
+    ['<script type="application/ld+json">{', "JSON-LD ouvert"],
+  ])("traite 512 Kio hostiles (%s) en temps borné", (unit) => {
+    const hostile = unit.repeat(Math.ceil((512 * 1024) / unit.length));
+    const start = performance.now();
+
+    extractProductTitle(hostile, "shop.example.com");
+
+    expect(performance.now() - start).toBeLessThan(1000);
+  });
+
+  it("garde un nom JSON-LD à plusieurs segments", () => {
+    expect(
+      extractProductTitle(
+        ld(`{"@type":"Product","name":"Harry Potter - Tome 1 - L'école des sorciers"}`),
+      ),
+    ).toBe("Harry Potter - Tome 1 - L'école des sorciers");
   });
 
   it("retire le nom du domaine en tête (Amazon.fr :)", () => {
