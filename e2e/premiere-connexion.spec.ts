@@ -80,7 +80,7 @@ test.beforeEach(async ({ context }) => {
 test.describe("ordinateur (1440 px)", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test("se connecte et arrive sur le tableau de bord bento de son workspace", async ({
+  test("@smoke se connecte et arrive sur le tableau de bord bento de son workspace", async ({
     page,
   }) => {
     const violations = await watchCspViolations(page);

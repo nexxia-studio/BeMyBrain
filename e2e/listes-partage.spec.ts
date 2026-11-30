@@ -209,7 +209,7 @@ test("l'URL /lists/shopping demande une connexion sans session", async ({
 });
 
 // Scénario 4, première moitié : lien, QR et Copier ; même lien à la réouverture (« le lendemain »).
-test("la feuille Partager crée le lien, son QR et Copier, et les réaffiche à la réouverture", async ({
+test("@smoke la feuille Partager crée le lien, son QR et Copier, et les réaffiche à la réouverture", async ({
   page,
 }) => {
   await openOwnerList(page);

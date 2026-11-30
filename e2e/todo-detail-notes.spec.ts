@@ -24,7 +24,7 @@ test.afterEach(async ({ page }) => {
   await trashTasks(page, created.splice(0));
 });
 
-test("@desktop notes vides focalisées, puis corbeille en un seul clic", async ({
+test("@desktop @smoke notes vides focalisées, puis corbeille en un seul clic", async ({
   page,
 }) => {
   const title = uniqueTitle("Ranger le garage");

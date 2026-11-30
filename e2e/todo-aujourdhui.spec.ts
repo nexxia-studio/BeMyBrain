@@ -50,7 +50,7 @@ test.afterEach(async ({ page }) => {
   await trashTasks(page, created.splice(0));
 });
 
-test("la tuile Aujourd'hui montre la tâche en retard et celle du jour, pas celle de demain, et perd celle cochée", async ({
+test("@smoke la tuile Aujourd'hui montre la tâche en retard et celle du jour, pas celle de demain, et perd celle cochée", async ({
   page,
 }) => {
   const violations = await watchCspViolations(page);

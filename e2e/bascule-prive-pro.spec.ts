@@ -41,7 +41,7 @@ async function expectCookie(page: Page, name: string) {
 test.describe("ordinateur (1440 px)", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test("filtre sur Nexxia dans la barre latérale, recharge et retrouve le même état", async ({
+  test("@smoke filtre sur Nexxia dans la barre latérale, recharge et retrouve le même état", async ({
     page,
   }) => {
     const violations = await watchCspViolations(page);

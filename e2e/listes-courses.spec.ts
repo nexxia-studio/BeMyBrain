@@ -72,7 +72,7 @@ async function removeRow(page: Page, label: string) {
 const field = (page: Page) =>
   page.getByRole("textbox", { name: fr.shopping.quickAdd.label });
 
-test("ajout enchaîné de quatre articles, focus gardé", async ({ page }) => {
+test("@smoke ajout enchaîné de quatre articles, focus gardé", async ({ page }) => {
   await signIn(page);
   await page.goto("/lists/shopping");
   const input = field(page);
@@ -260,7 +260,7 @@ test("changer un article de rayon mémorise la correction", async ({ page }) => 
 });
 
 // « Vider les cochés » : la confirmation précède la suppression, puis seuls les cochés partent.
-test("vider les cochés demande confirmation puis ne supprime que les cochés", async ({
+test("@smoke vider les cochés demande confirmation puis ne supprime que les cochés", async ({
   page,
 }) => {
   await signIn(page);

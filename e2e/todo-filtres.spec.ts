@@ -29,7 +29,7 @@ test.afterEach(async ({ page }) => {
   await trashTasks(page, created.splice(0));
 });
 
-test("la liste suit le côté et l'espace filtrés, et montre les terminées seulement avec l'interrupteur", async ({
+test("@smoke la liste suit le côté et l'espace filtrés, et montre les terminées seulement avec l'interrupteur", async ({
   page,
 }) => {
   const violations = await watchCspViolations(page);

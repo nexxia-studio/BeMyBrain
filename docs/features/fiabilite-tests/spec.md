@@ -40,5 +40,15 @@ Pas de parcours utilisateur nouveau : la preuve est la CI de la PR (job `e2e` ve
 7. **Job e2e** : `continue-on-error`, `--retries=0`, 45 min ; il ne finit pas encore dans le délai. Création de compte par `allow-sign-up` (PATCH Neon Auth de la branche éphémère seulement) et `Origin: http://localhost:3100` sans domaine de confiance.
 8. **BRAIN-51** : le délai de connexion (10 s) devient une `DatabaseError` sans nouvelle tentative (une saturation du pool n'est pas une connexion perdue) ; points 3, 4 non faits, point 5 constaté seulement.
 
+9. **BRAIN-75, tag `@smoke`** (21 tests listés : 10 desktop, 10 mobile, 1 langue). Tag dans le titre, aucun comportement changé. Un test sans `@desktop` ni `@mobile` tourne dans les deux projets, d'où le doublon. Choisis pour leur stabilité et leur rapidité, un parcours par fonction, sans glisser souple en double :
+   - Connexion : `premiere-connexion` (ordinateur 1440 px, joué aussi en mobile). `connecte-sur-login` est `@desktop` ; `acces-refuse` : non pris.
+   - To-do : `todo-aujourdhui`, `todo-titre-seul` (1er test), `todo-filtres`, `todo-detail-notes` (notes vides, `@desktop`), `todo-ajout-rapide-mobile` (ajout complet, `@mobile`).
+   - Kanban : `todo-kanban` scénario 1 (déplacement d'une carte). `todo-kanban-largeur` laissé au nocturne : géométrie seule.
+   - Courses : ajout enchaîné et « vider les cochés » (qui coche d'abord).
+   - Partage (hors `@ably`) : création du lien, QR et Copier. La page invitée reste au nocturne : plafond de 22 tests.
+   - Bascule privé/pro : filtre Nexxia de la barre latérale.
+   - Langue : `changer-de-langue` (ordinateur), seul test du projet `langue`.
+   - Piège : `--grep @smoke` ne filtre pas `desktop` et `mobile` quand `langue` est lancé avec eux, car ils sont ses `dependencies` (non filtrées). Lancer `--project=desktop --project=mobile --grep @smoke --grep-invert @ably`, puis `--project=langue --no-deps --grep @smoke`.
+
 ## Questions ouvertes
 - Neon Auth de la branche accepte-t-il l'inscription sans origine de confiance ni vérification d'e-mail ? À prouver par la CI (voir plan, tâche 3).
