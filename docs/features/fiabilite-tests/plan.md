@@ -26,7 +26,7 @@
   - Fichiers : `tests/factories/refusal.ts` (+ test), `tests/db/isolation-tasks.test.ts`, `isolation-task-relations.test.ts`
   - Fini quand : un « must be owner » n'est plus étiqueté RLS ; nombre de lignes affecté assertionné.
 - [ ] **7. Balayage des workspaces de fixture orphelins (BRAIN-62) [security]**
-  - Fichiers : `tests/factories/sweep-fixtures.ts`, branché en `globalSetup` ou `afterAll`
+  - Fichiers : `tests/factories/sweep-fixtures.ts`, écrit et testé en unitaire ; NON branché (voir spec : le test de base du balayage bloquait en CI sans cause trouvée)
   - Fini quand : les workspaces `test-A-*`/`test-B-*` anciens sont supprimés avant la suite, sans toucher à ceux d'un run en cours.
 - [ ] **8. Verrouiller le filtre de code des écritures kanban (BRAIN-62) [security]**
   - Fichiers : `src/modules/actions/isolation.test.ts`
