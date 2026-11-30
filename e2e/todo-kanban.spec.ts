@@ -1518,6 +1518,35 @@ test("@mobile D4 et onglet visé : pendant un glisser au doigt vers un onglet co
   const task = await make(page, "Onglet visé");
   await chooseTab(page, "unstarted");
   const tablist = page.getByRole("tablist");
+  // Position de la barre posée par le test (CI : compte vide, la barre défile mais aucun onglet n'est coupé à sa
+  // position de départ, mesuré 580 > 359) : un onglet du milieu, de moitié hors du bord droit.
+  await tablist.evaluate((bar) => {
+    const field = bar.getBoundingClientRect();
+    const max = bar.scrollWidth - bar.clientWidth;
+    for (const tab of bar.querySelectorAll('[role="tab"]')) {
+      const rect = tab.getBoundingClientRect();
+      const wanted =
+        bar.scrollLeft +
+        rect.left -
+        field.left -
+        bar.clientWidth +
+        rect.width / 2;
+      if (wanted >= 0 && wanted <= max) {
+        bar.scrollLeft = wanted;
+        return;
+      }
+    }
+  });
+  // Barre immobile (deux images identiques) avant de mesurer.
+  let previousLeft = -1;
+  await expect
+    .poll(async () => {
+      const left = await tablist.evaluate((bar) => bar.scrollLeft);
+      const steady = left === previousLeft;
+      previousLeft = left;
+      return steady;
+    })
+    .toBe(true);
   // Onglet coupé par le bord droit de la barre : le doigt vise sa partie visible.
   const cut = await tablist.evaluate((bar) => {
     const field = bar.getBoundingClientRect();
