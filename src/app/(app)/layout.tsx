@@ -9,6 +9,7 @@ import { ShellHeader } from "@/components/shell/ShellHeader";
 import { ShellScopeProvider } from "@/components/shell/ShellScopeProvider";
 import { Sidebar } from "@/components/shell/Sidebar";
 import { TabBar } from "@/components/shell/TabBar";
+import { TabBarVisibilityProvider } from "@/components/shell/TabBarVisibility";
 import { signOut } from "@/lib/auth/actions";
 import { loadContextFilter, loadShellScope } from "@/lib/context-filter";
 import { readSide } from "@/lib/preferences";
@@ -32,39 +33,41 @@ export default async function AppLayout({
   return (
     <MotionRoot>
       <ShellScopeProvider shell={shell}>
-        <div className="flex min-h-dvh flex-col pr-safe-right pl-safe-left">
-          <div className="mx-auto flex w-full max-w-content flex-1 flex-col gap-grid px-page pt-page-top pb-tabbar-reserve lg:pb-page">
-            <ShellHeader side={side} />
-            <div className="flex flex-1 items-start gap-grid">
-              <Sidebar
-                side={side}
-                filter={
-                  filter ? (
-                    <ContextFilter
-                      key={filter.side}
-                      side={filter.side}
-                      contexts={filter.contexts}
-                      selected={filter.selected}
-                    />
-                  ) : null
-                }
-                // Sur ordinateur seulement ; sous 1024 px, la déconnexion est dans les Réglages.
-                footer={
-                  <form action={signOut}>
-                    <SignOutButton />
-                  </form>
-                }
-                className="hidden lg:flex"
-              />
-              {/* `self-stretch` est vital : sans lui (`items-start`), le contenu ne remplit pas la hauteur et le champ
+        <TabBarVisibilityProvider>
+          <div className="flex min-h-dvh flex-col pr-safe-right pl-safe-left">
+            <div className="mx-auto flex w-full max-w-content flex-1 flex-col gap-grid px-page pt-page-top pb-tabbar-reserve lg:pb-page">
+              <ShellHeader side={side} />
+              <div className="flex flex-1 items-start gap-grid">
+                <Sidebar
+                  side={side}
+                  filter={
+                    filter ? (
+                      <ContextFilter
+                        key={filter.side}
+                        side={filter.side}
+                        contexts={filter.contexts}
+                        selected={filter.selected}
+                      />
+                    ) : null
+                  }
+                  // Sur ordinateur seulement ; sous 1024 px, la déconnexion est dans les Réglages.
+                  footer={
+                    <form action={signOut}>
+                      <SignOutButton />
+                    </form>
+                  }
+                  className="hidden lg:flex"
+                />
+                {/* `self-stretch` est vital : sans lui (`items-start`), le contenu ne remplit pas la hauteur et le champ
                   collant des listes (`mt-auto`) ne descend pas au bas de l'écran. Verrouillé par layout.test.tsx. */}
-              <div className="flex min-w-0 flex-1 flex-col gap-grid self-stretch">
-                {children}
+                <div className="flex min-w-0 flex-1 flex-col gap-grid self-stretch">
+                  {children}
+                </div>
               </div>
             </div>
+            <TabBar side={side} className="lg:hidden" />
           </div>
-          <TabBar side={side} className="lg:hidden" />
-        </div>
+        </TabBarVisibilityProvider>
       </ShellScopeProvider>
     </MotionRoot>
   );

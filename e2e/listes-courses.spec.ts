@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import fr from "../messages/fr.json";
 import { signIn } from "./session";
@@ -76,11 +76,27 @@ async function removeRow(page: Page, label: string) {
 const field = (page: Page) =>
   page.getByRole("textbox", { name: fr.shopping.quickAdd.label });
 
+// Bouton rond « Ajouter un article » (BRAIN-83) : seul sous 1024 px, où la saisie ne s'affiche qu'une fois ouvert.
+const launcher = (page: Page) =>
+  page.getByRole("button", { name: fr.shopping.quickAdd.open, exact: true });
+
+// Sous 1024 px, ouvre la saisie par le bouton rond (s'il est là : déjà ouverte, il est masqué) ; dès 1024 px, le
+// champ collant est toujours présent. Rend le champ, focalisé.
+async function focusField(page: Page) {
+  const narrow = (page.viewportSize()?.width ?? 1280) < 1024;
+  if (narrow) {
+    // Le bouton n'est là qu'une fois la liste affichée (voile de chargement) : attendre l'un ou l'autre.
+    await expect(launcher(page).or(field(page))).toBeVisible();
+    if (await launcher(page).isVisible()) await launcher(page).click();
+  }
+  await field(page).click();
+  return field(page);
+}
+
 test("ajout enchaîné de quatre articles, focus gardé", async ({ page }) => {
   await signIn(page);
   await page.goto("/lists/shopping");
-  const input = field(page);
-  await input.click();
+  const input = await focusField(page);
 
   for (const base of ["Lait", "Pain", "Pommes", "Riz"]) {
     const label = uniqueTitle(base);
@@ -106,11 +122,10 @@ test("ajout enchaîné de quatre articles, focus gardé", async ({ page }) => {
 test("un champ vide n'ajoute rien", async ({ page }) => {
   await signIn(page);
   await page.goto("/lists/shopping");
-  const input = field(page);
   // Compter après le voile de chargement, sinon la liste réelle arrive après le comptage.
   await expect(page.getByTestId("shopping-frost")).toHaveCount(0);
   const before = await page.getByRole("checkbox").count();
-  await input.click();
+  const input = await focusField(page);
   await page.keyboard.press("Enter");
   await expect(input).toBeFocused();
   await expect(page.getByRole("checkbox")).toHaveCount(before);
@@ -129,6 +144,26 @@ const aisleHandle = (page: Page, key: keyof typeof fr.shopping.aisles) =>
     ),
   });
 
+async function scrollUntilGrabbable(page: Page, handle: Locator) {
+  await page.mouse.move(120, 400);
+  for (let guard = 0; guard < 40; guard++) {
+    const state = await handle.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const cx = r.x + r.width / 2;
+      const cy = r.y + r.height / 2;
+      if (cy < 0) return "above";
+      if (cy > innerHeight) return "below";
+      const hit = document.elementFromPoint(cx, cy);
+      return hit !== null && el.contains(hit) ? "ok" : "covered";
+    });
+    if (state === "ok") return;
+    // Poignée cachée sous le bouton rond ou la barre : on remonte la page d'un cran (elle repasse au-dessus).
+    await page.mouse.wheel(0, state === "below" ? 150 : -150);
+    await page.waitForTimeout(350);
+  }
+  throw new Error("poignée de rayon jamais atteignable en défilant");
+}
+
 // Un cran à la fois, vers le rayon voisin : à 390 px la page est plus haute que la fenêtre, le bord de liste n'est
 // pas à l'écran en même temps que la poignée, mais le voisin l'est (une ligne par rayon).
 async function dragHandle(
@@ -144,9 +179,11 @@ async function dragHandle(
     const index = texts.indexOf(target);
     const next = toward === "top" ? index - 1 : index + 1;
     if (index < 0 || next < 0 || next >= texts.length) return;
-    await handle.scrollIntoViewIfNeeded();
-    const handleBox = await handle.boundingBox();
+    // Comme un utilisateur : molette jusqu'à ce que la poignée soit sous le doigt (ni hors écran, ni sous le bouton
+    // rond ou la barre d'onglets), sans aucun défilement programmatique.
+    await scrollUntilGrabbable(page, handle);
     const neighbour = await headings.nth(next).boundingBox();
+    const handleBox = await handle.boundingBox();
     if (!handleBox || !neighbour)
       throw new Error("rayon introuvable à l'écran");
     const startX = handleBox.x + handleBox.width / 2;
@@ -177,7 +214,7 @@ test("l'ordre des rayons glissé est gardé après rechargement", async ({
   for (const base of ["Pommes", "Pizza surgelée"]) {
     const label = uniqueTitle(base);
     created.push(label);
-    await field(page).click();
+    await focusField(page);
     await page.keyboard.type(label);
     await page.keyboard.press("Enter");
     await expect(
@@ -218,7 +255,7 @@ test("changer un article de rayon mémorise la correction", async ({ page }) => 
   const label = uniqueTitle("Truc inconnu");
   created.push(label);
   const add = async () => {
-    await field(page).click();
+    await focusField(page);
     await page.keyboard.type(label);
     await page.keyboard.press("Enter");
   };
@@ -273,7 +310,7 @@ test("vider les cochés demande confirmation puis ne supprime que les cochés", 
   const kept = uniqueTitle("Gardé");
   created.push(done, kept);
   for (const label of [done, kept]) {
-    await field(page).click();
+    await focusField(page);
     await page.keyboard.type(label);
     await page.keyboard.press("Enter");
     await expect(
@@ -324,8 +361,7 @@ test("courses au supermarché : ajout enchaîné, rangement, cochés en bas, vid
   const labels = ["lait", "2 yaourts", "déo", unknown];
   created.push(...labels);
 
-  const input = field(page);
-  await input.click();
+  const input = await focusField(page);
   for (const label of labels) {
     await page.keyboard.type(label);
     await page.keyboard.press("Enter");
@@ -448,17 +484,19 @@ for (const { name, width, height, gap } of [
   { name: "390 px", width: 390, height: 844, gap: TABBAR_RESERVE },
   { name: "1280 px", width: 1280, height: 800, gap: pageMargin(1280) },
 ]) {
-  test(`champ collant en bas et bulle au-dessus, erreur comprise (${name})`, async ({
+  test(`saisie en bas et bulle au-dessus, erreur comprise (${name})`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height });
     await signIn(page);
     await page.goto("/lists/shopping");
+    // Sous 1024 px la saisie est ouverte par le bouton rond (fixe, même réserve de barre d'onglets).
+    await focusField(page);
     await expectFieldAtBottom(page, gap);
 
     const label = uniqueTitle("Sel");
     created.push(label);
-    await field(page).click();
+    await focusField(page);
     await page.keyboard.type(label);
     await page.keyboard.press("Enter");
     await expect(
@@ -476,7 +514,7 @@ for (const { name, width, height, gap } of [
     await page.route("**/lists/shopping", (route) =>
       route.request().method() === "POST" ? route.abort() : route.continue(),
     );
-    await field(page).click();
+    await focusField(page);
     await page.keyboard.type(uniqueTitle("Poivre"));
     await page.keyboard.press("Enter");
     await expect(
@@ -492,3 +530,176 @@ for (const { name, width, height, gap } of [
     await page.unroute("**/lists/shopping");
   });
 }
+
+// BRAIN-83, scénarios 3 et 4 (mobile) : bouton rond « Ajouter un article » sous 1024 px. Le clavier d'iOS ne se
+// juge que sur un iPhone ; ici le focus, le vidage du champ et le retour du focus au bouton.
+test("@mobile bouton rond : trois articles enchaînés, Fermer rend le focus au bouton", async ({
+  page,
+}) => {
+  await signIn(page);
+  await page.goto("/lists/shopping");
+  await expect(page.getByTestId("shopping-frost")).toHaveCount(0);
+  await expect(field(page)).toHaveCount(0);
+
+  await launcher(page).click();
+  const input = field(page);
+  await expect(input).toBeFocused();
+  for (const base of ["Lait", "Pain", "Oeufs"]) {
+    const label = uniqueTitle(base);
+    created.push(label);
+    await page.keyboard.type(label);
+    await page.keyboard.press("Enter");
+    await expect(
+      page.getByRole("checkbox", { name: label, exact: true }),
+    ).toBeVisible();
+    await expect(input).toHaveValue("");
+    await expect(input).toBeFocused();
+  }
+
+  await page.getByRole("button", { name: fr.shopping.quickAdd.close }).click();
+  await expect(field(page)).toHaveCount(0);
+  await expect(launcher(page)).toBeVisible();
+  await expect(launcher(page)).toBeFocused();
+});
+
+test("@mobile liste plus haute que l'écran : le dernier article reste au-dessus du bouton rond", async ({
+  page,
+}) => {
+  await signIn(page);
+  await page.goto("/lists/shopping");
+  await expect(page.getByTestId("shopping-frost")).toHaveCount(0);
+  await launcher(page).click();
+  const viewportHeight = page.viewportSize()?.height ?? 0;
+  const tall = () =>
+    page.evaluate(
+      (h) => document.documentElement.scrollHeight > h + 150,
+      viewportHeight,
+    );
+  // Articles ajoutés jusqu'à ce que la page défile (jamais plus de 16 : borne du test).
+  for (let i = 0; i < 16 && !(await tall()); i++) {
+    const label = uniqueTitle(`Haut${i}`);
+    created.push(label);
+    await page.keyboard.type(label);
+    await page.keyboard.press("Enter");
+    await expect(
+      page.getByRole("checkbox", { name: label, exact: true }),
+    ).toBeVisible();
+  }
+  expect(await tall()).toBe(true);
+  await page.getByRole("button", { name: fr.shopping.quickAdd.close }).click();
+  await expect(launcher(page)).toBeVisible();
+
+  // Vraie molette : un défilement sans geste ne cache pas la barre (VoiceOver).
+  await page.mouse.move(120, 400);
+  await page.mouse.wheel(0, 100000);
+  // La barre d'onglets se cache au défilement : le bouton rond descend avec elle, laisser finir sa transition.
+  await expect
+    .poll(async () => launcher(page).getAttribute("data-tabbar-hidden"))
+    .toBe("true");
+  await page.waitForTimeout(400);
+  const last = await page.getByRole("checkbox").last().boundingBox();
+  const fab = await launcher(page).boundingBox();
+  expect(last).not.toBeNull();
+  expect(fab).not.toBeNull();
+  if (last && fab) expect(last.y + last.height).toBeLessThanOrEqual(fab.y);
+});
+
+test("@mobile liste de 19 articles défilée tout en bas : la barre reste cachée (BRAIN-83)", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await signIn(page);
+  await page.goto("/lists/shopping");
+  await expect(page.getByTestId("shopping-frost")).toHaveCount(0);
+  await launcher(page).click();
+  for (let i = 0; i < 19; i++) {
+    const label = uniqueTitle(`Bas${i}`);
+    created.push(label);
+    await page.keyboard.type(label);
+    await page.keyboard.press("Enter");
+    await expect(
+      page.getByRole("checkbox", { name: label, exact: true }),
+    ).toBeVisible();
+  }
+  await page.getByRole("button", { name: fr.shopping.quickAdd.close }).click();
+  await expect(launcher(page)).toBeVisible();
+
+  await page.mouse.move(120, 400);
+  await page.mouse.wheel(0, 100000);
+  await expect(page.locator("[data-tab-bar]")).toHaveAttribute(
+    "data-hidden",
+    "true",
+  );
+  // Aucune remontée : la page, en bas, ne doit ni rebondir ni changer de hauteur au point de rendre la barre.
+  const seen = await page.evaluate(
+    () =>
+      new Promise<boolean[]>((resolve) => {
+        const bar = document.querySelector("[data-tab-bar]");
+        const states: boolean[] = [];
+        const id = setInterval(
+          () => states.push(bar?.getAttribute("data-hidden") === "true"),
+          100,
+        );
+        setTimeout(() => {
+          clearInterval(id);
+          resolve(states);
+        }, 2000);
+      }),
+  );
+  expect(seen.every(Boolean)).toBe(true);
+});
+
+test("@mobile la bulle « Article supprimé » se pose 12 px au-dessus du bouton rond, barre visible puis cachée", async ({
+  page,
+}) => {
+  await signIn(page);
+  await page.goto("/lists/shopping");
+  await expect(page.getByTestId("shopping-frost")).toHaveCount(0);
+  await launcher(page).click();
+  const label = uniqueTitle("Bulle");
+  created.push(label);
+  await page.keyboard.type(label);
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByRole("checkbox", { name: label, exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: fr.shopping.quickAdd.close }).click();
+  await expect(launcher(page)).toBeVisible();
+
+  await openItemMenu(page, label);
+  await page
+    .getByRole("menuitem", { name: fr.shopping.itemMenu.remove })
+    .click();
+  await expect(removedToast(page)).toBeVisible();
+  const gap = async () => {
+    const toast = await removedToast(page).boundingBox();
+    const fab = await launcher(page).boundingBox();
+    if (!toast || !fab) throw new Error("bulle ou bouton introuvable");
+    return fab.y - (toast.y + toast.height);
+  };
+  // Barre visible : la bulle est juste au-dessus du bouton (12 px d'air, jamais recouvert).
+  // (la bulle finit de descendre de la saisie fermée vers le bouton : on attend la fin de la transition)
+  await expect.poll(gap).toBeCloseTo(12, 0);
+
+  // Barre cachée (page rendue longue par une cale, vraie molette) : la bulle descend avec le bouton.
+  await page.evaluate(() => {
+    const spacer = document.createElement("div");
+    spacer.style.setProperty("height", "3000px");
+    document.body.append(spacer);
+  });
+  await page.mouse.move(120, 400);
+  await page.mouse.wheel(0, 300);
+  await expect
+    .poll(async () => launcher(page).getAttribute("data-tabbar-hidden"))
+    .toBe("true");
+  await expect.poll(gap).toBeCloseTo(12, 0);
+});
+
+test("@desktop ordinateur : champ collant présent, pas de bouton rond", async ({
+  page,
+}) => {
+  await signIn(page);
+  await page.goto("/lists/shopping");
+  await expect(field(page)).toBeVisible();
+  await expect(launcher(page)).toHaveCount(0);
+});

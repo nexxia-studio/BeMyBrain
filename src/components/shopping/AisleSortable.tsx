@@ -40,8 +40,10 @@ import { GripVertical } from "lucide-react";
 import { useTranslations } from "next-intl";
 import {
   type ReactNode,
+  useEffect,
   useId,
   useOptimistic,
+  useRef,
   useState,
   useTransition,
 } from "react";
@@ -54,7 +56,6 @@ import type { AisleKey } from "@/modules/shopping/aisles";
 import type { AisleGroup } from "@/modules/shopping/list-view";
 import { applyVisibleOrder } from "@/modules/shopping/visible-order";
 
-
 const ACTIVATION_DELAY_MS = 250;
 const TOUCH_TOLERANCE_PX = 6;
 const MOUSE_DISTANCE_PX = 4;
@@ -66,6 +67,8 @@ type AisleSortableProps = {
   order: readonly AisleKey[];
   /** Un rayon ; `handle` est la poignée à poser dans son en-tête (absente s'il n'y a qu'un rayon). */
   renderAisle: (aisle: AisleGroup, handle: ReactNode) => ReactNode;
+  /** Appelé au début (vrai) puis à la fin ou à l'annulation (faux) d'un glisser : le bouton rond s'efface entre-temps. */
+  onDraggingChange?: (dragging: boolean) => void;
 };
 
 function reorder(
@@ -81,6 +84,7 @@ export function AisleSortable({
   aisles,
   order,
   renderAisle,
+  onDraggingChange,
 }: AisleSortableProps) {
   const t = useTranslations("shopping.aisleSort");
   const tAisles = useTranslations("shopping.aisles");
@@ -89,6 +93,12 @@ export function AisleSortable({
   const [, startTransition] = useTransition();
   const [failed, setFailed] = useState(false);
   const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
+  // Démonté en plein glisser (liste vidée en temps réel) : le parent ne doit pas rester sur « glisse en cours ».
+  const draggingChange = useRef(onDraggingChange);
+  useEffect(() => {
+    draggingChange.current = onDraggingChange;
+  });
+  useEffect(() => () => draggingChange.current?.(false), []);
 
   const sensors = useSensors(
     useSensor(MouseSensor, {
@@ -135,6 +145,7 @@ export function AisleSortable({
   };
 
   function handleDragEnd({ active, over }: DragEndEvent) {
+    onDraggingChange?.(false);
     if (!over || over.id === active.id) return;
     const from = keys.indexOf(active.id as AisleKey);
     const to = keys.indexOf(over.id as AisleKey);
@@ -169,7 +180,9 @@ export function AisleSortable({
           announcements,
           screenReaderInstructions: { draggable: t("instructions") },
         }}
+        onDragStart={() => onDraggingChange?.(true)}
         onDragEnd={handleDragEnd}
+        onDragCancel={() => onDraggingChange?.(false)}
       >
         <SortableContext items={keys} strategy={verticalListSortingStrategy}>
           {shown.map((aisle) => (

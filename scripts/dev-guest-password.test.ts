@@ -1,7 +1,12 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
 
-import { assertDevTarget, run, withEnvLine } from "./dev-guest-password.mjs";
+import {
+  assertDevTarget,
+  assertTestTarget,
+  run,
+  withEnvLine,
+} from "./dev-guest-password.mjs";
 import { withRole } from "./ci/neon-branch.mjs";
 
 const url = (host: string) => `postgresql://u:p@${host}/neondb?sslmode=require`;
@@ -11,6 +16,10 @@ const ENV = {
   DATABASE_AUTHENTICATED_URL: url(DEV),
   DATABASE_TEST_URL: url("ep-test-2-pooler.eu.neon.example"),
   NEON_PRODUCTION_HOST: "ep-prod-3.eu.neon.example",
+};
+const TEST_ENV = {
+  ...ENV,
+  DATABASE_TEST_AUTHENTICATED_URL: url("ep-test-2-pooler.eu.neon.example"),
 };
 const PASSWORD = "ab12cd34ef56ab12cd34ef56ab12cd34ef56ab12cd34ef56";
 
@@ -95,5 +104,76 @@ describe("run", () => {
       }),
     ).rejects.toThrow("HTTP 500");
     expect(writeEnv).not.toHaveBeenCalled();
+  });
+});
+
+describe("cible test de dev-guest-password", () => {
+  it("accepte la branche test", () => {
+    expect(assertTestTarget(TEST_ENV)).toBe(TEST_ENV.DATABASE_TEST_URL);
+  });
+
+  it("refuse la production, dev, GitHub Actions, Vercel et l'absence de garde-fou", () => {
+    expect(() =>
+      assertTestTarget({
+        ...TEST_ENV,
+        DATABASE_TEST_URL: url("ep-prod-3-pooler.eu.neon.example"),
+      }),
+    ).toThrow("production");
+    expect(() =>
+      assertTestTarget({ ...TEST_ENV, DATABASE_TEST_URL: ENV.DATABASE_URL }),
+    ).toThrow("DATABASE_URL");
+    expect(() =>
+      assertTestTarget({ ...TEST_ENV, GITHUB_ACTIONS: "true" }),
+    ).toThrow("local");
+    expect(() => assertTestTarget({ ...TEST_ENV, VERCEL: "1" })).toThrow(
+      "local",
+    );
+    expect(() =>
+      assertTestTarget({ ...TEST_ENV, NEON_PRODUCTION_HOST: undefined }),
+    ).toThrow("NEON_PRODUCTION_HOST");
+    expect(() =>
+      assertTestTarget({
+        ...TEST_ENV,
+        DATABASE_TEST_AUTHENTICATED_URL: undefined,
+      }),
+    ).toThrow("même endpoint");
+  });
+
+  it("écrit DATABASE_TEST_GUEST_URL, laisse DATABASE_GUEST_URL, n'affiche rien", async () => {
+    const out: string[] = [];
+    let written = "";
+    const fetchMock = vi.fn(async () => new Response("{}", { status: 200 }));
+    await run(
+      TEST_ENV,
+      {
+        fetch: fetchMock as unknown as typeof fetch,
+        log: (l) => out.push(l),
+        readEnv: () => "A=1\nDATABASE_GUEST_URL=dev\n",
+        writeEnv: (t) => (written = t),
+        randomPassword: () => PASSWORD,
+      },
+      "test",
+    );
+    expect(written).toBe(
+      `A=1\nDATABASE_GUEST_URL=dev\nDATABASE_TEST_GUEST_URL=${withRole(TEST_ENV.DATABASE_TEST_URL, "app_guest", PASSWORD)}\n`,
+    );
+    expect(out.join("\n")).not.toMatch(/ep-test|postgresql|ab12cd/);
+  });
+
+  it("refuse une cible inconnue avant tout appel", async () => {
+    const fetchMock = vi.fn();
+    await expect(
+      run(
+        TEST_ENV,
+        {
+          fetch: fetchMock as unknown as typeof fetch,
+          log() {},
+          readEnv: () => "",
+          writeEnv() {},
+        },
+        "production",
+      ),
+    ).rejects.toThrow("Cible inconnue");
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

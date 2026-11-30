@@ -1,13 +1,13 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import messages from "../../../messages/fr.json";
 
 const addShoppingItem = vi.hoisted(() => vi.fn());
 vi.mock("@/app/(app)/lists/shopping/actions", () => ({ addShoppingItem }));
 
-import { leavesForm } from "./QuickAddField";
+import { QuickAddField, leavesForm } from "./QuickAddField";
 import { ShoppingQuickAdd } from "./ShoppingQuickAdd";
 
 function renderField() {
@@ -48,6 +48,15 @@ function fakeVisualViewport(height: number) {
   });
   return viewport;
 }
+
+// Champ collant : ordinateur (≥ 1024 px) ; sous 1024 px, `ShoppingQuickAdd` rend le bouton rond (AddItemLauncher).
+beforeEach(() => {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query.includes("min-width: 1024px"),
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+});
 
 afterEach(() => {
   addShoppingItem.mockReset();
@@ -223,8 +232,14 @@ describe("QuickAddField collant", () => {
 
 describe("QuickAddField et clavier", () => {
   it("clavier ouvert puis fermé : même nœud, focus, saisie gardée, bottom suivi", () => {
+    // Champ collant rendu sous 1024 px (le lanceur ne le monte plus que dans sa saisie ouverte).
+    vi.unstubAllGlobals();
     const viewport = fakeVisualViewport(window.innerHeight);
-    const { container } = renderField();
+    const { container } = render(
+      <NextIntlClientProvider locale="fr" messages={messages}>
+        <QuickAddField onSubmit={async () => null} />
+      </NextIntlClientProvider>,
+    );
     const before = field();
     const form = container.querySelector("form") as HTMLFormElement;
     act(() => before.focus());
@@ -300,6 +315,36 @@ describe("QuickAddField et clavier", () => {
     expect(root.classList.contains("mt-auto")).toBe(true);
     expect(root.className).toContain("z-(--z-sticky)");
     expect(root.className).not.toMatch(/\bz-10\b/);
+  });
+});
+
+describe("QuickAddField, saisie ouverte (bouton Fermer)", () => {
+  function renderOpen(onClose: () => void) {
+    return render(
+      <NextIntlClientProvider locale="fr" messages={messages}>
+        <QuickAddField onSubmit={async () => null} onClose={onClose} />
+      </NextIntlClientProvider>,
+    );
+  }
+  const close = () => screen.getByRole("button", { name: "Fermer" });
+
+  it("Fermer est un bouton icône de 44 px, sans texte visible, hors de la ligne du champ", () => {
+    renderOpen(() => {});
+    expect(close().textContent).toBe("");
+    expect(close().querySelector("svg")).not.toBeNull();
+    expect(close().classList.contains("size-11")).toBe(true);
+    const row = field().parentElement as HTMLElement;
+    expect(row.contains(close())).toBe(false);
+    expect(screen.getByRole("button", { name: "Ajouter" }).parentElement).toBe(
+      row,
+    );
+  });
+
+  it("toucher Fermer appelle onClose", () => {
+    const onClose = vi.fn();
+    renderOpen(onClose);
+    fireEvent.click(close());
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });
 
