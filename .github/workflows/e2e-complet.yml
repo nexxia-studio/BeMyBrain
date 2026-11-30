@@ -1,7 +1,8 @@
 # E2E complets (BRAIN-75, BRAIN-103) : toute la suite sauf @ably, découpée en 4 parts parallèles (matrice, `playwright
 # --shard=i/4`). Chaque part a SA branche Neon éphémère `ci/e2e-<run_id>-<i>` (fille de `test`, TTL 2 h) et SON compte e2e.
 # `--workers=1` reste dans e2e.yml (limite de débit Neon Auth). Reporter blob par part, fusionné par `merge-reports`
-# (rapport HTML en artefact, durées dans le résumé du run, échec si une part a échoué).
+# (durées dans le résumé du run, échec si une part a échoué ; aucun rapport HTML en artefact : il embarquerait
+# erreurs et captures ARIA, lisibles par tous sur un dépôt public).
 # Champ « fichiers » renseigné = UNE seule part qui joue la liste telle quelle (pas de découpage : au plus 10 fichiers).
 # Déclencheurs : chaque nuit sur main, à la main, et sur une PR portant le label `e2e-complet`.
 # Jamais `pull_request_target` : le code de la PR tourne avec des secrets seulement si elle vient du dépôt.
@@ -78,7 +79,7 @@ jobs:
       NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
       NEON_PROJECT_ID: ${{ secrets.NEON_PROJECT_ID }}
 
-  # Aucun secret d'API ici : fusion des blobs, rapport HTML et durées. Les étapes à commande vident NODE_OPTIONS et
+  # Aucun secret d'API ici : fusion des blobs (verdict et durées). Les étapes à commande vident NODE_OPTIONS et
   # BASH_ENV. S'exécute même si des parts échouent (sauf annulation), puis échoue si une part n'est pas verte.
   merge-reports:
     name: Fusionner les rapports
@@ -105,8 +106,6 @@ jobs:
       # Aucun blob (parts tombées avant les tests, fork) : rien à fusionner, le verdict ci-dessous échoue quand même.
       - name: Fusionner les rapports
         env:
-          PLAYWRIGHT_HTML_OUTPUT_DIR: ${{ runner.temp }}/playwright-report
-          PLAYWRIGHT_HTML_OPEN: never
           PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/e2e-merged.json
           NODE_OPTIONS: ""
           BASH_ENV: ""
@@ -115,14 +114,7 @@ jobs:
             echo "::warning::Aucun rapport blob à fusionner."
             exit 0
           fi
-          pnpm exec playwright merge-reports --reporter=html,json "$RUNNER_TEMP/all-blob-reports"
-      - name: Envoyer le rapport HTML fusionné
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: playwright-report
-          path: ${{ runner.temp }}/playwright-report
-          retention-days: 3
-          if-no-files-found: ignore
+          pnpm exec playwright merge-reports --reporter=json "$RUNNER_TEMP/all-blob-reports"
       # Titres et durées seulement (jamais erreurs ni sorties), dans le résumé du run.
       - name: Durées des e2e
         env:

@@ -254,10 +254,10 @@ jobs:
           exit 1
       # Deux passes (docs/gotchas.md) : langue seule après les autres, sans refaire ses dépendances.
       # smoke : scénarios @smoke seulement, sans nouvelle tentative. full : tout sauf @ably.
-      # Reporters `github`, `json` (durées seules lues par e2e-durations.mjs) et `blob` (fusionné par le job
-      # `merge-reports` d'e2e-complet.yml), sans toucher à playwright.config.ts. Un dossier et un nom de blob par
-      # passe : le reporter vide son dossier de sortie au départ. Part i/n : `--shard`, `--pass-with-no-tests`
-      # parce que la passe langue (4 fichiers) peut ne rien laisser à une part. Les dépendances (connexion) sont
+      # Reporters `github`, `json` (durées seules lues par e2e-durations.mjs) et, seulement si SHARD > 0, `blob`
+      # (fusionné par le job `merge-reports` d'e2e-complet.yml), sans toucher à playwright.config.ts. Un dossier
+      # et un nom de blob par passe : le reporter vide son dossier de sortie au départ. Part i/n : `--shard` ;
+      # `--pass-with-no-tests` seulement sur la passe langue (4 fichiers : une part peut n'en recevoir aucun). Les dépendances (connexion) sont
       # rejouées sur chaque part : Playwright ne les découpe pas.
       # Bloquant : le smoke a été vu vert deux fois de suite (BRAIN-75, 2026-11-30), l'échec ne passe plus en silence.
       - name: E2E ordinateur et mobile
@@ -273,9 +273,11 @@ jobs:
           NODE_OPTIONS: ""
           BASH_ENV: ""
         run: |
-          args=(--workers=1 --reporter=github,json,blob --output="$RUNNER_TEMP/pw-desktop-mobile" --project=desktop --project=mobile --grep-invert @ably)
+          reporters=github,json
+          if [ "$SHARD" -gt 0 ]; then reporters+=,blob; fi
+          args=(--workers=1 --reporter="$reporters" --output="$RUNNER_TEMP/pw-desktop-mobile" --project=desktop --project=mobile --grep-invert @ably)
           if [ "$SUITE" = smoke ]; then args+=(--retries=0 --grep @smoke); fi
-          if [ "$SHARD" -gt 0 ] && [ "$SHARD_COUNT" -gt 1 ]; then args+=("--shard=$SHARD/$SHARD_COUNT" --pass-with-no-tests); fi
+          if [ "$SHARD" -gt 0 ] && [ "$SHARD_COUNT" -gt 1 ]; then args+=("--shard=$SHARD/$SHARD_COUNT"); fi
           if [ "$(cat "$RUNNER_TEMP/e2e-mode.txt")" = files ]; then
             if [ ! -s "$RUNNER_TEMP/e2e-main.txt" ]; then echo "Aucun fichier pour cette passe."; exit 0; fi
             mapfile -t selected < "$RUNNER_TEMP/e2e-main.txt"
@@ -296,7 +298,9 @@ jobs:
           NODE_OPTIONS: ""
           BASH_ENV: ""
         run: |
-          args=(--workers=1 --reporter=github,json,blob --output="$RUNNER_TEMP/pw-langue" --project=langue --no-deps --grep-invert @ably)
+          reporters=github,json
+          if [ "$SHARD" -gt 0 ]; then reporters+=,blob; fi
+          args=(--workers=1 --reporter="$reporters" --output="$RUNNER_TEMP/pw-langue" --project=langue --no-deps --grep-invert @ably)
           if [ "$SUITE" = smoke ]; then args+=(--retries=0 --grep @smoke); fi
           if [ "$SHARD" -gt 0 ] && [ "$SHARD_COUNT" -gt 1 ]; then args+=("--shard=$SHARD/$SHARD_COUNT" --pass-with-no-tests); fi
           if [ "$(cat "$RUNNER_TEMP/e2e-mode.txt")" = files ]; then
@@ -314,9 +318,11 @@ jobs:
           NODE_OPTIONS: ""
           BASH_ENV: ""
         run: node scripts/ci/e2e-durations.mjs "$RUNNER_TEMP/e2e-desktop-mobile.json" "$RUNNER_TEMP/e2e-langue.json"
-      # Blobs de la part (les deux passes) dans un seul dossier, puis artefact `blob-report-<i>` (1 jour). Contenu :
-      # résultats, erreurs et contexte ARIA des échecs ; lisible par quiconque peut ouvrir le run (dépôt public).
-      # Les identifiants de cette branche et de son compte sont jetables : la branche est supprimée en fin de run.
+      # Blobs de la part (les deux passes) dans un seul dossier, nettoyés puis vérifiés, puis artefact
+      # `blob-report-<i>` (1 jour). Dépôt public : un artefact est lisible par quiconque ouvre le run, et
+      # `::add-mask::` ne le protège pas ; Playwright journalise les valeurs des `fill` (courriel et mot de passe
+      # du compte e2e) et les captures ARIA des échecs (courriel, URL /l/<jeton>). `scrub-blob.mjs` les remplace
+      # par `***` puis vérifie : s'il échoue, l'envoi est sauté (échec fermé) et le job est rouge.
       - name: Rassembler les rapports blob de la part
         if: always() && inputs.shard > 0
         env:
@@ -328,8 +334,15 @@ jobs:
             [ -f "$f" ] && cp "$f" "$RUNNER_TEMP/blob-report/"
           done
           ls "$RUNNER_TEMP/blob-report" | wc -l
-      - name: Envoyer les rapports blob de la part
+      - name: Nettoyer les rapports blob de la part
+        id: scrub
         if: always() && inputs.shard > 0
+        env:
+          NODE_OPTIONS: ""
+          BASH_ENV: ""
+        run: node scripts/ci/scrub-blob.mjs "$RUNNER_TEMP/blob-report"
+      - name: Envoyer les rapports blob de la part
+        if: always() && inputs.shard > 0 && steps.scrub.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: blob-report-${{ inputs.shard }}

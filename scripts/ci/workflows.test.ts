@@ -115,7 +115,7 @@ describe("job e2e de la CI (BRAIN-75)", () => {
 describe.each(["e2e.yml", "e2e-complet.yml"])("conventions de %s", (name) => {
   const source = workflow(name);
 
-  it("permissions contents: read seules, jamais pull_request_target ; artefacts : blobs et rapport fusionné seulement, courte durée", () => {
+  it("permissions contents: read seules, jamais pull_request_target ; artefacts : blobs nettoyés seulement (aucun HTML), courte durée", () => {
     expect(source).toMatch(/\npermissions:\n {2}contents: read\n/);
     const code = source.replace(/^\s*#.*$/gm, "");
     expect(code).not.toMatch(/pull_request_target|workflow_run/);
@@ -127,9 +127,24 @@ describe.each(["e2e.yml", "e2e-complet.yml"])("conventions de %s", (name) => {
     expect(uploads.length).toBe((code.match(/upload-artifact/g) ?? []).length);
     for (const [, withBlock] of uploads) {
       expect(withBlock).toMatch(
-        /name: (blob-report-\$\{\{ inputs\.shard \}\}|playwright-report)\n/,
+        /name: blob-report-\$\{\{ inputs\.shard \}\}\n/,
       );
-      expect(withBlock).toMatch(/retention-days: [1-3]\n/);
+      expect(withBlock).toMatch(/retention-days: 1\n/);
+    }
+    // Aucun rapport HTML (erreurs et captures ARIA lisibles par tous), nulle part.
+    expect(code).not.toMatch(
+      /playwright-report|PLAYWRIGHT_HTML|reporter=html|,html/,
+    );
+    // Le nettoyage précède CHAQUE envoi, et l'envoi n'a lieu que s'il a réussi.
+    let from = 0;
+    for (const m of code.matchAll(/uses: actions\/upload-artifact@/g)) {
+      const before = code.slice(from, m.index);
+      expect(before).toContain("node scripts/ci/scrub-blob.mjs");
+      from = m.index + 1;
+    }
+    if (uploads.length > 0) {
+      expect(code).toMatch(/id: scrub\n/);
+      expect(code).toContain("steps.scrub.outcome == 'success'");
     }
     expect(source).not.toMatch(/write-all|: write/);
   });
@@ -295,13 +310,26 @@ describe("workflow réutilisable e2e.yml", () => {
     );
   });
 
-  it("découpe avec --shard=i/n seulement si n > 1, tolère une passe vide, et écrit un blob par passe", () => {
-    expect(
-      e2e.match(
-        /if \[ "\$SHARD" -gt 0 \] && \[ "\$SHARD_COUNT" -gt 1 \]; then args\+=\("--shard=\$SHARD\/\$SHARD_COUNT" --pass-with-no-tests\); fi/g,
-      ),
-    ).toHaveLength(2);
-    expect(e2e.match(/--reporter=github,json,blob/g)).toHaveLength(2);
+  it("découpe avec --shard=i/n seulement si n > 1, tolère une passe vide sur la langue seule, blob seulement si SHARD > 0", () => {
+    const sharding = (pass: string) =>
+      e2e.slice(at(`- name: ${pass}`)).split("pnpm e2e")[0];
+    const desktop = sharding("E2E ordinateur et mobile");
+    const langue = sharding("E2E langue");
+    expect(desktop).toContain(
+      'if [ "$SHARD" -gt 0 ] && [ "$SHARD_COUNT" -gt 1 ]; then args+=("--shard=$SHARD/$SHARD_COUNT"); fi',
+    );
+    expect(desktop).not.toContain("--pass-with-no-tests");
+    expect(langue).toContain(
+      'if [ "$SHARD" -gt 0 ] && [ "$SHARD_COUNT" -gt 1 ]; then args+=("--shard=$SHARD/$SHARD_COUNT" --pass-with-no-tests); fi',
+    );
+    for (const pass of [desktop, langue]) {
+      expect(pass).toContain("reporters=github,json");
+      expect(pass).toContain(
+        'if [ "$SHARD" -gt 0 ]; then reporters+=,blob; fi',
+      );
+      expect(pass).toContain('--reporter="$reporters"');
+    }
+    expect(e2e).not.toContain("--reporter=github,json,blob");
     expect(e2e).toContain(
       "PLAYWRIGHT_BLOB_OUTPUT_DIR: ${{ runner.temp }}/blob-desktop-mobile",
     );
@@ -321,7 +349,18 @@ describe("workflow réutilisable e2e.yml", () => {
     const from = at("- name: Rassembler les rapports blob de la part");
     const step = e2e.slice(from, at("- name: Contexte des échecs e2e"));
 
-    expect(step.match(/if: always\(\) && inputs\.shard > 0/g)).toHaveLength(2);
+    expect(step.match(/if: always\(\) && inputs\.shard > 0/g)).toHaveLength(3);
+    // Ordre : rassembler, nettoyer (script vérifié), envoyer.
+    const order = [
+      "Rassembler les rapports blob",
+      "Nettoyer les rapports blob",
+      "Envoyer les rapports blob",
+    ].map((n) => step.indexOf(`- name: ${n}`));
+    expect(order.every((i) => i >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(step).toContain(
+      'node scripts/ci/scrub-blob.mjs "$RUNNER_TEMP/blob-report"',
+    );
     expect(step).toContain("name: blob-report-${{ inputs.shard }}");
     expect(step).toContain("retention-days: 1");
     expect(step).not.toMatch(/secrets\./);
@@ -360,7 +399,7 @@ describe("workflow réutilisable e2e.yml", () => {
   });
 
   it("écrit les durées par le reporter json en ligne de commande, lues en always()", () => {
-    expect(e2e.match(/--reporter=github,json/g)).toHaveLength(2);
+    expect(e2e.match(/reporters=github,json\n/g)).toHaveLength(2);
     expect(
       e2e.match(/PLAYWRIGHT_JSON_OUTPUT_NAME: \$\{\{ runner\.temp \}\}\//g),
     ).toHaveLength(2);
@@ -468,16 +507,15 @@ describe("workflow e2e-complet.yml", () => {
     expect(cleanup).toContain('BASH_ENV: ""');
   });
 
-  it("fusionne les blobs : rapport HTML et durées publiés, échec si une part n'est pas verte, aucun secret d'API", () => {
+  it("fusionne les blobs : durées publiées, aucun rapport HTML, échec si une part n'est pas verte, aucun secret d'API", () => {
     const merge = job(source, "merge-reports");
 
     expect(merge).toMatch(/\n {4}needs: e2e\n/);
     expect(merge).toContain("!cancelled() && needs.e2e.result != 'skipped'");
     expect(merge).toContain("pattern: blob-report-*");
     expect(merge).toContain("merge-multiple: true");
-    expect(merge).toContain("playwright merge-reports --reporter=html,json");
-    expect(merge).toContain("name: playwright-report");
-    expect(merge).toContain("retention-days: 3");
+    expect(merge).toContain("playwright merge-reports --reporter=json");
+    expect(merge).not.toMatch(/upload-artifact|playwright-report|html/i);
     expect(merge).toContain("node scripts/ci/e2e-durations.mjs");
     expect(merge).toContain("PARTS_RESULT: ${{ needs.e2e.result }}");
     expect(merge).toMatch(/PARTS_RESULT" != success/);
