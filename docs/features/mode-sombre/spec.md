@@ -45,3 +45,11 @@ Un second thème sombre pour BeMyBrain, suivant le système par défaut, avec un
 ## Points non traités / à valider
 (alimenté en fin de feature : P2 de `/impeccable critique`, essais iPhone)
 - Tâche 7 (revue à 390 px, 2026-11-30) : 12 écrans capturés dans les deux thèmes (`pnpm exec tsx scripts/theme-screenshots.mts`, serveur `next start` ; sortie `qa-screenshots/theme/`, gitignorée). Aucune couleur en dur restante dans `src/` (hors `src/lib/theme.ts`, couleurs de `theme-color`), aucun défaut visible : aucun correctif de composant nécessaire. `/login` et `/l/<jeton>` suivent le thème (`data-theme`, `color-scheme`). Non vérifiables en capture : survol, focus clavier, barre d'état iOS, sélecteur de date natif sur iPhone (essais iPhone).
+- Résultats de `/impeccable critique` (2026-11-30).
+  - Corrigés : P1 barre d'onglets en sombre (`tabbar-glass`, sombre seulement, quasi opaque) ; P1 cases à cocher de la tuile « Aujourd'hui » (blanches en sombre).
+  - Non corrigés, P1 :
+    - La barre d'onglets laisse voir le texte derrière elle aussi en CLAIR : corriger changerait le clair, interdit par la consigne. Décision d'Antoine.
+    - État vide de la colonne « À planifier » du kanban : hors périmètre thème, change aussi le clair.
+    - Lanceur d'ajout différent entre Courses et Wishlist/Bucket : design de la feature Listes, hors périmètre.
+  - Non corrigés, P2 : relief du verre en sombre (liseré haut, palier plus clair) ; un seul aplat indigo par écran sur la Wishlist ; icônes d'onglets To-do et Listes trop proches ; icônes de priorité de la Wishlist minuscules ; date mm/dd/yyyy sur Bucket (vérifier la locale de l'input) ; connexion en sombre (champs trop creusés, pas de wordmark) ; anneau de focus à l'ouverture du détail.
+  - Non corrigés, P3 : « 6 restants sur 7 » décalé de 7 px ; bouton panier sur le « … » d'une ligne ; rayon des tiroirs ; poignées de rayon trop présentes ; données de QA bruitées.
