@@ -13,6 +13,8 @@ type CspOptions = {
   guestPage?: boolean;
   /** Page qui ouvre le canal temps réel (`/lists/shopping`, `/l/<jeton>`) : connect-src ajoute les origines Ably. */
   realtime?: boolean;
+  /** `/lists/wishlist` : img-src ajoute `https:` (images de produits, hôtes inconnus à l'avance). Sans effet sur la page invitée. */
+  remoteImages?: boolean;
 };
 
 /**
@@ -44,6 +46,15 @@ export function isShoppingPath(pathname: string) {
   return SHOPPING_PATH.test(pathname);
 }
 
+// Chemin brut tel que Next le passe au proxy (`request.nextUrl.pathname`) : aucun décodage, aucune
+// normalisation ici. Segments limités à [A-Za-z0-9_-] : `%`, `.`, `\\`, `//` et la casse différente
+// sont refusés, jamais interprétés (un chemin déguisé reçoit la CSP de base, la plus stricte).
+const WISHLIST_PATH = /^\/lists\/wishlist(?:\/[A-Za-z0-9_-]+)*\/?$/;
+/** `/lists/wishlist` et ses sous-chemins : la seule route dont img-src s'ouvre à `https:` (spec listes, Q7). */
+export function isWishlistPath(pathname: string) {
+  return WISHLIST_PATH.test(pathname);
+}
+
 /**
  * En-tête de requête interne posé par src/proxy.ts (toujours écrasé, jamais repris du client) : copie du
  * nonce de la CSP. readCspNonce ne fait confiance au nonce que s'il est présent et identique.
@@ -61,6 +72,7 @@ export function contentSecurityPolicy({
   sentryOrigin,
   guestPage = false,
   realtime = false,
+  remoteImages = false,
 }: CspOptions): string {
   const directives: string[][] = [
     ["default-src", "'self'"],
@@ -81,7 +93,12 @@ export function contentSecurityPolicy({
     // Attributs style="" rendus côté serveur (Motion, Next) : un nonce ne les couvre pas.
     // raccourci: attributs style autorisés — retirer si aucun composant n'en rend plus.
     ["style-src-attr", "'unsafe-inline'"],
-    ["img-src", ...(guestPage ? ["'self'"] : ["'self'", "blob:", "data:"])],
+    [
+      "img-src",
+      ...(guestPage
+        ? ["'self'"]
+        : ["'self'", "blob:", "data:", ...(remoteImages ? ["https:"] : [])]),
+    ],
     ["font-src", "'self'"],
     [
       "connect-src",

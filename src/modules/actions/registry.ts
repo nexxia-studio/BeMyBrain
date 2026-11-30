@@ -1,11 +1,13 @@
 import { z } from "zod";
 
+import { bucketActions } from "@/modules/bucket/actions";
 import { coreActions } from "@/modules/core/actions";
 import {
   shoppingActions,
   shoppingShareActions,
 } from "@/modules/shopping/actions";
 import { tasksActions } from "@/modules/tasks/actions";
+import { wishlistActions } from "@/modules/wishlist/actions";
 
 import en from "../../../messages/en.json";
 
@@ -40,6 +42,8 @@ export const registry: ActionRegistry = createRegistry([
   ...tasksActions,
   ...shoppingActions,
   ...shoppingShareActions,
+  ...wishlistActions,
+  ...bucketActions,
 ]);
 
 /** Action trouvée et paramètres validés, prête à recevoir le contexte de la session. */

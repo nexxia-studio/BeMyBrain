@@ -1,5 +1,6 @@
 import {
   BriefcaseBusiness,
+  Gift,
   HeartPulse,
   House,
   ListChecks,
@@ -23,4 +24,5 @@ export const TILE_ICONS: Record<TileId, LucideIcon> = {
   clients: BriefcaseBusiness,
   proFinances: ReceiptText,
   social: Megaphone,
+  wishlist: Gift,
 };

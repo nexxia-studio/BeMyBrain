@@ -3,6 +3,7 @@
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 
+import { isWishlistPath } from "@/lib/security-headers";
 import { syncSessionLocale } from "@/lib/session";
 
 import { appOrigin, returnPath } from "./return-path";
@@ -18,10 +19,15 @@ import { getAuth, isAuthUnavailable } from "./server";
 // Neon Auth (il peut dire si un compte existe, ou porter l'adresse saisie).
 // L'e-mail saisi revient dans l'état pour être réaffiché (React 19 vide le formulaire après l'action).
 // `submitFailed` n'est posé que côté client, quand l'appel de l'action lui-même échoue (pare-feu, page 5xx).
-export type SignInState = {
-  error: "invalidCredentials" | "unavailable" | "submitFailed";
-  email: string;
-} | null;
+// `reload` : connexion réussie vers une page dont la CSP diffère de celle de /login (Wishlist) ; le client
+// recharge le document en entier (un redirect() d'action garde la CSP de /login, sans `https:`).
+export type SignInState =
+  | {
+      error: "invalidCredentials" | "unavailable" | "submitFailed";
+      email: string;
+    }
+  | { reload: string }
+  | null;
 
 export type ResetState =
   | {
@@ -86,6 +92,9 @@ export async function signIn(
   await syncSessionLocale();
   // Page d'origine (session expirée, QA-1) : `next` vient du client, revalidé ici (chemin interne seul).
   const next = returnPath(field(formData, "next"), appOrigin(await headers()));
+  // Wishlist : CSP propre à la route (`img-src https:`), fixée par document. Le chemin rendu au client vient
+  // de `returnPath` seulement (jamais du `next` brut) ; le client recharge la page (unstable_rethrow inutile ici).
+  if (next && isWishlistPath(next)) return { reload: next };
   redirect(next ?? HOME_PATH);
 }
 

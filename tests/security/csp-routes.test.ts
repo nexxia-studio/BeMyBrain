@@ -4,6 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import nextConfig from "../../next.config";
 import proxy from "../../src/proxy";
+import {
+  contentSecurityPolicy,
+  isWishlistPath,
+} from "../../src/lib/security-headers";
 
 const ORIGIN = "http://localhost:3000";
 const TOKEN = "Zm9vYmFyYmF6cXV4Zm9vYmFyYmF6cXV4Zm9vYmFyYmF";
@@ -12,7 +16,6 @@ const OTHER_ROUTES = [
   "/",
   "/tasks",
   "/lists",
-  "/lists/wishlist",
   "/lists/shopping/x",
   "/lists/shoppingx",
   "/login",
@@ -36,7 +39,9 @@ afterEach(() => {
 });
 
 async function csp(path: string) {
-  const response = await proxy(new NextRequest(new URL(path, ORIGIN)));
+  // ORIGIN + path (et non `new URL(path, ORIGIN)`, où `//x` serait un hôte). `new URL` résout `..` et `.`
+  // avant le proxy, et c'est aussi ce que reçoit le vrai proxy : ces chemins arrivent déjà normalisés.
+  const response = await proxy(new NextRequest(new URL(ORIGIN + path)));
   return response.headers.get("content-security-policy")!;
 }
 function directives(policy: string) {
@@ -133,4 +138,143 @@ describe("CSP par route : origines Ably", () => {
 
     expect(JSON.stringify(rules)).not.toMatch(ABLY);
   });
+});
+
+const WISHLIST_ROUTES = [
+  "/lists/wishlist",
+  "/lists/wishlist/",
+  "/lists/wishlist/x",
+  "/lists/wishlist/x/",
+];
+const NO_HTTPS_ROUTES = [
+  `/l/${TOKEN}`,
+  "/lists/shopping",
+  "/lists/bucket",
+  "/dashboard",
+  "/login",
+  "/settings",
+  "/",
+  "/lists",
+  "/tasks",
+  "/lists/wishlistfoo",
+  "/lists/wishlist-x",
+  "/lists/Wishlist",
+  "/lists/WISHLIST",
+  "/lists/wishlist%2f..%2fshopping",
+  "/lists/wishlist/%2e%2e/shopping",
+  "/lists/wishlist/%2E%2E",
+  "/lists/wishlist/..%2fshopping",
+  "/lists/wishlist/a%2fb",
+  "//lists/wishlist",
+  "/x/lists/wishlist",
+];
+const HTTPS_IMG = /(^|\s)https:(\s|$)/;
+const normalized = (policy: string) => policy.replace(/'nonce-[^']+'/g, "N");
+
+describe("CSP par route : images distantes de la Wishlist", () => {
+  it.each(WISHLIST_ROUTES)(
+    "%s : img-src ajoute https: aux sources de base",
+    async (path) => {
+      expect(directives(await csp(path)).get("img-src")).toEqual([
+        "'self'",
+        "blob:",
+        "data:",
+        "https:",
+      ]);
+    },
+  );
+
+  it.each(NO_HTTPS_ROUTES)("%s : aucun https: dans img-src", async (path) => {
+    const policy = await csp(path);
+
+    expect(directives(policy).get("img-src")!.join(" ")).not.toMatch(HTTPS_IMG);
+    expect(policy).not.toMatch(/\bhttps:(\s|;|$)/);
+  });
+
+  it.each(WISHLIST_ROUTES)(
+    "%s : les autres directives sont celles de la CSP de base, sans Ably",
+    async (path) => {
+      const base = normalized(await csp("/tasks"));
+      const wishlist = normalized(await csp(path));
+
+      expect(without(wishlist, "img-src")).toEqual(without(base, "img-src"));
+      expect(wishlist).not.toMatch(ABLY);
+    },
+  );
+
+  it("la CSP de /lists/shopping reste celle d'une page ordinaire plus Ably, octet pour octet", async () => {
+    const options = { nonce: "N", isDevelopment: false };
+    const shopping = normalized(await csp("/lists/shopping"));
+
+    expect(shopping).toBe(
+      normalized(contentSecurityPolicy({ ...options, realtime: true })),
+    );
+    expect(shopping).toContain("; img-src 'self' blob: data:; font-src");
+  });
+
+  it("le nonce de /lists/wishlist est posé, différent à chaque requête, sans unsafe-inline", async () => {
+    const policy = await csp("/lists/wishlist");
+    const map = directives(policy);
+
+    expect(map.get("script-src")).toContain(`'nonce-${nonceOf(policy)}'`);
+    expect(map.get("script-src")).not.toContain("'unsafe-inline'");
+    expect(map.get("style-src")).not.toContain("'unsafe-inline'");
+    expect(nonceOf(await csp("/lists/wishlist"))).not.toBe(
+      nonceOf(await csp("/lists/wishlist")),
+    );
+  });
+
+  it("l'option remoteImages est sans effet sur la page invitée", () => {
+    const policy = contentSecurityPolicy({
+      nonce: "N",
+      isDevelopment: false,
+      guestPage: true,
+      remoteImages: true,
+    });
+
+    expect(directives(policy).get("img-src")).toEqual(["'self'"]);
+  });
+});
+
+describe("isWishlistPath", () => {
+  it.each(WISHLIST_ROUTES)("%s : oui", (path) => {
+    expect(isWishlistPath(path)).toBe(true);
+  });
+  it.each(NO_HTTPS_ROUTES)("%s : non", (path) => {
+    expect(isWishlistPath(path)).toBe(false);
+  });
+  it.each([
+    "/lists/wishlist/../shopping",
+    "/lists/wishlist/./x",
+    "/lists/wishlist/.",
+    "/lists/wishlist/..",
+    // Un `\\` brut ne parvient jamais au proxy (l'analyseur d'URL le convertit en `/`) : refusé quand même.
+    "/lists/wishlist\\x",
+    "/lists/wishlist//x",
+    "/lists/wishlist/x//",
+    "",
+    "lists/wishlist",
+  ])("%s : non (chemin non canonique)", (path) => {
+    expect(isWishlistPath(path)).toBe(false);
+  });
+});
+
+describe("Referrer-Policy de la Wishlist", () => {
+  async function referrerPolicy(path: string) {
+    const response = await proxy(new NextRequest(new URL(ORIGIN + path)));
+    return response.headers.get("referrer-policy");
+  }
+
+  // same-origin et non no-referrer : une Server Action de la Wishlist doit envoyer son Referer au serveur, qui en tire
+  // le `next` du renvoi vers /login (QA-1, redirectToLogin). Aucun Referer ne part vers un tiers.
+  it.each(WISHLIST_ROUTES)("%s : same-origin", async (path) => {
+    expect(await referrerPolicy(path)).toBe("same-origin");
+  });
+
+  it.each(NO_HTTPS_ROUTES.filter((path) => !path.startsWith("/l/")))(
+    "%s : le proxy ne pose pas de Referrer-Policy (en-tête commun conservé)",
+    async (path) => {
+      expect(await referrerPolicy(path)).toBeNull();
+    },
+  );
 });

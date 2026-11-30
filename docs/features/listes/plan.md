@@ -11,7 +11,7 @@
 - **PR B — tâches 18 à 35** : partage par lien + temps réel. Branche `feat/listes-partage`, partie de `main` après la fusion de A. À relire attentivement et à fusionner seule : dépendances, rôle Postgres, secrets Vercel, règle de pare-feu. **Bloquée tant que les gestes d'Antoine de la tâche 18 ne sont pas faits** ; si c'est le cas, passer à la PR C sans rien changer.
 - **PR C — tâches 36 à 49** : Wishlist + Bucket List. Branche `feat/listes-envies`, partie de `main`. Indépendante de B (permutation possible), sauf la tâche 48 qui complète le contrôle segmenté.
   Ordre : A → B → C, permutation B ↔ C permise.
-  Numérotation des migrations : 0011 (A), 0012 et 0013 (B), 0014 (C) ; si B et C se permutent, renuméroter par `pnpm db:generate` au moment de la seconde.
+  Numérotation des migrations : 0011 (A), 0012 et 0013 (B), 0014 et 0015 (B, fonctions invité et correctif), 0016 (C) ; si B et C se permutent, renuméroter par `pnpm db:generate` au moment de la seconde.
 
 ## Règles communes à toutes les tâches
 
@@ -142,7 +142,7 @@
   Décision (2026-11-28) : l'ordre exposé à l'invité est celui du créateur du lien et `setAisleOrder` n'avance PAS `rev` ; le décalage jusqu'à la prochaine écriture est assumé (commentaire de `drizzle/0013`).
 - **Plafond de corrections (500 par utilisateur, applicatif)** : au plafond, l'article change de rayon (épinglé) sans mémoriser de correction ; aucune policy DELETE sur `shopping_aisle_overrides` (0011), donc pas de ménage possible : à reprendre si l'usage s'en approche.
 - **Limite de débit** : cocher un article déjà coché fait avancer `rev` ; prévoir une limite de débit sur les Server Actions et fonctions invité de la PR B (relectures forcées via Ably).
-- **Injection par libellé (assistant, avant tout branchement du canal)** : `shopping.listItems` renvoie des libellés que l'invité (PR B), puis l'aperçu d'une page externe (PR C) peuvent écrire. Pour la spec de l'assistant : présenter ces textes au modèle comme données délimitées, signaler `addedByGuest`, exiger une confirmation pour toute écriture hors `shopping.*` décidée dans un tour qui a lu `listItems`. À créer en ticket.
+- **Injection par libellé (assistant, avant tout branchement du canal)** : `shopping.listItems` renvoie des libellés que l'invité (PR B), puis l'aperçu d'une page externe (PR C) peuvent écrire. Pour la spec de l'assistant : présenter ces textes au modèle comme données délimitées, signaler `addedByGuest`, exiger une confirmation pour toute écriture hors `shopping.*` décidée dans un tour qui a lu `listItems`. Ticket : BRAIN-94.
 - **Canal assistant** : `shopping.addItem` prend `workspaceId` dans `ctx`, jamais dans `params` (tâche 9).
 
 ## Tâches
@@ -241,75 +241,109 @@
 
 ## Tâches
 
-- [ ] **36. Migration 0014 : catégories, souhaits, bucket** [security]
-  - Fichiers : `src/db/schema/lists.ts`, `drizzle/0014_*.sql`, `tests/factories/lists.ts`
-  - Test à écrire d'abord : `tests/db/isolation-lists.test.ts` — « le workspace B ne lit ni n'écrit rien chez A » pour `list_categories`, `wishlist_items`, `bucket_items` ; « `price_cents` négatif refusé », « priorité hors liste refusée », « `kind` hors `wishlist|bucket` refusé », « une catégorie de base est unique par (workspace, kind, clé) » ; `tests/db/migration-0014.test.ts` (CHECK comparés au catalogue)
+- [ ] **36. Migration 0016 : catégories, souhaits, bucket** [security] (codée, relue et auditée ; preuve en base / e2e en attente de la CI éphémère de la PR)
+  - Fichiers : `src/db/schema/lists.ts`, `drizzle/0016_lists_categories_wishlist_bucket.sql`, `tests/factories/lists.ts`
+  - Livré : colonne `kind` (CHECK d'égalité, aucun droit d'écriture) sur `wishlist_items` et `bucket_items`, avec FK composite `(workspace_id, category_id, kind)` vers `list_categories` ; `name` et `key` ≤ 40 ; `category_id NOT NULL` aussi pour `bucket_items` ; `price_cents` entre 0 et 100000000 ; `url` et `image_url` en `https://`, ≤ 2048 ; policy DELETE de `list_categories` qui refuse « Autre » (clé `other`) en base.
+  - Test à écrire d'abord : `tests/db/isolation-lists.test.ts` — « le workspace B ne lit ni n'écrit rien chez A » pour `list_categories`, `wishlist_items`, `bucket_items` ; « `price_cents` négatif refusé », « priorité hors liste refusée », « `kind` hors `wishlist|bucket` refusé », « une catégorie de base est unique par (workspace, kind, clé) » ; `tests/db/migration-0016.test.ts` (CHECK comparés au catalogue) ; « la base refuse de supprimer « Autre », même vide », « `price_cents` à 100000000 accepté, +1 refusé »
   - Fini quand : RLS dans la migration, une policy par verbe, rétrocompatible, tests verts sur la base éphémère
-- [ ] **37. Module des catégories** [security]
+- [ ] **37. Module des catégories** [security] (codée, relue et auditée ; preuve en base / e2e en attente de la CI éphémère de la PR)
   - Fichiers : `src/modules/categories/queries.ts`, `mutations.ts` (`ensureBaseCategories` idempotent par workspace et par `kind`, `saveCategory`, `removeCategory` : les éléments passent en « Autre », « Autre » indestructible), `src/modules/categories/base.ts` (jeux de base de la spec Q5, clés stables), libellés FR/EN dans `messages/`
   - Test à écrire d'abord : `queries.test.ts`, `mutations.test.ts`, `isolation.test.ts` — « les catégories de base apparaissent une fois même après deux appels », « une catégorie non renommée suit la langue, renommée elle est figée », « supprimer une catégorie reclasse ses souhaits en « Autre » », « « Autre » ne se supprime pas », « isolation entre workspaces »
+  - Consignes de relecture : `removeCategory` reclasse dans « Autre » (clé `other`, même workspace et même `kind`) puis supprime, dans une transaction ; traduit 23503 (ajout concurrent) et 23514 (retour au libellé traduit d'une catégorie sans clé) en messages clairs. `ensureBaseCategories` en `ON CONFLICT (workspace_id, kind, key) DO NOTHING`, appelé avant tout ajout (`category_id NOT NULL`). `key` n'est jamais accepté depuis un paramètre.
   - Fini quand : tests verts
-- [ ] **38. Module Bucket List** [security]
+- [ ] **38. Module Bucket List** [security] (codée, relue et auditée ; preuve en base / e2e en attente de la CI éphémère de la PR)
   - Fichiers : `src/modules/bucket/queries.ts`, `mutations.ts` (ajouter, modifier, cocher, supprimer ; tri : non faits par date croissante, sans date en dernier ; faits à part), `schemas.ts`
   - Test à écrire d'abord : `queries.test.ts`, `mutations.test.ts`, `isolation.test.ts` — « tri des non faits », « cocher range dans les faits », « catégorie d'un autre workspace refusée », « 120 caractères maximum »
+  - Consignes de relecture : libellés sans caractères de contrôle ni catégorie Cf (comme `cleanLabel`) ; test d'architecture correspondant.
   - Fini quand : tests verts
-- [ ] **39. Module Wishlist (sans aperçu de lien)** [security]
+- [ ] **39. Module Wishlist (sans aperçu de lien)** [security] (codée, relue et auditée ; preuve en base / e2e en attente de la CI éphémère de la PR)
   - Fichiers : `src/modules/wishlist/queries.ts`, `mutations.ts`, `schemas.ts` (lien https ≤ 2048, prix en euros saisi converti en `price_cents` entier sans flottant, priorité, catégorie)
   - Test à écrire d'abord : `queries.test.ts`, `mutations.test.ts`, `isolation.test.ts` — « « 19,90 » devient 1990 centimes, « 19.9 » aussi, « 1e3 » est refusé », « un lien `http://` est refusé à l'enregistrement », « acheté déplace dans la section repliée », « isolation »
+  - Consignes de relecture : `imageUrl` absent des schémas zod des actions (seul l'aperçu SSRF l'écrit) ; libellés sans caractères de contrôle ni catégorie Cf (comme `cleanLabel`) ; test d'architecture correspondant.
   - Fini quand : tests verts, aucun flottant monétaire
-- [ ] **40. Garde d'adresses réseau (SSRF)** [security]
-  - Fichiers : `src/modules/wishlist/ip-guard.ts` (fonction pure : refuse privées, bouclage, lien-local, CGNAT `100.64.0.0/10`, multicast, réservées, IPv4 mappée en IPv6, adresses de métadonnées `169.254.169.254` et `fd00:ec2::254`)
+- [x] **40. Garde d'adresses réseau (SSRF)** [security]
+  - Fichiers : `src/modules/wishlist/ip-guard.ts` (fonction pure : refuse privées, bouclage, lien-local, CGNAT `100.64.0.0/10`, multicast, réservées, IPv4 mappée en IPv6, adresses de métadonnées `169.254.169.254` et `fd00:ec2::254`). Décision : toute adresse `::ffff:0:0/96` est refusée, y compris `::ffff:8.8.8.8` ; NAT64 et IPv4-compatible refusés ; `classifyHost` rend `{ kind: "name", name }` normalisé
   - Test à écrire d'abord : `ip-guard.test.ts` — un test par plage de la spec (`127.0.0.1`, `10.x`, `172.16–31.x`, `192.168.x`, `169.254.169.254`, `100.64.x`, `[::1]`, `fc00::/7`, `fe80::/10`, `::ffff:10.0.0.1`, `0.0.0.0`) et des adresses publiques acceptées ; formes d'écriture trompeuses (octal, hexadécimal, entier unique) refusées avant résolution
   - Fini quand : fonction pure, tests verts
-- [ ] **41. Récupération de l'aperçu d'un lien** [security]
+- [x] **41. Récupération de l'aperçu d'un lien** [security]
   - Fichiers : `src/modules/wishlist/link-preview.ts` (`https` et port 443 seulement, pas d'identifiants dans l'URL ; résolution DNS de toutes les adresses (A et AAAA) puis refus si l'une est interdite ; **connexion à l'adresse vérifiée** avec SNI du nom d'hôte, sans seconde résolution ; redirections à la main, 3 au plus, chaque saut revérifié ; délai total 4 s ; lecture limitée à 512 Kio ; `Content-Type` `text/html` seulement ; aucun cookie ni en-tête de l'utilisateur ; `og:image`/`twitter:image` et `og:title` lus dans les balises `<meta>` du début de la page ; URL d'image revérifiée https ≤ 2048 ; titre nettoyé et tronqué ; erreurs génériques), module Node seulement (pas de runtime edge)
   - Test à écrire d'abord : `link-preview.test.ts` (serveur HTTPS local factice et résolveur factice, aucune requête réelle) — un test par refus de la spec : `http://`, port ≠ 443, `https://user:pass@…`, `localhost`, nom qui résout vers une adresse privée, nom à deux adresses dont une privée, redirection vers une adresse privée, 4 redirections, réponse de plus de 512 Kio, délai de plus de 4 s, contenu non HTML ; « la connexion part vers l'adresse vérifiée, pas vers une seconde résolution (DNS qui change entre deux appels) » ; « un lien public renvoie titre et image » ; aucun message d'erreur ne cite l'adresse ni le réseau
+  - Consignes (relecture tâche 40) : passer `url.hostname` à `classifyHost` ; utiliser le `name` normalisé pour la résolution et le SNI ; test avec des URL trompeuses (`https://0x7f.1/`, `https://[::ffff:7f00:1]/`) par le chemin réel.
+  - Consignes (audit tâche 39) : l'URL d'image est revérifiée https ≤ 2048 ET l'hôte littéral IP privée ou `localhost` est refusé avec le garde de la tâche 40.
   - Fini quand : tests verts ; aucune nouvelle dépendance ; `// @vitest-environment node`
-- [ ] **42. Server Action d'aperçu et intégration à l'ajout** [security]
+- [ ] **42. Server Action d'aperçu et intégration à l'ajout** [security] (codée, relue et auditée ; preuve en base / e2e en attente de la CI éphémère de la PR)
   - Fichiers : `src/app/(app)/lists/wishlist/actions.ts` (`previewLink`, `addWishlistItem`, `updateWishlistItem`, `markPurchased`, `removeWishlistItem`), `src/modules/wishlist/mutations.ts`
   - Test à écrire d'abord : `actions.test.ts` — « l'échec de l'aperçu crée le souhait sans image et sans erreur bloquante », « le titre n'est pré-rempli que si le champ est vide », « refuse sans session », « l'URL d'image stockée est une URL https revérifiée »
+  - Consignes (relecture tâche 39) : `updateWishlistItem` doit relancer l'aperçu quand le lien change (`updateItem` efface `image_url`) ; l'action et l'écran retirent les espaces autour du prix avant `parsePriceCents` (le module les refuse).
+  - Consigne (audit tâche 41) : limite de débit par utilisateur sur `previewLink`.
+  - Consignes (audit tâche 39) : appeler `setItemImage(workspaceId, itemId, imageUrl, forUrl, tx)` avec `forUrl` = le lien canonique dont l'aperçu vient ; `{ applied: false }` (lien changé pendant l'aperçu) n'est pas une erreur, l'action l'ignore.
   - Fini quand : tests verts, `unstable_rethrow` en tête des `catch`, `settleAction` côté client
-- [ ] **43. Actions du registre : souhaits, bucket, catégories** [security]
+- [ ] **43. Actions du registre : souhaits, bucket, catégories** [security] (codée, relue et auditée ; preuve en base / e2e en attente de la CI éphémère de la PR)
   - Fichiers : `src/modules/wishlist/actions.ts`, `src/modules/bucket/actions.ts`, `src/modules/categories/actions.ts`, `src/modules/actions/registry.ts`, descriptions FR/EN
   - Test à écrire d'abord : `actions.test.ts` de chaque module, `registry.test.ts` — « le canal `assistant` ajoute exactement `wishlist.addItem`, `bucket.addItem` et les lectures de la spec », « `previewLink` n'est pas au registre (appel réseau sortant) », « chaque action refuse un `ctx` incomplet », « isolation »
+  - Consignes (audit tâche 39) : test d'architecture : seuls `link-preview.ts` et l'action d'aperçu importent `wishlist/image`.
+  - Consignes (relecture tâche 41) : test d'architecture : seuls `link-preview.ts` et l'action d'aperçu importent `link-preview` et `wishlist/image` ; l'action d'aperçu appelle `fetchLinkPreview(url)` sans second argument (verrou `deps` posé dans `architecture.test.ts`).
+  - Décision (relecture tâche 42) : les écritures wishlist (add/update/markPurchased/remove) passent par `runWebAction`/le registre comme les Courses ; `service.ts` se réduit à `attachImage` ; le résultat de l'action du registre indique si le lien a changé (pour relancer l'aperçu) ; test d'architecture : seuls `link-preview.ts`, l'action d'aperçu et `service.ts` (`attachImage`) importent `wishlist/image`.
+  - Consigne (tâche 43, assistant) : `wishlist.listItems` et `bucket.listItems` exposés à l'assistant portent du texte saisi ou tiers (titres d'aperçu de pages web) : même question ouverte que `shopping.listItems` (handoff) à traiter avant tout branchement de l'assistant (BRAIN-94).
+  - Forme retenue (tâche 43) : `wishlist.updateItem` rend `{ item, linkChanged, link }` (`link` = lien canonique nouveau si `linkChanged`, sinon `null`), calculé dans la même transaction que la modification ; jamais d'`imageUrl` en paramètre ni en champ à part. L'écran (`addWishlistItem`, `updateWishlistItem`, `markPurchased`, `removeWishlistItem`) passe par `runWebAction` ; `previewLink` reste une Server Action directe ; `service.ts` ne garde que `attachImage`. Les catégories sont une fabrique par `kind` (`src/modules/categories/actions.ts`). `web-action.ts` réduit l'erreur journalisée des actions `wishlist.*` et `bucket.*` (comme le partage), pour garder le test « aucune erreur brute » de l'écran.
   - Fini quand : noms de la spec déclarés, tests verts
-- [ ] **44. CSP `img-src https:` sur `/lists/wishlist` seulement** [security]
+- [x] **44. CSP `img-src https:` sur `/lists/wishlist` seulement** [security] (politique de route corrigée le 2026-11-29 : `Referrer-Policy: same-origin` et non `no-referrer`, pour que le Referer d'une Server Action porte le `next` de QA-1 ; `WishlistImage` garde `referrerPolicy="no-referrer"` ; verrou `tests/security/csp-routes.test.ts`)
   - Fichiers : `src/lib/security-headers.ts`, `src/proxy.ts`
   - Test à écrire d'abord : `tests/security/csp-routes.test.ts` (étendu) — « `https:` figure dans `img-src` de `/lists/wishlist` et de ses sous-chemins, et nulle part ailleurs : `/l/[token]`, `/lists/shopping`, `/lists/bucket`, `/dashboard`, `/login`, `/settings` », « les autres directives de `/lists/wishlist` sont inchangées »
-  - Fini quand : tests verts ; vérifié sur `next start` avec une vraie image distante
-- [ ] **45. Écran Wishlist**
+  - Consignes (audit tâche 39) : ne pas ouvrir `img-src` à `https:` sans la revérification de l'hôte d'image (tâche 41).
+  - Fait (tâche 44) : `isWishlistPath` (`src/lib/security-headers.ts`) travaille sur le chemin brut de `request.nextUrl.pathname`, sans décodage : `/lists/wishlist` et sous-chemins à segments `[A-Za-z0-9_-]`, slash final admis ; `%`, `.`, `\`, `//`, casse différente refusés (CSP de base). Option `remoteImages` de `contentSecurityPolicy` (sans effet sur la page invitée), posée par `src/proxy.ts`. Aucun `connect-src` Ably sur la Wishlist.
+  - Risque résiduel : `img-src https:` autorise toute image https depuis le navigateur ; le nom d'hôte de l'image n'est pas résolu côté serveur (`checkImageUrl` refuse seulement les IP littérales et les noms locaux) : risque d'un GET aveugle depuis le navigateur vers un nom public résolvant vers le réseau local ; proxy d'images = ticket déjà noté.
+  - Décision (relecture, à confirmer par Antoine, signalée dans la PR) : la CSP est par document, un `next/link` ne la change pas. On garde la CSP stricte par route et toute navigation de notre périmètre qui ENTRE dans `/lists/wishlist` impose un rechargement complet (`<a href>` simple ou `window.location.assign`, pas `next/link`) : contrôle segmenté des Listes et tuile Wishlist du tableau de bord (tâche 48), et sortie de la Wishlist vers Courses/Bucket par ce même contrôle. La barre d'onglets et la barre latérale ne changent pas (hors périmètre, BRAIN-83) : l'onglet Listes mène à `/lists` puis `/lists/shopping`, l'accès normal à la Wishlist passe donc par le contrôle segmenté.
+  - Limite assumée : quitter la Wishlist par la barre d'onglets ou la barre latérale (sans rechargement) laisse `img-src https:` actif sur la page suivante jusqu'au prochain rechargement (images seulement, ni script ni connexion). Même défaut déjà présent de `/dashboard` vers `/lists/shopping` (CSP Ably), hors de cette PR.
+  - Fini quand : tests verts. Vérification « `next start` avec une vraie image distante » reportée aux tâches 45 et 49 (l'écran n'existe pas encore, pas d'accès internet) : e2e avec image servie par un serveur local, puis QA.
+- [ ] **45. Écran Wishlist** (e2e de la tâche 49 écrits le 2026-11-29, `e2e/listes-envies.spec.ts` : image interceptée affichée, aucun Referer, session expirée → connexion → image ; à rejouer, voir 49) (codée, relue et auditée ; preuve en base / e2e en attente de la CI éphémère de la PR)
   - Fichiers : `src/app/(app)/lists/wishlist/page.tsx`, `loading.tsx`, `error.tsx`, `src/components/wishlist/WishlistList.tsx`, `WishlistRow.tsx`, `WishlistForm.tsx` (coller un lien → aperçu, titre, prix, priorité, catégorie), `WishlistImage.tsx` (`referrerpolicy="no-referrer"`, chargement différé, repli visuel)
   - Test à écrire d'abord : `WishlistForm.test.tsx`, `WishlistImage.test.tsx` — « le lien collé lance l'aperçu et pré-remplit le titre vide », « l'échec laisse le formulaire utilisable », « l'image en erreur affiche le repli », « acheté déplace dans la section repliée », « prix saisi en euros affiché en euros » ; `e2e/listes-envies.spec.ts` (scénario 8)
-  - Fini quand : mobile d'abord, charte DESIGN.md, tests verts
-- [ ] **46. Gestion des catégories**
+  - Consigne (tâche 43) : la page appelle `bootstrapListCategories(token, workspaceId, "wishlist")` (`src/modules/categories/load.ts`, appelle `ensureBaseCategories` dans sa propre transaction d'écriture) AVANT de lister les catégories ; idempotent, sans effet si le jeu existe. La lecture `wishlist.listCategories` du registre n'écrit rien (liste vide sur un workspace neuf).
+  - Fini quand : mobile d'abord, charte DESIGN.md, tests verts ; image distante affichée sur `next start` sans violation CSP (reporté de la tâche 44), e2e « `/lists/shopping` → contrôle segmenté → Wishlist → image locale affichée (serveur d'image local) » et « tuile Wishlist du tableau de bord → image affichée » ; vérification `next start` avec image servie par un serveur local ; aucune redirection de Server Action ni commande de palette vers `/lists/wishlist` sans rechargement complet (ex. connexion `/login?next=/lists/wishlist` : l'action renvoie le chemin et le client fait `window.location.assign`) ; e2e : session expirée sur la Wishlist → connexion → image affichée ; test e2e ou unitaire : le serveur d'image local ne reçoit aucun en-tête `Referer`
+- [ ] **46. Gestion des catégories** `[security]` (audit court : enveloppes minces sur le registre audité à la tâche 43 ; Server Actions qui écrivent : `src/app/(app)/lists/{wishlist,bucket}/category-actions.ts` ; audit court passé) (codée, relue et auditée ; preuve en base / e2e en attente de la CI éphémère de la PR)
   - Fichiers : `src/components/lists/CategoryManager.tsx` (créer, renommer, supprimer ; partagé Wishlist et Bucket par le paramètre `kind`), actions web des catégories
   - Test à écrire d'abord : `CategoryManager.test.tsx` — « créer, renommer, supprimer reclasse en Autre », « « Autre » sans bouton de suppression », « libellés de base traduits tant qu'ils ne sont pas renommés » ; `e2e/listes-envies.spec.ts` (scénario 9)
+  - Consigne (tâche 43) : le gestionnaire s'appuie sur des catégories déjà posées par la page de sa liste (`bootstrapListCategories`, voir tâches 45 et 47) ; `saveCategory` et `removeCategory` restent au canal web.
   - Fini quand : tests verts
-- [ ] **47. Écran Bucket List**
+- [ ] **47. Écran Bucket List** `[security]` (audit court : enveloppes minces sur le registre audité à la tâche 43 ; Server Actions qui écrivent : `src/app/(app)/lists/bucket/actions.ts`, `category-actions.ts` ; audit court passé) (codée, relue et auditée ; preuve en base / e2e en attente de la CI éphémère de la PR)
   - Fichiers : `src/app/(app)/lists/bucket/page.tsx`, `loading.tsx`, `error.tsx`, `src/components/bucket/BucketList.tsx`, `BucketForm.tsx`
   - Test à écrire d'abord : `BucketList.test.tsx` — « un tap coche et range dans « Faits » », « tri par date, sans date en dernier », « date passée acceptée » ; `e2e/listes-envies.spec.ts` (scénario 10)
+  - Consigne (tâche 43) : la page appelle `bootstrapListCategories(token, workspaceId, "bucket")` (`src/modules/categories/load.ts`) dans sa propre transaction AVANT de lister ; idempotent, sans effet si le jeu existe.
   - Fini quand : tests verts, mobile d'abord
-- [ ] **48. Contrôle segmenté complet, tuile Wishlist, i18n**
+- [ ] **48. Contrôle segmenté complet, tuile Wishlist, i18n** (e2e du parcours segmenté et de la tuile avec image interceptée écrits le 2026-11-29, à rejouer, voir 49 ; e2e des Courses à rejouer avant la PR, informer la session BRAIN-83 : le contrôle segmenté s'ajoute au-dessus de `/lists/shopping`) (codée, relue et auditée ; preuve en base / e2e en attente de la CI éphémère de la PR)
   - Fichiers : `src/app/(app)/lists/layout.tsx` (Courses · Wishlist · Bucket List), `src/modules/dashboard/tiles.ts`, `src/components/bento/WishlistTile.tsx`, `messages/{fr,en}.json`
   - Test à écrire d'abord : `layout.test.tsx` — « les trois segments mènent aux trois routes », `WishlistTile.test.tsx` — « nombre de souhaits non achetés, tuile vide propre », `tests/i18n` complet
-  - Fini quand : navigation complète, aucun texte en dur, tests verts
-- [ ] **49. e2e des envies, QA, docs**
+  - Consigne (tâche 44) : tout lien qui entre dans `/lists/wishlist` (contrôle segmenté, tuile) est un `<a href>` simple, rechargement complet, jamais `next/link`.
+  - Fini quand : navigation complète, aucun texte en dur, tests verts ; e2e « `/lists/shopping` → contrôle segmenté → Wishlist → image locale affichée (serveur d'image local) » et « tuile Wishlist du tableau de bord → image affichée » ; vérification `next start` avec image servie par un serveur local ; aucune redirection de Server Action ni commande de palette vers `/lists/wishlist` sans rechargement complet (ex. connexion `/login?next=/lists/wishlist` : l'action renvoie le chemin et le client fait `window.location.assign`) ; e2e : session expirée sur la Wishlist → connexion → image affichée ; test e2e ou unitaire : le serveur d'image local ne reçoit aucun en-tête `Referer`
+- [ ] **49. e2e des envies, QA, docs** `[security]` (connexion `/login?next=/lists/wishlist` : touche l'auth et la session)
   - Fichiers : `e2e/listes-envies.spec.ts` (scénarios 8 à 11, 12 côté Wishlist et Bucket), `docs/architecture.md`
-  - Test à écrire d'abord : le fichier e2e lui-même (le scénario `http://localhost:3000` prouve l'absence d'erreur bloquante)
-  - Fini quand : e2e vert, suite complète verte avant la PR, `/impeccable critique` passé, `/qa listes` sur les scénarios 8 à 11
+  - Test à écrire d'abord : le fichier e2e lui-même (le scénario `https://localhost:3000` prouve l'absence d'erreur bloquante)
+  - Fini quand : e2e vert, suite complète verte avant la PR, `/impeccable critique` passé, `/qa listes` sur les scénarios 8 à 11 ; e2e avec image servie par un serveur local sur `next start` (CSP `https:` de la tâche 44, reportée) et refus des images ailleurs que sur `/lists/wishlist` ; e2e « `/lists/shopping` → contrôle segmenté → Wishlist → image locale affichée (serveur d'image local) » et « tuile Wishlist du tableau de bord → image affichée » ; vérification `next start` avec image servie par un serveur local ; aucune redirection de Server Action ni commande de palette vers `/lists/wishlist` sans rechargement complet (ex. connexion `/login?next=/lists/wishlist` : l'action renvoie le chemin et le client fait `window.location.assign`) ; e2e : session expirée sur la Wishlist → connexion → image affichée ; test e2e ou unitaire : le serveur d'image local ne reçoit aucun en-tête `Referer`
+  - État (2026-11-29) : FAIT : connexion `/login?next=/lists/wishlist` par rechargement complet (`signIn` renvoie `{ reload }` issu de `returnPath`, `LoginForm` appelle `window.location.assign`, tests unitaires verts) ; e2e écrits (`e2e/listes-envies.spec.ts` : CSP par route avec image interceptée sans réseau et sans Referer vers un tiers, parcours segmenté, tuile, session expirée, Pro ; `e2e/listes-langue.spec.ts` : langue Wishlist et Bucket List, dans le projet `langue` car elle change la langue du compte partagé) ; `docs/architecture.md` à jour. Vérifiés par `tsc` et eslint seulement. RESTE : (1) rejouer ces e2e (`--workers=1`, `next start` sur port libre) sur la CI éphémère de la PR ou après fusion et `pnpm db:migrate` (migration 0016 sur aucune base à ce jour) ; (2) `/qa listes` scénarios 8 à 11 ; (3) `/impeccable critique` ; (4) suite complète avant la PR. Case laissée décochée jusque-là.
+  - Connexion `/login?next=/lists/wishlist` : un `redirect()` d'action est une navigation sans rechargement (CSP de `/login` sans `https:`) ; faire recharger la page (l'action renvoie le chemin, le client appelle `window.location.assign`) ; e2e session expirée → connexion → image affichée.
 
 ## Corrections QA
 
 <!-- Alimenté par /qa. Même format que les tâches. -->
 
-## Tickets à créer (hors de cette feature)
+## Tickets (hors de cette feature)
 
+- Doublons de la PR C à factoriser : hook de coche différée partagé (`WishlistList`, `BucketList`, Courses), Menu de ligne partagé, `error.tsx` et `category-actions` dupliqués.
 - Courses hors ligne : BRAIN-74 (déjà créé).
+- CSP Wishlist (audit tâche 44) : n'ouvrir `https:` que si `nextUrl.pathname` ET `new URL(request.url).pathname` correspondent (cas `/_next/data/…/lists/wishlist.json`) ; bfcache/popstate : aucun cas mixte constaté.
+- BRAIN-94 : `wishlist.listItems` et `bucket.listItems` ouverts au canal assistant (tâche 43) : titres d'aperçu de pages web et libellés saisis, même traitement que `shopping.listItems` (délimiter les données) avant tout branchement de l'assistant.
 - Liste blanche d'origines pour le lien partagé si un domaine personnalisé est branché (`VERCEL_PROJECT_PRODUCTION_URL` peut rester le domaine Vercel du projet).
 - `shopping.listItems` est ouvert au canal assistant : délimiter les données, marquer `addedByGuest` ou exclure les articles invités avant tout branchement de l'assistant (reprise l.133).
+- Aperçu de lien (audit tâche 41) : (a) BRAIN-96 : résolution DNS par `dns.promises.Resolver({ timeout, tries: 1 })`, annulable (c-ares), au lieu de `dns.lookup` qui occupe un fil de travail jusqu'à 30 s ; (b) BRAIN-97 : Sentry, `beforeBreadcrumb` qui retire les fils `http` dont l'hôte n'est ni l'app ni Neon (le domaine d'un souhait peut partir chez Sentry) ; (c) verrou de `deps` par export séparé (`fetchLinkPreview(url)` public + variante de test) plutôt que par expression régulière ; (d) proxy d'images côté serveur si le risque « GET aveugle vers le réseau local depuis le navigateur » devient un sujet ; (e) exception gitleaks sur `tests/fixtures/tls-test-cert.ts` si un scanner arrive, et mention dans la PR ; (f) revérifier `NODE_USE_ENV_PROXY` si Vercel passe cette variable.
 - `pnpm test:build` à jouer avant la PR B (`initial-bundle`, `share-qr-bundle`).
 - Rotation de `SHARE_TOKEN_KEY` avec outil de re-chiffrement (le format `v1.` le permet).
+- BRAIN-95 : plafond du nombre de catégories par liste (`list_categories`, création sans limite aujourd'hui) : à poser avant l'ouverture de `saveCategory` à l'assistant (aujourd'hui web seul, verrouillé par `registry.test.ts`), comme `MAX_ITEMS_PER_LIST` (compté sous verrou consultatif du workspace) ; pas de plafond maintenant.
+- `runWebAction` : réduire toute erreur brute du pilote au journal et à Sentry (étiquette SQLSTATE seule, comme `errorTag`) pour TOUTES les actions, pas seulement le partage, `wishlist.*` et `bucket.*` (`REDUCED_ACTION`, `src/app/(app)/web-action.ts`).
 - Jeton dans le fragment d'URL si l'usage s'étend à des tiers moins proches (spec Q13).
+- `list_categories.key` : CHECK limité aux clés de base connues.
+- `char_length(title) <= 120` en plus du `btrim` (déjà dans le CHECK de titre : à vérifier sur wishlist et bucket).
+- Question à Antoine : « Autre » est-elle renommable ? (`GRANT UPDATE (name)` le permet aujourd'hui).
 - Rayons personnalisés, ordre manuel des articles dans un rayon, quantité structurée.
 - Le jour où Neon Realtime gère la RLS (ADR-011) : réévaluer le transport.
 - Pool `app_guest` sans limites : `max` 2-3, `connectionTimeoutMillis`, `statement_timeout` (option de `createPool`).

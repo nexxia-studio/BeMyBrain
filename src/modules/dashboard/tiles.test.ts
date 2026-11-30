@@ -162,12 +162,15 @@ describe("tuiles du tableau de bord", () => {
       expect(
         dashboard.tiles
           .filter((tile) => tile.content !== "tasks")
-          .filter((tile) => tile.id !== "shopping")
+          .filter((tile) => tile.id !== "shopping" && tile.id !== "wishlist")
           .every((tile) => tile.content === "empty"),
       ).toBe(true);
       expect(
         dashboard.tiles.find((tile) => tile.id === "shopping")?.content,
       ).toBe(side === "private" ? "shopping" : undefined);
+      expect(
+        dashboard.tiles.find((tile) => tile.id === "wishlist")?.content,
+      ).toBe(side === "private" ? "wishlist" : undefined);
     }
   });
 

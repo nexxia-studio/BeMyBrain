@@ -2,7 +2,7 @@
 
 import { unstable_rethrow } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useActionState } from "react";
+import { useActionState, useEffect } from "react";
 
 import { signIn, type SignInState } from "@/lib/auth/actions";
 
@@ -43,6 +43,25 @@ export function LoginForm({ next }: LoginFormProps) {
     null,
   );
   const errorId = "login-error";
+  const rawReload = state && "reload" in state ? state.reload : undefined;
+  // Garde du client : un chemin de ce site seulement (l'action en rend déjà un, revalidé côté serveur).
+  const reload =
+    rawReload && /^\/(?![/\\])[^\s\\]*$/.test(rawReload)
+      ? rawReload
+      : undefined;
+  // Chemin refusé par la garde : message générique, bouton réactivé.
+  const error =
+    state && "error" in state
+      ? state.error
+      : rawReload && !reload
+        ? "submitFailed"
+        : undefined;
+  const email = state && "email" in state ? state.email : undefined;
+
+  // Rechargement complet : la CSP du document suivant (Wishlist) ne se prend qu'à un vrai chargement.
+  useEffect(() => {
+    if (reload) window.location.assign(reload);
+  }, [reload]);
 
   return (
     <form action={action} className="flex flex-col gap-4">
@@ -57,11 +76,11 @@ export function LoginForm({ next }: LoginFormProps) {
           type="email"
           autoComplete="email"
           inputMode="email"
-          defaultValue={state?.email}
+          defaultValue={email}
           autoCapitalize="none"
           spellCheck={false}
           required
-          aria-describedby={state?.error ? errorId : undefined}
+          aria-describedby={error ? errorId : undefined}
           className={inputClass}
         />
       </div>
@@ -75,16 +94,20 @@ export function LoginForm({ next }: LoginFormProps) {
           type="password"
           autoComplete="current-password"
           required
-          aria-describedby={state?.error ? errorId : undefined}
+          aria-describedby={error ? errorId : undefined}
           className={inputClass}
         />
       </div>
-      {state?.error && (
+      {error && (
         <p id={errorId} role="alert" className="text-sm text-destructive">
-          {t(`errors.${state.error}`)}
+          {t(`errors.${error}`)}
         </p>
       )}
-      <button type="submit" disabled={pending} className={buttonClass}>
+      <button
+        type="submit"
+        disabled={pending || Boolean(reload)}
+        className={buttonClass}
+      >
         {pending ? t("login.submitting") : t("login.submit")}
       </button>
     </form>

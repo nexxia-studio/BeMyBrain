@@ -82,6 +82,13 @@
         "title": "Maison et contrats",
         "body": "Les assurances, le mobilier et la maison connectée s'afficheront ici."
       },
+      "wishlist": {
+        "eyebrow": "Listes",
+        "title": "Wishlist",
+        "body": "Rien dans la liste.",
+        "toBuy": "{count, plural, one {envie à acheter} other {envies à acheter}}",
+        "error": "Wishlist indisponible. Recharge la page dans un instant."
+      },
       "proTodo": {
         "eyebrow": "To-do",
         "title": "Tâches pro",
@@ -136,6 +143,12 @@
     "lists": "Listes",
     "settings": "Réglages"
   },
+  "listsNav": {
+    "label": "Listes",
+    "shopping": "Courses",
+    "wishlist": "Wishlist",
+    "bucket": "Bucket List"
+  },
   "settings": {
     "title": "Réglages",
     "language": {
@@ -188,6 +201,26 @@
       "revokeShareLink": "Désactiver le lien de partage de la liste de courses",
       "getShareStatus": "Dire si la liste de courses est partagée par un lien, et depuis quand",
       "revealShareLink": "Réafficher le lien de partage actif de la liste de courses"
+    },
+    "wishlist": {
+      "listItems": "Afficher la wishlist : les envies à acheter, classées par priorité, puis les envies déjà achetées",
+      "addItem": "Ajouter une envie à la wishlist : titre, lien, prix en euros, priorité et catégorie",
+      "updateItem": "Modifier une envie : titre, lien, prix, priorité ou catégorie",
+      "markPurchased": "Marquer une envie comme achetée, ou la remettre parmi les envies",
+      "removeItem": "Supprimer une envie de la wishlist",
+      "listCategories": "Lister les catégories de la wishlist",
+      "saveCategory": "Créer une catégorie de la wishlist, ou la renommer",
+      "removeCategory": "Supprimer une catégorie de la wishlist : ses envies passent dans Autre"
+    },
+    "bucket": {
+      "listItems": "Afficher la bucket list : les envies à réaliser, par date, puis celles déjà réalisées",
+      "addItem": "Ajouter une envie à la bucket list : titre, catégorie et date visée",
+      "updateItem": "Modifier une envie de la bucket list : titre, catégorie ou date visée",
+      "markDone": "Marquer une envie de la bucket list comme faite, ou la remettre parmi les envies",
+      "removeItem": "Supprimer une envie de la bucket list",
+      "listCategories": "Lister les catégories de la bucket list",
+      "saveCategory": "Créer une catégorie de la bucket list, ou la renommer",
+      "removeCategory": "Supprimer une catégorie de la bucket list : ses envies passent dans Autre"
     }
   },
   "palette": {
@@ -586,6 +619,173 @@
       "busy": "La liste est occupée, réessaie.",
       "isolation": "Action impossible pour le moment. Réessaie.",
       "unavailable": "Liste momentanément indisponible. Réessaie dans un instant."
+    }
+  },
+  "categories": {
+    "manager": {
+      "open": "Catégories",
+      "title": "Catégories",
+      "description": "Crée, renomme ou supprime tes catégories.",
+      "listLabel": "Tes catégories",
+      "newLabel": "Nouvelle catégorie",
+      "newPlaceholder": "Jardin, Jeux…",
+      "add": "Ajouter",
+      "rename": "Renommer « {name} »",
+      "renameField": "Nouveau nom de « {name} »",
+      "save": "Enregistrer",
+      "cancel": "Annuler",
+      "remove": "Supprimer « {name} »",
+      "removeConfirm": "Supprimer",
+      "removeConfirmGeneric": "Ses éléments passeront en « {other} ».",
+      "removeCount": {
+        "wishlist": "{count, plural, =0 {Aucune envie à reclasser.} one {# envie passera en « {other} ».} other {# envies passeront en « {other} ».}}",
+        "bucket": "{count, plural, =0 {Aucun élément à reclasser.} one {# élément passera en « {other} ».} other {# éléments passeront en « {other} ».}}"
+      },
+      "notSaved": "Pas enregistré, réessaie."
+    },
+    "base": {
+      "wishlist": {
+        "tech": "Tech",
+        "home": "Maison",
+        "kitchen": "Cuisine",
+        "clothing": "Vêtements",
+        "beautyHealth": "Beauté et santé",
+        "sport": "Sport",
+        "leisureCulture": "Loisirs et culture",
+        "travel": "Voyage",
+        "gifts": "Cadeaux",
+        "other": "Autre"
+      },
+      "bucket": {
+        "travel": "Voyages",
+        "adventureSport": "Aventure et sport",
+        "cultureDiscovery": "Culture et découvertes",
+        "gastronomy": "Gastronomie",
+        "learning": "Apprendre",
+        "familyFriends": "Famille et amis",
+        "personalProjects": "Projets perso",
+        "other": "Autre"
+      }
+    },
+    "errors": {
+      "invalid_params": "Nom invalide.",
+      "label_too_long": "Le nom est limité à 40 caractères.",
+      "category_not_found": "Cette catégorie n'existe plus.",
+      "other_protected": "« Autre » ne se supprime pas.",
+      "label_required": "Une catégorie que tu as créée doit garder un nom.",
+      "category_in_use": "Un élément vient d'être ajouté à cette catégorie. Réessaie."
+    }
+  },
+  "bucket": {
+    "title": "Bucket List",
+    "loading": "Chargement de la bucket list",
+    "error": {
+      "title": "Bucket List indisponible",
+      "body": "La bucket list n'a pas pu être chargée. Tes envies sont en sécurité.",
+      "retry": "Réessayer"
+    },
+    "form": {
+      "title": "Ajouter une envie de vie",
+      "titleLabel": "Intitulé",
+      "titlePlaceholder": "Voir les aurores boréales…",
+      "categoryLabel": "Catégorie",
+      "dueLabel": "Date (facultative)",
+      "submit": "Ajouter",
+      "save": "Enregistrer",
+      "cancel": "Annuler",
+      "notSaved": "Pas enregistré, réessaie."
+    },
+    "list": {
+      "empty": "Ta bucket list est vide. Ajoute une première envie de vie : un voyage, un défi, un souvenir à créer.",
+      "toDoTitle": "À faire",
+      "toDoCount": "{count, plural, one {# envie} other {# envies}}",
+      "doneTitle": "Faits",
+      "doneCount": "{count, plural, one {# envie réalisée} other {# envies réalisées}}",
+      "allDone": "Tout est fait.",
+      "overdue": "date dépassée",
+      "notSaved": "Pas enregistré, réessaie."
+    },
+    "itemMenu": {
+      "trigger": "Actions pour « {title} »",
+      "edit": "Modifier",
+      "remove": "Supprimer"
+    },
+    "edit": {
+      "title": "Modifier l'envie"
+    },
+    "remove": {
+      "title": "Supprimer cette envie ?",
+      "description": "« {title} » sera supprimée définitivement.",
+      "confirm": "Supprimer",
+      "cancel": "Annuler"
+    },
+    "errors": {
+      "invalid_params": "Intitulé ou date invalide.",
+      "title_too_long": "L'intitulé est limité à 120 caractères.",
+      "category_not_found": "Cette catégorie n'existe plus.",
+      "item_not_found": "Cet élément n'existe plus."
+    }
+  },
+  "wishlist": {
+    "errors": {
+      "invalid_params": "Souhait invalide.",
+      "title_too_long": "Le titre est limité à 120 caractères.",
+      "invalid_price": "Le prix doit être en euros, avec deux décimales au plus, de 0 à 1 000 000.",
+      "invalid_url": "Le lien doit commencer par https:// (2048 caractères au plus, sans identifiants).",
+      "category_not_found": "Cette catégorie n'existe plus.",
+      "item_not_found": "Ce souhait n'existe plus."
+    },
+    "title": "Wishlist",
+    "loading": "Chargement de la wishlist",
+    "error": {
+      "title": "Wishlist indisponible",
+      "body": "La wishlist n'a pas pu être chargée. Tes envies sont en sécurité.",
+      "retry": "Réessayer"
+    },
+    "priorities": {
+      "high": "Haute",
+      "medium": "Moyenne",
+      "someday": "Un jour"
+    },
+    "form": {
+      "title": "Ajouter une envie",
+      "linkLabel": "Lien du produit",
+      "linkPlaceholder": "Colle un lien https://…",
+      "titleLabel": "Titre",
+      "titlePlaceholder": "Casque audio, lampe…",
+      "priceLabel": "Prix (€)",
+      "pricePlaceholder": "19,90",
+      "priorityLabel": "Priorité",
+      "categoryLabel": "Catégorie",
+      "previewing": "Aperçu du lien…",
+      "submit": "Ajouter",
+      "save": "Enregistrer",
+      "cancel": "Annuler",
+      "notSaved": "Pas enregistré, réessaie."
+    },
+    "list": {
+      "empty": "Ta wishlist est vide. Colle un lien ou saisis un titre pour ajouter une première envie.",
+      "toBuyTitle": "À acheter",
+      "toBuyCount": "{count, plural, one {# envie} other {# envies}}",
+      "purchasedTitle": "Acheté",
+      "purchasedCount": "{count, plural, one {# envie achetée} other {# envies achetées}}",
+      "allBought": "Tout est acheté.",
+      "openLink": "Ouvrir le lien de « {title} »",
+      "notSaved": "Pas enregistré, réessaie."
+    },
+    "itemMenu": {
+      "trigger": "Actions pour « {title} »",
+      "edit": "Modifier",
+      "remove": "Supprimer"
+    },
+    "edit": {
+      "title": "Modifier l'envie"
+    },
+    "remove": {
+      "title": "Supprimer cette envie ?",
+      "description": "« {title} » sera supprimée définitivement.",
+      "confirm": "Supprimer",
+      "cancel": "Annuler"
     }
   }
 }

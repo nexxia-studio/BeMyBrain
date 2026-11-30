@@ -38,8 +38,9 @@ async function applyWebEffects(outcome: ActionOutcome): Promise<void> {
 // Forme d'un nom du registre (`module.action`) : seul ce qui y ressemble part en tag, jamais un texte libre.
 const ACTION_NAME = /^[a-z]+\.[A-Za-z]+$/;
 
-// Actions de partage : leurs paramètres SQL (hachage, chiffré du jeton) ne doivent jamais sortir.
-const SHARE_ACTION = /^shopping\.\w*Share\w*$/;
+// Actions dont l'erreur brute ne doit jamais sortir : partage (paramètres SQL : hachage, chiffré du jeton) et
+// listes d'envies (titres, liens et prix saisis ; une erreur brute du pilote porte son client, hôte et mot de passe).
+const REDUCED_ACTION = /^(?:shopping\.\w*Share\w*|wishlist\.\w+|bucket\.\w+)$/;
 // Message d'une erreur du pilote Drizzle : « Failed query: <SQL> params: <valeurs> ».
 const SQL_WITH_PARAMS =
   /failed query|\b(?:select|insert|update|delete)\b[\s\S]*\bparams?\b/i;
@@ -60,7 +61,7 @@ function errorTag(error: unknown): string {
 }
 
 function mustBeReduced(error: unknown, action: string): boolean {
-  if (SHARE_ACTION.test(action)) return true;
+  if (REDUCED_ACTION.test(action)) return true;
   const message = (error as { message?: unknown } | null)?.message;
   return typeof message === "string" && SQL_WITH_PARAMS.test(message);
 }

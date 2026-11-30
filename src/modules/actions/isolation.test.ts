@@ -21,6 +21,11 @@ import {
   insertShoppingFixture,
   newShoppingFixture,
 } from "../../../tests/factories/shopping";
+import {
+  deleteListsFixture,
+  insertListsFixture,
+  newListsFixture,
+} from "../../../tests/factories/lists";
 import { AISLE_KEYS } from "@/modules/shopping/aisles";
 import { getUserTimeZone, todayIn } from "@/modules/core/time-zone";
 import { keyBetween } from "@/modules/tasks/sort-key";
@@ -48,6 +53,7 @@ const db = createTestUserDb(backendUrl);
 const f = newCoreFixture();
 const t = newTasksFixture();
 const sh = newShoppingFixture();
+const l = newListsFixture();
 // En plus de la fixture partagée (laissée telle quelle pour les autres tests) : de quoi rendre non vides
 // les lectures du jour et de la corbeille, des deux côtés.
 const today = todayIn(getUserTimeZone(), new Date());
@@ -75,6 +81,7 @@ beforeAll(async () => {
   await insertCoreFixture(owner, f);
   await insertTasksFixture(owner, f, t);
   await insertShoppingFixture(owner, f, sh);
+  await insertListsFixture(owner, f, l);
   [extra.dueTodayA] = await insertTasks(owner, f.workspaceA, f.userA, [
     { side: "private", title: "Due aujourd'hui A", dueDate: today },
   ]);
@@ -130,6 +137,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   try {
+    await deleteListsFixture(owner, f);
     await deleteShoppingFixture(owner, f);
     await deleteCoreFixture(owner, f);
   } finally {
@@ -905,5 +913,207 @@ describe("registre d'actions : isolation des actions shopping.*", () => {
     );
     expect(rows.map((r) => r.id)).toEqual([sh.itemA]);
     expect(await shoppingStateOf(f.workspaceB)).toEqual(beforeB);
+  });
+});
+
+/** Souhaits, éléments de bucket list et catégories d'un workspace, lus en propriétaire (hors RLS). */
+async function listsStateOf(workspaceId: string) {
+  const state: Record<string, unknown[]> = {};
+  for (const [key, query] of [
+    [
+      "wishlist",
+      "select id, title, url, price_cents, priority, category_id, purchased_at, image_url from wishlist_items",
+    ],
+    [
+      "bucket",
+      "select id, title, category_id, due_on, done_at from bucket_items",
+    ],
+    ["categories", "select id, kind, key, name, position from list_categories"],
+  ] as const) {
+    const { rows } = await owner.query(
+      `${query} where workspace_id = $1 order by id`,
+      [workspaceId],
+    );
+    state[key] = rows;
+  }
+  return state;
+}
+
+const LISTS_WRITES: [string, Record<string, unknown>][] = [
+  ["wishlist.addItem", { title: "intrus" }],
+  ["wishlist.addItem", { title: "intrus", categoryId: l.wishCategoryB }],
+  ["wishlist.updateItem", { itemId: l.wishItemB, title: "piraté" }],
+  ["wishlist.markPurchased", { itemId: l.wishItemB, purchased: true }],
+  ["wishlist.removeItem", { itemId: l.wishItemB }],
+  ["wishlist.saveCategory", { id: l.wishCategoryB, name: "piratée" }],
+  ["wishlist.removeCategory", { categoryId: l.wishCategoryB }],
+  ["bucket.addItem", { title: "intrus", categoryId: l.bucketCategoryB }],
+  ["bucket.updateItem", { itemId: l.bucketItemB, title: "piraté" }],
+  ["bucket.markDone", { itemId: l.bucketItemB, done: true }],
+  ["bucket.removeItem", { itemId: l.bucketItemB }],
+  ["bucket.saveCategory", { id: l.bucketCategoryB, name: "piratée" }],
+  ["bucket.removeCategory", { categoryId: l.bucketCategoryB }],
+];
+const REFUSALS = [
+  "invalid_params",
+  "item_not_found",
+  "category_not_found",
+  "42501",
+];
+
+describe("registre d'actions : isolation des actions wishlist.*, bucket.* et catégories", () => {
+  it("les lectures de A rendent ses éléments (témoin), jamais ceux de B ; A sur le workspace de B ne voit rien", async () => {
+    const ids = (value: unknown) => JSON.stringify(value);
+
+    const wishA = ids(
+      await run(f.userA, f.workspaceA, "wishlist.listItems", {}),
+    );
+    const bucketA = ids(
+      await run(f.userA, f.workspaceA, "bucket.listItems", {}),
+    );
+    const catsA = ids(
+      await run(f.userA, f.workspaceA, "wishlist.listCategories", {}),
+    );
+    const crossed = ids([
+      await run(f.userA, f.workspaceB, "wishlist.listItems", {}),
+      await run(f.userA, f.workspaceB, "bucket.listItems", {}),
+      await run(f.userA, f.workspaceB, "wishlist.listCategories", {}),
+      await run(f.userA, f.workspaceB, "bucket.listCategories", {}),
+    ]);
+
+    expect(wishA).toContain(l.wishItemA);
+    expect(wishA).not.toContain(l.wishItemB);
+    expect(bucketA).toContain(l.bucketItemA);
+    expect(bucketA).not.toContain(l.bucketItemB);
+    expect(catsA).toContain(l.wishCategoryA);
+    expect(catsA).not.toContain(l.wishCategoryB);
+    for (const id of [
+      l.wishItemB,
+      l.bucketItemB,
+      l.wishCategoryB,
+      l.bucketCategoryB,
+    ]) {
+      expect(crossed).not.toContain(id);
+    }
+  });
+
+  // Découpé par famille et par workspace visé : la base éphémère de la CI est environ cinq fois plus lente,
+  // 26 appels dans un seul `it` dépassaient 20 s.
+  const families: [string, string[]][] = [
+    [
+      "souhaits",
+      [
+        "wishlist.addItem",
+        "wishlist.updateItem",
+        "wishlist.markPurchased",
+        "wishlist.removeItem",
+      ],
+    ],
+    [
+      "catégories de la wishlist",
+      ["wishlist.saveCategory", "wishlist.removeCategory"],
+    ],
+    [
+      "éléments de la bucket list",
+      [
+        "bucket.addItem",
+        "bucket.updateItem",
+        "bucket.markDone",
+        "bucket.removeItem",
+      ],
+    ],
+    [
+      "catégories de la bucket list",
+      ["bucket.saveCategory", "bucket.removeCategory"],
+    ],
+  ];
+  const targets: [string, () => string][] = [
+    ["workspace de B", () => f.workspaceB],
+    ["workspace de A, identifiants de B", () => f.workspaceA],
+  ];
+
+  for (const [familyLabel, names] of families) {
+    for (const [targetLabel, target] of targets) {
+      it(`écritures sur les ${familyLabel} de A visant B (${targetLabel}) : refusées, B inchangé`, async () => {
+        const workspace = target();
+        const before = await listsStateOf(f.workspaceB);
+
+        for (const [name, params] of LISTS_WRITES.filter(([n]) =>
+          names.includes(n),
+        )) {
+          const code = await run(f.userA, workspace, name, params).then(
+            () => "ok",
+            (e: unknown) => errorTag(e),
+          );
+
+          // Un ajout sans catégorie dans son propre workspace est légitime : seul B doit rester intact.
+          if (code === "ok") {
+            expect(workspace, name).toBe(f.workspaceA);
+            expect(
+              params.itemId ?? params.id ?? params.categoryId,
+              name,
+            ).toBeUndefined();
+          } else {
+            expect(REFUSALS, `${name} : ${code}`).toContain(code);
+          }
+        }
+
+        expect(await listsStateOf(f.workspaceB)).toEqual(before);
+      });
+    }
+  }
+
+  it("saveCategory en création sur B, addItem sans catégorie sur B : refusés, B inchangé", async () => {
+    const before = await listsStateOf(f.workspaceB);
+    const cases: [string, Record<string, unknown>][] = [
+      ["wishlist.saveCategory", { name: "intruse" }],
+      ["bucket.saveCategory", { name: "intruse" }],
+      ["wishlist.addItem", { title: "intrus" }],
+      ["bucket.addItem", { title: "intrus" }],
+    ];
+
+    for (const [name, params] of cases) {
+      const code = await run(f.userA, f.workspaceB, name, params).then(
+        () => "ok",
+        (e: unknown) => errorTag(e),
+      );
+
+      expect(code, name).not.toBe("ok");
+      expect(REFUSALS, `${name} : ${code}`).toContain(code);
+    }
+
+    expect(await listsStateOf(f.workspaceB)).toEqual(before);
+  });
+
+  it("updateItem d'un élément de A avec la catégorie de B : category_not_found, élément de A inchangé", async () => {
+    const stateA = async () =>
+      JSON.stringify(
+        (
+          await owner.query(
+            "select category_id from wishlist_items where id = $1 union all select category_id from bucket_items where id = $2",
+            [l.wishItemA, l.bucketItemA],
+          )
+        ).rows,
+      );
+    const before = await stateA();
+
+    const wish = await run(f.userA, f.workspaceA, "wishlist.updateItem", {
+      itemId: l.wishItemA,
+      categoryId: l.wishCategoryB,
+    }).then(
+      () => "ok",
+      (e: unknown) => errorTag(e),
+    );
+    const bucket = await run(f.userA, f.workspaceA, "bucket.updateItem", {
+      itemId: l.bucketItemA,
+      categoryId: l.bucketCategoryB,
+    }).then(
+      () => "ok",
+      (e: unknown) => errorTag(e),
+    );
+
+    expect(wish).toBe("category_not_found");
+    expect(bucket).toBe("category_not_found");
+    expect(await stateA()).toBe(before);
   });
 });
