@@ -1,5 +1,9 @@
 # E2E sur une branche Neon éphémère (BRAIN-75). Workflow réutilisable, appelé par ci.yml (suite `smoke`, à chaque
 # PR) et par e2e-complet.yml (suite `full`, nocturne ou sur demande). Les actions tierces sont épinglées par SHA.
+# BRAIN-103 : e2e-complet.yml l'appelle une fois par part (matrice, `shard` / `shard_count`) : chaque appel a SA
+# branche Neon (`ci_branch`), SON compte e2e (`--part`, courriel distinct) et joue `playwright --shard=i/n` avec
+# le reporter blob, déposé en artefact `blob-report-<i>` ; le job `merge-reports` d'e2e-complet.yml les fusionne.
+# `shard: 0` (défaut : smoke de ci.yml) = comportement d'avant, sans découpage ni artefact.
 # Mêmes règles que le job `tests` de ci.yml : les secrets d'API (NEON_API_KEY, NEON_PROJECT_ID) n'existent que dans
 # l'étape de création de la branche, AVANT `pnpm install` (une dépendance compromise pourrait écrire NODE_OPTIONS,
 # BASH_ENV ou PATH dans $GITHUB_ENV / $GITHUB_PATH et se faire charger par une étape suivante).
@@ -25,6 +29,16 @@ on:
         required: false
         default: ""
         type: string
+      shard:
+        description: "Numéro de la part (1 à shard_count) d'un e2e complet découpé en parties ; 0 = pas de découpage (smoke)."
+        required: false
+        default: 0
+        type: number
+      shard_count:
+        description: "Nombre total de parties (1 = suite entière sur cette part : run ciblé par fichiers)."
+        required: false
+        default: 1
+        type: number
     secrets:
       NEON_API_KEY:
         required: true
@@ -38,7 +52,7 @@ jobs:
   e2e:
     name: E2E (branche Neon éphémère)
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ inputs.suite == 'full' && 60 || 15 }}
+    timeout-minutes: ${{ inputs.suite == 'full' && (inputs.shard > 0 && 40 || 60) || 15 }}
     steps:
       - name: Refuser une PR de fork
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
@@ -51,10 +65,21 @@ jobs:
       - name: Vérifier la suite demandée
         env:
           SUITE: ${{ inputs.suite }}
+          SHARD: ${{ inputs.shard }}
+          SHARD_COUNT: ${{ inputs.shard_count }}
           NODE_OPTIONS: ""
           BASH_ENV: ""
         run: |
           case "$SUITE" in smoke|full) ;; *) echo "::error::suite inconnue (smoke ou full)."; exit 1 ;; esac
+          # Part : entiers bornés (0 = pas de découpage), et seulement avec la suite full.
+          if ! printf '%s' "$SHARD" | grep -Eq '^[0-9]$' || ! printf '%s' "$SHARD_COUNT" | grep -Eq '^[1-8]$' || [ "$SHARD" -gt "$SHARD_COUNT" ]; then
+            echo "::error::Part ou nombre de parties hors bornes."
+            exit 1
+          fi
+          if [ "$SHARD" -gt 0 ] && [ "$SUITE" != full ]; then
+            echo "::error::Le découpage en parties n'existe qu'avec la suite full."
+            exit 1
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -130,7 +155,7 @@ jobs:
           NEON_DATABASE: ${{ vars.NEON_DATABASE }}
           NEON_OWNER_ROLE: ${{ vars.NEON_OWNER_ROLE }}
           CI_BRANCH: ${{ inputs.ci_branch }}
-          TTL_HOURS: ${{ inputs.create_branch && 3 || 2 }}
+          TTL_HOURS: ${{ inputs.create_branch && inputs.shard == 0 && 3 || 2 }}
           NODE_OPTIONS: ""
           BASH_ENV: ""
         run: |
@@ -155,12 +180,27 @@ jobs:
           node scripts/ci/guest-password.mjs
           --owner-env DATABASE_URL
           --guest-env DATABASE_GUEST_URL
-      # Compte e2e (E2E_USER_EMAIL, E2E_USER_PASSWORD, SEED_OWNER_USER_ID masqués), puis son workspace.
-      - name: Créer le compte e2e
+      # Parts parallèles : départs échelonnés de 20 s (part 1 tout de suite) pour que les inscriptions et les
+      # premières connexions ne tombent pas ensemble sur la limite de débit de Neon Auth (429, docs/gotchas.md).
+      # raccourci: délai fixe jamais mesuré avec 4 parts — à réajuster à la première exécution réelle.
+      - name: Échelonner le départ des parts
+        if: inputs.shard > 1
         env:
+          SHARD: ${{ inputs.shard }}
           NODE_OPTIONS: ""
           BASH_ENV: ""
-        run: node scripts/ci/e2e-account.mjs --owner-env DATABASE_URL --origin http://localhost:3100
+        run: sleep $(( (SHARD - 1) * 20 ))
+      # Compte e2e (E2E_USER_EMAIL, E2E_USER_PASSWORD, SEED_OWNER_USER_ID masqués), puis son workspace.
+      # Une part de la matrice reçoit son propre courriel (`--part`) ; mot de passe aléatoire par appel.
+      - name: Créer le compte e2e
+        env:
+          SHARD: ${{ inputs.shard }}
+          NODE_OPTIONS: ""
+          BASH_ENV: ""
+        run: |
+          args=(--owner-env DATABASE_URL --origin http://localhost:3100)
+          if [ "$SHARD" -gt 0 ]; then args+=(--part "$SHARD"); fi
+          node scripts/ci/e2e-account.mjs "${args[@]}"
       - name: Créer le workspace du compte e2e
         env:
           NODE_OPTIONS: ""
@@ -214,19 +254,28 @@ jobs:
           exit 1
       # Deux passes (docs/gotchas.md) : langue seule après les autres, sans refaire ses dépendances.
       # smoke : scénarios @smoke seulement, sans nouvelle tentative. full : tout sauf @ably.
-      # Reporters `github` et `json` (durées seules lues par e2e-durations.mjs), sans toucher à playwright.config.ts.
+      # Reporters `github`, `json` (durées seules lues par e2e-durations.mjs) et `blob` (fusionné par le job
+      # `merge-reports` d'e2e-complet.yml), sans toucher à playwright.config.ts. Un dossier et un nom de blob par
+      # passe : le reporter vide son dossier de sortie au départ. Part i/n : `--shard`, `--pass-with-no-tests`
+      # parce que la passe langue (4 fichiers) peut ne rien laisser à une part. Les dépendances (connexion) sont
+      # rejouées sur chaque part : Playwright ne les découpe pas.
       # Bloquant : le smoke a été vu vert deux fois de suite (BRAIN-75, 2026-11-30), l'échec ne passe plus en silence.
       - name: E2E ordinateur et mobile
         id: e2e_desktop
         env:
           E2E_BASE_URL: http://localhost:3100
           PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/e2e-desktop-mobile.json
+          PLAYWRIGHT_BLOB_OUTPUT_DIR: ${{ runner.temp }}/blob-desktop-mobile
+          PLAYWRIGHT_BLOB_OUTPUT_NAME: report-${{ inputs.shard }}-desktop-mobile.zip
           SUITE: ${{ inputs.suite }}
+          SHARD: ${{ inputs.shard }}
+          SHARD_COUNT: ${{ inputs.shard_count }}
           NODE_OPTIONS: ""
           BASH_ENV: ""
         run: |
-          args=(--workers=1 --reporter=github,json --output="$RUNNER_TEMP/pw-desktop-mobile" --project=desktop --project=mobile --grep-invert @ably)
+          args=(--workers=1 --reporter=github,json,blob --output="$RUNNER_TEMP/pw-desktop-mobile" --project=desktop --project=mobile --grep-invert @ably)
           if [ "$SUITE" = smoke ]; then args+=(--retries=0 --grep @smoke); fi
+          if [ "$SHARD" -gt 0 ] && [ "$SHARD_COUNT" -gt 1 ]; then args+=("--shard=$SHARD/$SHARD_COUNT" --pass-with-no-tests); fi
           if [ "$(cat "$RUNNER_TEMP/e2e-mode.txt")" = files ]; then
             if [ ! -s "$RUNNER_TEMP/e2e-main.txt" ]; then echo "Aucun fichier pour cette passe."; exit 0; fi
             mapfile -t selected < "$RUNNER_TEMP/e2e-main.txt"
@@ -239,12 +288,17 @@ jobs:
         env:
           E2E_BASE_URL: http://localhost:3100
           PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/e2e-langue.json
+          PLAYWRIGHT_BLOB_OUTPUT_DIR: ${{ runner.temp }}/blob-langue
+          PLAYWRIGHT_BLOB_OUTPUT_NAME: report-${{ inputs.shard }}-langue.zip
           SUITE: ${{ inputs.suite }}
+          SHARD: ${{ inputs.shard }}
+          SHARD_COUNT: ${{ inputs.shard_count }}
           NODE_OPTIONS: ""
           BASH_ENV: ""
         run: |
-          args=(--workers=1 --reporter=github,json --output="$RUNNER_TEMP/pw-langue" --project=langue --no-deps --grep-invert @ably)
+          args=(--workers=1 --reporter=github,json,blob --output="$RUNNER_TEMP/pw-langue" --project=langue --no-deps --grep-invert @ably)
           if [ "$SUITE" = smoke ]; then args+=(--retries=0 --grep @smoke); fi
+          if [ "$SHARD" -gt 0 ] && [ "$SHARD_COUNT" -gt 1 ]; then args+=("--shard=$SHARD/$SHARD_COUNT" --pass-with-no-tests); fi
           if [ "$(cat "$RUNNER_TEMP/e2e-mode.txt")" = files ]; then
             if [ ! -s "$RUNNER_TEMP/e2e-langue.txt" ]; then echo "Aucun fichier pour cette passe."; exit 0; fi
             mapfile -t selected < "$RUNNER_TEMP/e2e-langue.txt"
@@ -253,12 +307,35 @@ jobs:
           fi
           pnpm e2e "${args[@]}"
       # Durées : titres et temps seulement (jamais erreurs, sorties ni pièces jointes), dans le résumé du run.
+      # Suite full : les durées de toutes les parts sont lues, fusionnées, par le job `merge-reports`.
       - name: Durées des e2e
-        if: always()
+        if: always() && inputs.suite == 'smoke'
         env:
           NODE_OPTIONS: ""
           BASH_ENV: ""
         run: node scripts/ci/e2e-durations.mjs "$RUNNER_TEMP/e2e-desktop-mobile.json" "$RUNNER_TEMP/e2e-langue.json"
+      # Blobs de la part (les deux passes) dans un seul dossier, puis artefact `blob-report-<i>` (1 jour). Contenu :
+      # résultats, erreurs et contexte ARIA des échecs ; lisible par quiconque peut ouvrir le run (dépôt public).
+      # Les identifiants de cette branche et de son compte sont jetables : la branche est supprimée en fin de run.
+      - name: Rassembler les rapports blob de la part
+        if: always() && inputs.shard > 0
+        env:
+          NODE_OPTIONS: ""
+          BASH_ENV: ""
+        run: |
+          mkdir -p "$RUNNER_TEMP/blob-report"
+          for f in "$RUNNER_TEMP"/blob-desktop-mobile/*.zip "$RUNNER_TEMP"/blob-langue/*.zip; do
+            [ -f "$f" ] && cp "$f" "$RUNNER_TEMP/blob-report/"
+          done
+          ls "$RUNNER_TEMP/blob-report" | wc -l
+      - name: Envoyer les rapports blob de la part
+        if: always() && inputs.shard > 0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: blob-report-${{ inputs.shard }}
+          path: ${{ runner.temp }}/blob-report
+          retention-days: 1
+          if-no-files-found: ignore
       # État de la page à l'échec (capture ARIA de Playwright, texte seulement, aucune image ni trace) : 60 lignes
       # par test en échec, URL, hôtes et mots de passe masqués par sed. Le compte e2e est jetable.
       - name: Contexte des échecs e2e
@@ -291,4 +368,4 @@ jobs:
           BASH_ENV: ""
         run: |
           if [ -f "$RUNNER_TEMP/next.pid" ]; then kill "$(cat "$RUNNER_TEMP/next.pid")" || true; fi
-      # Aucun rapport ni artefact envoyé : journaux et captures peuvent porter des données de la branche.
+      # Hors suite full découpée (smoke, run ciblé historique), aucun rapport ni artefact envoyé.

@@ -115,11 +115,22 @@ describe("job e2e de la CI (BRAIN-75)", () => {
 describe.each(["e2e.yml", "e2e-complet.yml"])("conventions de %s", (name) => {
   const source = workflow(name);
 
-  it("permissions contents: read seules, jamais pull_request_target ni artefact", () => {
+  it("permissions contents: read seules, jamais pull_request_target ; artefacts : blobs et rapport fusionné seulement, courte durée", () => {
     expect(source).toMatch(/\npermissions:\n {2}contents: read\n/);
     const code = source.replace(/^\s*#.*$/gm, "");
     expect(code).not.toMatch(/pull_request_target|workflow_run/);
-    expect(code).not.toMatch(/upload-artifact|download-artifact/);
+    const uploads = [
+      ...code.matchAll(
+        /uses: actions\/upload-artifact@[0-9a-f]{40}[^\n]*\n {8}with:\n((?: {10}[^\n]*\n)+)/g,
+      ),
+    ];
+    expect(uploads.length).toBe((code.match(/upload-artifact/g) ?? []).length);
+    for (const [, withBlock] of uploads) {
+      expect(withBlock).toMatch(
+        /name: (blob-report-\$\{\{ inputs\.shard \}\}|playwright-report)\n/,
+      );
+      expect(withBlock).toMatch(/retention-days: [1-3]\n/);
+    }
     expect(source).not.toMatch(/write-all|: write/);
   });
 
@@ -166,9 +177,9 @@ describe("workflow réutilisable e2e.yml", () => {
     );
   });
 
-  it("délai de 15 min en smoke, 60 min en full", () => {
+  it("délai de 15 min en smoke, 60 min en full entier (40 min par part)", () => {
     expect(e2e).toMatch(
-      /\n {4}timeout-minutes: \$\{\{ inputs\.suite == 'full' && 60 \|\| 15 \}\}\n/,
+      /\n {4}timeout-minutes: \$\{\{ inputs\.suite == 'full' && \(inputs\.shard > 0 && 40 \|\| 60\) \|\| 15 \}\}\n/,
     );
   });
 
@@ -240,6 +251,82 @@ describe("workflow réutilisable e2e.yml", () => {
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(e2e).toContain("--guest-env DATABASE_GUEST_URL");
     expect(e2e).toContain("E2E_BASE_URL: http://localhost:3100");
+  });
+
+  it("déclare shard et shard_count (nombres, défaut : pas de découpage) et les borne avant toute branche", () => {
+    const head = source.slice(0, source.indexOf("\njobs:\n"));
+
+    expect(head).toMatch(/\n {6}shard:\n[\s\S]*?default: 0\n {8}type: number/);
+    expect(head).toMatch(
+      /\n {6}shard_count:\n[\s\S]*?default: 1\n {8}type: number/,
+    );
+    const check = e2e.slice(
+      at("- name: Vérifier la suite demandée"),
+      at("- uses: actions/checkout"),
+    );
+    expect(check).toContain("SHARD: ${{ inputs.shard }}");
+    expect(check).toContain("^[0-9]$");
+    expect(check).toContain("^[1-8]$");
+    expect(check).toContain('SUITE" != full');
+  });
+
+  it("chaque part a son compte e2e (--part), départs échelonnés, avant la création du compte", () => {
+    const account = e2e.slice(
+      at("- name: Créer le compte e2e"),
+      at("- name: Créer le workspace"),
+    );
+    expect(account).toContain('args+=(--part "$SHARD")');
+    expect(account).toContain("SHARD: ${{ inputs.shard }}");
+    const stagger = e2e.slice(
+      at("- name: Échelonner le départ des parts"),
+      at("- name: Créer le compte e2e"),
+    );
+    expect(stagger).toContain("if: inputs.shard > 1");
+    expect(stagger).toContain("sleep $(( (SHARD - 1) * 20 ))");
+    expect(stagger).toContain('NODE_OPTIONS: ""');
+  });
+
+  it("branche de part : TTL court (2 h) et délai de 40 min quand la suite est découpée", () => {
+    expect(e2e).toContain(
+      "TTL_HOURS: ${{ inputs.create_branch && inputs.shard == 0 && 3 || 2 }}",
+    );
+    expect(e2e).toContain(
+      "timeout-minutes: ${{ inputs.suite == 'full' && (inputs.shard > 0 && 40 || 60) || 15 }}",
+    );
+  });
+
+  it("découpe avec --shard=i/n seulement si n > 1, tolère une passe vide, et écrit un blob par passe", () => {
+    expect(
+      e2e.match(
+        /if \[ "\$SHARD" -gt 0 \] && \[ "\$SHARD_COUNT" -gt 1 \]; then args\+=\("--shard=\$SHARD\/\$SHARD_COUNT" --pass-with-no-tests\); fi/g,
+      ),
+    ).toHaveLength(2);
+    expect(e2e.match(/--reporter=github,json,blob/g)).toHaveLength(2);
+    expect(e2e).toContain(
+      "PLAYWRIGHT_BLOB_OUTPUT_DIR: ${{ runner.temp }}/blob-desktop-mobile",
+    );
+    expect(e2e).toContain(
+      "PLAYWRIGHT_BLOB_OUTPUT_DIR: ${{ runner.temp }}/blob-langue",
+    );
+    expect(e2e).toContain(
+      "PLAYWRIGHT_BLOB_OUTPUT_NAME: report-${{ inputs.shard }}-desktop-mobile.zip",
+    );
+    expect(e2e).toContain(
+      "PLAYWRIGHT_BLOB_OUTPUT_NAME: report-${{ inputs.shard }}-langue.zip",
+    );
+    expect(e2e).toContain("--workers=1");
+  });
+
+  it("dépose les blobs de la part en artefact blob-report-<i>, même en échec, hors smoke", () => {
+    const from = at("- name: Rassembler les rapports blob de la part");
+    const step = e2e.slice(from, at("- name: Contexte des échecs e2e"));
+
+    expect(step.match(/if: always\(\) && inputs\.shard > 0/g)).toHaveLength(2);
+    expect(step).toContain("name: blob-report-${{ inputs.shard }}");
+    expect(step).toContain("retention-days: 1");
+    expect(step).not.toMatch(/secrets\./);
+    // Durées par part : smoke seulement (la suite full est résumée une fois, fusionnée).
+    expect(e2e).toContain("if: always() && inputs.suite == 'smoke'");
   });
 
   it("lance next start sans l'URL propriétaire et masque la clé de partage et le secret de cookie", () => {
@@ -332,7 +419,7 @@ describe("workflow e2e-complet.yml", () => {
   it("appelle e2e.yml en full, sur sa propre branche créée avec un TTL, secrets nommés", () => {
     expect(call).toMatch(/\n {4}uses: \.\/\.github\/workflows\/e2e\.yml\n/);
     expect(call).toMatch(
-      /\n {6}ci_branch: ci\/e2e-\$\{\{ github\.run_id \}\}\n/,
+      /\n {6}ci_branch: ci\/e2e-\$\{\{ github\.run_id \}\}-\$\{\{ matrix\.shard \}\}\n/,
     );
     expect(call).toMatch(/\n {6}suite: full\n/);
     expect(call).toMatch(/\n {6}create_branch: true\n/);
@@ -343,17 +430,74 @@ describe("workflow e2e-complet.yml", () => {
     ]);
   });
 
-  it("supprime la branche en always(), sans installation, hors PR de fork", () => {
+  it("découpe en 4 parts : matrice, plan par la saisie « fichiers » lue par env, fail-fast désactivé", () => {
+    const plan = job(source, "plan");
+
+    expect(call).toMatch(/\n {4}needs: plan\n/);
+    expect(call).toMatch(/\n {6}fail-fast: false\n/);
+    expect(call).toContain("shard: ${{ fromJSON(needs.plan.outputs.shards) }}");
+    expect(call).toContain("shard: ${{ matrix.shard }}");
+    expect(call).toContain(
+      "shard_count: ${{ fromJSON(needs.plan.outputs.count) }}",
+    );
+    expect(plan).toContain("echo 'shards=[1,2,3,4]'");
+    expect(plan).toContain("echo 'count=4'");
+    // Run ciblé : une seule part, pas de découpage.
+    expect(plan).toContain("echo 'shards=[1]'");
+    expect(plan).toContain("echo 'count=1'");
+    expect(plan).toContain("FILES: ${{ inputs.fichiers }}");
+    expect(plan).not.toMatch(/secrets\./);
+    expect(plan).toContain('NODE_OPTIONS: ""');
+    expect(plan).toContain('BASH_ENV: ""');
+  });
+
+  it("supprime les 4 branches en always(), sans installation, hors PR de fork, sans arrêter la boucle", () => {
     expect(cleanup).toMatch(/\n {4}needs: e2e\n/);
     expect(cleanup).toContain("always()");
     expect(cleanup).toContain(
       "github.event.pull_request.head.repo.full_name == github.repository",
     );
-    expect(cleanup).toContain('neon-branch.mjs delete "$CI_BRANCH"');
-    expect(cleanup).toContain("CI_BRANCH: ci/e2e-${{ github.run_id }}");
+    expect(cleanup).toContain("for part in 1 2 3 4; do");
+    expect(cleanup).toContain(
+      'node scripts/ci/neon-branch.mjs delete "ci/e2e-$RUN_ID-$part" || status=1',
+    );
+    expect(cleanup).toContain('exit "$status"');
+    expect(cleanup).toContain("RUN_ID: ${{ github.run_id }}");
     expect(cleanup).not.toMatch(/pnpm|npm |npx|corepack|cache:/);
     expect(cleanup).toContain('NODE_OPTIONS: ""');
     expect(cleanup).toContain('BASH_ENV: ""');
+  });
+
+  it("fusionne les blobs : rapport HTML et durées publiés, échec si une part n'est pas verte, aucun secret d'API", () => {
+    const merge = job(source, "merge-reports");
+
+    expect(merge).toMatch(/\n {4}needs: e2e\n/);
+    expect(merge).toContain("!cancelled() && needs.e2e.result != 'skipped'");
+    expect(merge).toContain("pattern: blob-report-*");
+    expect(merge).toContain("merge-multiple: true");
+    expect(merge).toContain("playwright merge-reports --reporter=html,json");
+    expect(merge).toContain("name: playwright-report");
+    expect(merge).toContain("retention-days: 3");
+    expect(merge).toContain("node scripts/ci/e2e-durations.mjs");
+    expect(merge).toContain("PARTS_RESULT: ${{ needs.e2e.result }}");
+    expect(merge).toMatch(/PARTS_RESULT" != success/);
+    expect(merge).not.toMatch(/secrets\.|NEON_/);
+    const steps = merge
+      .split("\n      - ")
+      .filter((step) => /\n {8}run:/.test(step) && !/pnpm install/.test(step));
+    expect(steps.length).toBeGreaterThanOrEqual(3);
+    for (const step of steps) {
+      expect(step).toContain('NODE_OPTIONS: ""');
+      expect(step).toContain('BASH_ENV: ""');
+    }
+  });
+
+  it("aucun secret en clair ni en vars.* : seuls les deux secrets Neon, dans l'appel et la suppression", () => {
+    const used = [...source.matchAll(/secrets\.(\w+)/g)].map((m) => m[1]);
+
+    expect(new Set(used)).toEqual(new Set(["NEON_API_KEY", "NEON_PROJECT_ID"]));
+    expect(source).not.toMatch(/\bvars\./);
+    expect(job(source, "merge-reports")).not.toContain("secrets.");
   });
 
   it("annule un run seulement sur une PR, groupé par PR ou par ref", () => {

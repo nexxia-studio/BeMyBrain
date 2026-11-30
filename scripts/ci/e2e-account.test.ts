@@ -71,6 +71,13 @@ describe("buildEmail", () => {
       "e2e-424242-1@example.test",
     );
   });
+  it("ajoute la part de la matrice e2e : un courriel distinct par part", () => {
+    expect(buildEmail("424242", "example.test", "1", "3")).toBe(
+      "e2e-424242-1-p3@example.test",
+    );
+    expect(() => buildEmail("42", "example.test", "1", "3;x")).toThrow();
+    expect(() => buildEmail("42", "example.test", "1", "")).toThrow();
+  });
   it("refuse un identifiant de run ou un domaine aux caractères inattendus", () => {
     expect(() => buildEmail("42;rm", "example.test")).toThrow();
     expect(() => buildEmail("42", "exa mple.test")).toThrow();
@@ -291,6 +298,19 @@ describe("run", () => {
     expect(readFileSync(githubEnv, "utf8")).toContain(
       "E2E_USER_EMAIL=e2e-424242-2@example.test\n",
     );
+  });
+
+  it("--part : courriel distinct par part de la matrice, masqué comme les autres", async () => {
+    const { out, io, env, githubEnv } = setup();
+    await run([...ARGS, "--part", "3"], env, io);
+
+    expect(readFileSync(githubEnv, "utf8")).toContain(
+      "E2E_USER_EMAIL=e2e-424242-1-p3@example.test\n",
+    );
+    expect(out).toContain("::add-mask::e2e-424242-1-p3@example.test");
+    await expect(
+      run([...ARGS, "--part", "3;id"], env, setup().io),
+    ).rejects.toThrow(/--part/);
   });
 
   it("masque l'id de l'utilisateur avant la fin", async () => {
