@@ -688,6 +688,10 @@ describe("fetchLinkPreview : image des boutiques Shopify (BRAIN-105)", () => {
       `"image": {"@type": "ImageObject", "url": "https://cdn.example.com/p.jpg"}`,
     ],
     [
+      "un tableau d'ImageObject",
+      `"image": [{"@type": "ImageObject", "url": "https://cdn.example.com/p.jpg"}]`,
+    ],
+    [
       "un Product dans un @graph",
       `"@graph": [{"@type": "Product", "image": ["//cdn.example.com/p.jpg"]}]`,
     ],

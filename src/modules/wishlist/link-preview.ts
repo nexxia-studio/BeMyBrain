@@ -489,11 +489,11 @@ function productFieldFromLd<T>(
 const pickProductName: ProductPick<string> = (node) =>
   typeof node.name === "string" && node.name.trim() !== "" ? node.name : null;
 
-/** `image` d'un Product : une chaîne, un ImageObject (`url`), ou un tableau de l'un ou l'autre (3 au plus). */
+/** `image` d'un Product : une chaîne, un ImageObject (`url`), ou un tableau de l'un ou l'autre (3 au plus, tableau d'ImageObject compris). */
 const pickProductImages: ProductPick<string[]> = (node) => {
   const out: string[] = [];
   const add = (v: unknown, depth = 0) => {
-    if (out.length >= 3 || depth > 1) return;
+    if (out.length >= 3 || depth > 2) return;
     if (typeof v === "string" && v.trim() !== "") out.push(v);
     else if (Array.isArray(v)) for (const x of v) add(x, depth + 1);
     else if (typeof v === "object" && v !== null)
