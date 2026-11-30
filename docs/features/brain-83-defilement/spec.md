@@ -13,16 +13,17 @@ Voir plus de liste sur iPhone, surtout pendant les courses : la barre d'onglets 
 
 ## Règles
 **Barre d'onglets** (toutes les pages de l'app, < 1024 px) :
-- Défilement vers le bas au-delà de 8 px cumulés → la barre sort par le bas (`translate`, 250 ms `--ease-out-expo`).
+- Défilement vers le bas au-delà de 8 px cumulés → la barre sort par le bas façon Liquid Glass : glissé (`translate`) + fondu (`opacity`) + flou croissant (`filter: blur`, 6 px au plus, sur le verre ; jamais `backdrop-filter`), 300 ms `--ease-out-expo`, et l'inverse au retour.
 - Remontée de 8 px cumulés → elle revient, **seulement si** `scrollY` < une hauteur d'écran (`innerHeight`). Plus bas, elle reste cachée.
 - En haut (`scrollY` ≤ 0, rebond iOS compris) : toujours visible.
+- Rebond élastique (iOS) : tout `scrollY` hors de `[0, scrollHeight − innerHeight]` est ignoré, et le premier retour dans les bornes ne compte pas comme une direction (la mesure repart de là). Aucune règle « bas de page = afficher » : la barre ne revient que sur une vraie remontée arrivée sous une hauteur d'écran du haut. Limite connue : sur une page de moins de deux écrans, le bas de page est aussi « sous une hauteur d'écran » ; une vraie remontée de 8 px y ramène la barre.
 - Jamais cachée si la page ne défile pas (`scrollHeight` ≤ `innerHeight` + 1).
 - Jamais cachée par un défilement sans geste (VoiceOver, Switch Control) : seul un défilement précédé de moins de 500 ms d'un `wheel`, `touchmove`, `pointerdown` ou d'une touche de défilement (flèches, Espace, PageUp/PageDown, Début/Fin) la cache. Limite : un lancer très court sur iPhone dont l'inertie dépasse 500 ms sans geste de départ suffisant ne la cache pas ; à vérifier à l'essai.
 - Jamais cachée tant que le focus est dans la barre (elle deviendrait `inert` et le focus serait perdu : VoiceOver, Switch Control).
 - Si se cacher raccourcit la page au point qu'elle ne défile plus (réserve de bas de liste des Courses), la barre ne se recache pas en boucle (pas de clignotement) : veto posé seulement quand le raccourcissement suit de près le moment où elle s'est cachée (600 ms), levé quand la hauteur de la page change, remis à zéro au changement de page.
 - Jamais cachée (affichée de force) quand un champ texte a le focus (clavier), ou qu'une feuille, un dialogue, un menu ou la palette est ouvert. Cela neutralise aussi les sauts de `scrollY` dus au verrouillage du défilement des tiroirs.
-- Cachée : `inert` (ni Tab ni lecteur d'écran sur une barre hors écran).
-- `prefers-reduced-motion` : mêmes règles, sans transition.
+- Cachée : `inert` et, la transition finie, `visibility: hidden` (ni Tab ni lecteur d'écran sur une barre invisible).
+- `prefers-reduced-motion` : mêmes règles, simple fondu d'opacité de 120 ms, sans glissé ni flou.
 
 **Courses `/lists/shopping` et page invitée `/l/<jeton>`** (< 1024 px) :
 - Le champ collant est remplacé par un bouton rond 56 px, `bg-primary`, `shadow-fab`, icône panier avec « + » 24 px (distincte du « + » central ; jeton `fab` de DESIGN.md), en bas à droite à `--space-page` du bord, nom accessible « Ajouter un article ».
@@ -39,7 +40,7 @@ Voir plus de liste sur iPhone, surtout pendant les courses : la barre d'onglets 
 - [ ] Page longue : descendre à 2 écrans, remonter de 200 px → la barre reste cachée ; revenir en haut → visible.
 - [ ] Page courte (ne défile pas) : la barre ne se cache jamais.
 - [ ] Champ texte focalisé, tiroir, dialogue, menu ou palette ouvert : la barre est visible et ne se cache pas en défilant.
-- [ ] Barre cachée : `inert`, hors écran ; `prefers-reduced-motion` : aucune transition, mêmes états.
+- [ ] Barre cachée : `inert`, hors écran ; `prefers-reduced-motion` : fondu de 120 ms seulement, mêmes états ; l'essai de fluidité de l'animation (flou) sur iPhone reste à faire.
 - [ ] Ordinateur : aucun changement (barre absente, champ collant des Courses présent).
 - [ ] Courses mobile : aucun champ collant ; un bouton rond « Ajouter un article » en bas à droite, au-dessus de la barre d'onglets, qui descend avec elle.
 - [ ] Tap sur le bouton : le champ a le focus dans le gestionnaire du tap (relais focalisé de façon synchrone, vérifié en test unitaire) ; essai iPhone : clavier ouvert du premier coup.
