@@ -1,6 +1,14 @@
 // @vitest-environment node
 // Verrous textuels sur les workflows de la CI (pas de parseur YAML : aucune dépendance ajoutée).
-import { readdirSync, readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
@@ -615,5 +623,109 @@ describe("tous les workflows", () => {
         );
       }
     }
+  });
+});
+
+describe("run ciblé des e2e (champ « fichiers »)", () => {
+  const e2e = workflow("e2e.yml");
+  const complet = workflow("e2e-complet.yml");
+
+  /** Corps `run:` de l'étape de validation. */
+  const validation = (() => {
+    const start = e2e.indexOf("- name: Valider les fichiers e2e demandés");
+    const run =
+      e2e.indexOf("        run: |\n", start) + "        run: |\n".length;
+    const end = e2e.indexOf("\n      - ", run);
+    return e2e
+      .slice(run, end)
+      .split("\n")
+      .map((l) => l.slice(10))
+      .join("\n");
+  })();
+
+  it("ne lit la valeur saisie que par env: ou with:, jamais dans un run:", () => {
+    for (const [name, text] of [
+      ["e2e.yml", e2e],
+      ["e2e-complet.yml", complet],
+    ] as const) {
+      for (const m of text.matchAll(
+        /\$\{\{\s*inputs\.(fichiers|files)\s*\}\}/g,
+      )) {
+        const before = text.slice(0, m.index);
+        const line = before.slice(before.lastIndexOf("\n") + 1);
+        expect(line, name).toMatch(/^\s+(FILES|files): $/);
+      }
+    }
+    expect(e2e).toContain("FILES: ${{ inputs.files }}");
+    expect(complet).toContain("files: ${{ inputs.fichiers }}");
+  });
+
+  /** Joue le vrai script de validation dans un dossier jetable. */
+  function validate(files: string, suite = "full") {
+    const root = mkdtempSync(join(tmpdir(), "e2e-val-"));
+    const temp = join(root, "tmp");
+    mkdirSync(temp);
+    mkdirSync(join(root, "e2e"));
+    for (const f of ["a-b.spec.ts", "listes-langue.spec.ts"]) {
+      writeFileSync(join(root, "e2e", f), "");
+    }
+    const run = spawnSync("bash", ["-c", validation], {
+      cwd: root,
+      env: {
+        PATH: process.env.PATH,
+        RUNNER_TEMP: temp,
+        FILES: files,
+        SUITE: suite,
+      },
+      encoding: "utf8",
+    });
+    const read = (n: string) => readFileSync(join(temp, n), "utf8");
+    return {
+      status: run.status,
+      out: run.stdout,
+      mode: read("e2e-mode.txt").trim(),
+      main: read("e2e-main.txt"),
+      langue: read("e2e-langue.txt"),
+    };
+  }
+
+  it("vide : suite complète", () => {
+    const r = validate("");
+
+    expect(r.status).toBe(0);
+    expect(r.mode).toBe("all");
+  });
+
+  it("accepte des fichiers existants, répartis entre la passe normale et la passe langue", () => {
+    const r = validate(
+      "e2e/a-b.spec.ts, e2e/listes-langue.spec.ts e2e/a-b.spec.ts",
+    );
+
+    expect(r.status).toBe(0);
+    expect(r.mode).toBe("files");
+    expect(r.main).toBe("e2e/a-b.spec.ts\n");
+    expect(r.langue).toBe("e2e/listes-langue.spec.ts\n");
+  });
+
+  it.each([
+    "e2e/../etc/passwd",
+    "e2e/A.spec.ts",
+    "/e2e/a-b.spec.ts",
+    "e2e/a-b.spec.ts;id",
+    "e2e/a-b.spec.ts$(id)",
+    "e2e/sous/a-b.spec.ts",
+    "--grep",
+    "e2e/inconnu.spec.ts",
+  ])("refuse %s", (entry) => {
+    const r = validate(entry);
+
+    expect(r.status).toBe(1);
+    expect(r.out).toContain("::error::");
+  });
+
+  it("refuse des fichiers hors suite full, et plus de 10 entrées", () => {
+    expect(validate("e2e/a-b.spec.ts", "smoke").status).toBe(1);
+    const many = Array.from({ length: 11 }, () => "e2e/a-b.spec.ts").join(" ");
+    expect(validate(many).status).toBe(1);
   });
 });

@@ -8,6 +8,12 @@ on:
   schedule:
     - cron: "0 2 * * *"
   workflow_dispatch:
+    inputs:
+      fichiers:
+        description: "Run ciblé : fichiers e2e (ex. e2e/listes-envies.spec.ts), séparés par des espaces. Vide = toute la suite."
+        required: false
+        default: ""
+        type: string
   pull_request:
     types: [labeled, synchronize, reopened]
 
@@ -29,6 +35,7 @@ jobs:
       ci_branch: ci/e2e-${{ github.run_id }}
       suite: full
       create_branch: true
+      files: ${{ inputs.fichiers }}
     secrets:
       NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
       NEON_PROJECT_ID: ${{ secrets.NEON_PROJECT_ID }}
