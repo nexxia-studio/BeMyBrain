@@ -180,4 +180,42 @@ describe("balayage des fixtures : filtre réel en JavaScript", () => {
     expect(seen.workspaceIds).toEqual([["w1"]]);
     expect(log.filter((l) => l === "BEGIN")).toHaveLength(1);
   });
+
+  it("ne fait aucune requête par le pool tant que son unique connexion est empruntée", async () => {
+    const log: string[] = [];
+    let held = false;
+    const client = {
+      query: async (sql: string) => {
+        log.push(sql);
+        return { rows: [], rowCount: 1 };
+      },
+      release: () => {
+        held = false;
+      },
+    };
+    // Pool à une connexion : une requête de pool pendant un emprunt ne passerait jamais (interblocage).
+    const pool = {
+      query: async (sql: string) => {
+        if (held)
+          throw new Error("interblocage : pool.query pendant un emprunt");
+        return { rows: sql.startsWith("select") ? two : [] };
+      },
+      connect: async () => {
+        held = true;
+        return client;
+      },
+    } as unknown as Pool;
+
+    expect(await sweepOrphanFixtures(pool)).toBe(2);
+    expect(held).toBe(false);
+  });
+
+  it("borne l'attente de verrou de chaque transaction", async () => {
+    const log: string[] = [];
+    const pool = fakePool(two, { workspaceIds: [] }, {}, log);
+
+    await sweepOrphanFixtures(pool);
+
+    expect(log.some((l) => l.startsWith("SET "))).toBe(true);
+  });
 });

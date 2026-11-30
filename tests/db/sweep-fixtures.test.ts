@@ -1,9 +1,12 @@
 // @vitest-environment node
 import { randomUUID } from "node:crypto";
 
+import type { PoolClient } from "@neondatabase/serverless";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { createOwnerPool } from "../factories/core";
+import { errorTag } from "../factories/error-tag";
+import { createTestPool } from "../factories/pool";
 import { sweepOrphanFixtures } from "../factories/sweep-fixtures";
 
 // Nécessite la branche Neon test (DATABASE_TEST_URL) : rouge en local sans elle, preuve par la CI éphémère.
@@ -19,6 +22,9 @@ if (!ownerUrl) {
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 });
 
 const owner = createOwnerPool(ownerUrl);
+// Second pool (2 connexions) pour le balayage et les lectures de contrôle : jamais de requête qui attende
+// la seule connexion de `owner`.
+const control = createTestPool(ownerUrl, { max: 2, tagErrors: true });
 const run = randomUUID().slice(0, 8);
 const old = randomUUID();
 const recent = randomUUID();
@@ -30,11 +36,27 @@ const oldItem = randomUUID();
 const ids = [old, recent, lookalike];
 
 async function exists(id: string): Promise<boolean> {
-  const r = await owner.query("select 1 from workspaces where id = $1", [id]);
+  const r = await control.query("select 1 from workspaces where id = $1", [id]);
   return r.rows.length === 1;
 }
 
 beforeAll(async () => {
+  // Une seule transaction, attente de verrou bornée : un blocage devient une erreur (55P03) étiquetée.
+  const client = await owner.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SET LOCAL lock_timeout = '10s'");
+    await insertRows(client);
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => undefined);
+    throw new Error(`préparation en échec (${errorTag(error)})`);
+  } finally {
+    client.release();
+  }
+});
+
+async function insertRows(owner: Pick<PoolClient, "query">): Promise<void> {
   await owner.query(
     `insert into workspaces (id, name, created_at) values
       ($1, $4, now() - interval '3 hours'),
@@ -73,7 +95,7 @@ beforeAll(async () => {
     `insert into workspace_members (workspace_id, user_id, role, locale) values ($1, $2, 'owner', 'fr')`,
     [old, randomUUID()],
   );
-});
+}
 
 afterAll(async () => {
   try {
@@ -91,20 +113,22 @@ afterAll(async () => {
     );
     await owner.query("delete from workspaces where id = any($1)", [ids]);
   } finally {
-    await owner.end();
+    await Promise.all(
+      [owner.end(), control.end()].map((p) => p.catch(() => undefined)),
+    );
   }
 });
 
 describe("balayage des workspaces de fixture orphelins", () => {
   it("supprime l'ancien workspace de fixture et ses lignes, pas le récent ni celui au nom voisin", async () => {
-    const count = await sweepOrphanFixtures(owner, {
+    const count = await sweepOrphanFixtures(control, {
       olderThanMs: 60 * 60 * 1000,
     });
     expect(count).toBeGreaterThanOrEqual(1);
     expect(await exists(old)).toBe(false);
     expect(await exists(recent)).toBe(true);
     expect(await exists(lookalike)).toBe(true);
-    const ctx = await owner.query("select 1 from contexts where id = $1", [
+    const ctx = await control.query("select 1 from contexts where id = $1", [
       oldContext,
     ]);
     expect(ctx.rows).toHaveLength(0);
@@ -113,7 +137,7 @@ describe("balayage des workspaces de fixture orphelins", () => {
       ["shopping_lists", oldList],
       ["shopping_items", oldItem],
     ] as const) {
-      const rows = await owner.query(`select 1 from ${table} where id = $1`, [
+      const rows = await control.query(`select 1 from ${table} where id = $1`, [
         id,
       ]);
       expect(rows.rows).toHaveLength(0);

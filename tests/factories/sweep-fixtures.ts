@@ -82,6 +82,8 @@ export async function sweepOrphanFixtures(
       if (signal?.aborted) break;
       try {
         await client.query("BEGIN");
+        // Une attente de verrou devient une erreur (55P03) au lieu d'un blocage silencieux.
+        await client.query("SET LOCAL lock_timeout = '10s'");
         for (const table of DELETE_ORDER) {
           await client.query(
             `delete from ${table} where workspace_id = any($1)`,
