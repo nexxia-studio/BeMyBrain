@@ -168,7 +168,7 @@ jobs:
           NODE_OPTIONS: ""
           BASH_ENV: ""
         run: |
-          args=(--workers=1 --reporter=github,json --project=desktop --project=mobile --grep-invert @ably)
+          args=(--workers=1 --reporter=github,json --output="$RUNNER_TEMP/pw-desktop-mobile" --project=desktop --project=mobile --grep-invert @ably)
           if [ "$SUITE" = smoke ]; then args+=(--retries=0 --grep @smoke); fi
           pnpm e2e "${args[@]}"
       - name: E2E langue
@@ -181,7 +181,7 @@ jobs:
           NODE_OPTIONS: ""
           BASH_ENV: ""
         run: |
-          args=(--workers=1 --reporter=github,json --project=langue --no-deps --grep-invert @ably)
+          args=(--workers=1 --reporter=github,json --output="$RUNNER_TEMP/pw-langue" --project=langue --no-deps --grep-invert @ably)
           if [ "$SUITE" = smoke ]; then args+=(--retries=0 --grep @smoke); fi
           pnpm e2e "${args[@]}"
       # Durées : titres et temps seulement (jamais erreurs, sorties ni pièces jointes), dans le résumé du run.
@@ -199,7 +199,8 @@ jobs:
           NODE_OPTIONS: ""
           BASH_ENV: ""
         run: |
-          for f in test-results/*/error-context.md; do
+          # Un dossier de sortie par passe : la seconde passe viderait celui de la première.
+          for f in "$RUNNER_TEMP"/pw-*/*/error-context.md; do
             [ -f "$f" ] || continue
             echo "::group::$f"
             head -n 60 "$f" | sed -E 's#postgres(ql)?://[^ ]*#[url masquée]#g; s#(password[^:=]*[:=] *)[^ ,}]*#\1[masqué]#g; s#ep-[a-z0-9-]+[a-z0-9.-]*#[hôte masqué]#g'

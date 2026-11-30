@@ -39,6 +39,10 @@ export default defineConfig({
   // aussi en `--no-deps` en CI, sans projet de connexion.
   workers: 1,
   forbidOnly: !!process.env.CI,
+  // CI : runner à 2 cœurs, serveur de production et Neon distant ; mesuré le 2026-11-30, les tests passent de 6 à 63 s
+  // (journal des durées de la CI) et échouaient sur les 5 s d'attente et les 30 s par test par défaut.
+  timeout: process.env.CI ? 60_000 : 30_000,
+  expect: { timeout: process.env.CI ? 15_000 : 5_000 },
   retries: process.env.CI ? 2 : 0,
   reporter: process.env.CI ? "github" : "list",
   use: {
