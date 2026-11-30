@@ -499,6 +499,8 @@
     },
     "quickAdd": {
       "label": "Ajouter un article",
+      "open": "Ajouter un article",
+      "close": "Fermer",
       "placeholder": "Lait, pain…",
       "submit": "Ajouter",
       "labelTooLong": "Cet article est trop long (80 caractères maximum).",

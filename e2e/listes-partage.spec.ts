@@ -49,6 +49,23 @@ const row = (page: Page, label: string) =>
 const quickField = (page: Page) =>
   page.getByRole("textbox", { name: fr.shopping.quickAdd.label });
 
+// Bouton rond « Ajouter un article » (BRAIN-83) : seul sous 1024 px, où la saisie ne s'affiche qu'une fois ouvert.
+const launcher = (page: Page) =>
+  page.getByRole("button", { name: fr.shopping.quickAdd.open, exact: true });
+
+// Sous 1024 px, ouvre la saisie par le bouton rond (masqué quand elle est déjà ouverte) ; dès 1024 px, le champ
+// collant est toujours là. Rend le champ, focalisé.
+async function focusQuickField(page: Page) {
+  const narrow = (page.viewportSize()?.width ?? 1280) < 1024;
+  if (narrow) {
+    // Le bouton n'est là qu'une fois la liste affichée (voile de chargement) : attendre l'un ou l'autre.
+    await expect(launcher(page).or(quickField(page))).toBeVisible();
+    if (await launcher(page).isVisible()) await launcher(page).click();
+  }
+  await quickField(page).click();
+  return quickField(page);
+}
+
 const shareDialog = (page: Page) =>
   page.getByRole("dialog", { name: fr.shopping.share.title });
 
@@ -105,7 +122,7 @@ async function confirmAction(dialog: Locator, action: "regenerate" | "revoke") {
 
 async function addOwnerItem(page: Page, label: string) {
   ownerLabels.push(label);
-  await quickField(page).click();
+  await focusQuickField(page);
   await page.keyboard.type(label);
   await page.keyboard.press("Enter");
   await expect(row(page, label)).toBeVisible();
@@ -126,7 +143,7 @@ async function newGuest(
 }
 
 async function addGuestItem(guest: Page, label: string) {
-  await quickField(guest).click();
+  await focusQuickField(guest);
   await guest.keyboard.type(label);
   await guest.keyboard.press("Enter");
   await expect(row(guest, label)).toBeVisible();
@@ -300,6 +317,39 @@ test.describe("page invitée", () => {
         timeout: 1_500,
       });
     }).toPass({ timeout: 15_000 });
+  });
+
+  // BRAIN-83, scénario 5 : même bouton rond sur /l/<jeton> (sans barre d'onglets) ; le focus revient au bouton.
+  test("@mobile l'invité ajoute deux articles par le bouton rond, Fermer rend le focus au bouton", async ({
+    page,
+    browser,
+    baseURL,
+  }) => {
+    await openOwnerList(page);
+    await addOwnerItem(page, uniqueTitle("Base"));
+    const { path } = await createLink(page);
+    await page.keyboard.press("Escape");
+
+    const guest = await newGuest(browser, page, baseURL);
+    await guest.goto(path);
+    await expect(quickField(guest)).toHaveCount(0);
+    await launcher(guest).click();
+    const input = quickField(guest);
+    await expect(input).toBeFocused();
+    for (const base of ["Thé", "Café"]) {
+      const label = uniqueTitle(base);
+      ownerLabels.push(label);
+      await guest.keyboard.type(label);
+      await guest.keyboard.press("Enter");
+      await expect(row(guest, label)).toBeVisible();
+      await expect(input).toHaveValue("");
+      await expect(input).toBeFocused();
+    }
+    await guest
+      .getByRole("button", { name: fr.shopping.quickAdd.close })
+      .click();
+    await expect(quickField(guest)).toHaveCount(0);
+    await expect(launcher(guest)).toBeFocused();
   });
 
   test("l'invité n'a aucune option de suppression, de renommage ni de vidage, et aucun autre lien", async ({

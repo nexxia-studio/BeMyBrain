@@ -157,6 +157,10 @@
   --spacing-detail-top: var(--detail-top);
   --spacing-detail-right: var(--detail-right);
   --spacing-toast-above-field: var(--toast-above-field);
+  --spacing-toast-above-fab: var(--toast-above-fab);
+  --spacing-toast-above-fab-bar: var(--toast-above-fab-bar);
+  --spacing-fab-reserve: var(--fab-reserve);
+  --spacing-fab-reserve-above-bar: var(--fab-reserve-above-bar);
   --spacing-toast-above-field-lg: var(--toast-above-field-lg);
   --color-pill-active: var(--pill-active);
 }
@@ -307,6 +311,19 @@
   --field-clearance: calc(8.8rem + var(--space-grid));
   --toast-above-field: calc(var(--tabbar-reserve) + var(--field-clearance));
   --toast-above-field-lg: calc(var(--space-page) + var(--field-clearance));
+  /* Bouton rond des Courses sous 1024 px (AddItemLauncher, 56 px). Bas de liste libre sous lui, au plus juste :
+     - `--fab-reserve` : barre d'onglets cachée (ou page invitée, sans barre) : le bouton est posé sur la zone de
+       sécurité (`--tabbar-offset`), la liste réserve sa hauteur + un espace de grille. La coque réserve en plus
+       `--tabbar-reserve` pour la barre : la liste le retire par une marge négative (ShoppingList), sans quoi 116 px
+       resteraient vides sous le dernier article.
+     - `--fab-reserve-above-bar` : barre visible, le bouton est posé au-dessus d'elle (`--tabbar-reserve`, déjà
+       réservé par la coque) : la liste ajoute sa hauteur + un espace de grille. Le dernier article reste dégagé du
+       bouton ET de la barre, même sur une page qui ne défile pas.
+     La bulle « Article supprimé » : voir `--toast-above-fab` (RemovedToast). */
+  --fab-reserve: calc(56px + var(--tabbar-offset) + var(--space-grid));
+  --fab-reserve-above-bar: calc(56px + var(--space-grid));
+  --toast-above-fab: calc(var(--tabbar-offset) + 56px + 12px);
+  --toast-above-fab-bar: calc(var(--tabbar-reserve) + 56px + 12px);
   /* Le défilement est celui de la page (`html`) : la page des Courses réserve la hauteur du champ collant (+ barre
      d'onglets sous 1024 px) pour qu'un focus clavier ne passe pas derrière lui (WCAG 2.4.11). Posé plus bas, `html:has`. */
 
@@ -404,6 +421,59 @@
   }
 }
 
+/* Barre d'onglets, au défilement (BRAIN-83, DESIGN.md § 5 et § 7) : façon Liquid Glass, elle glisse vers le bas en
+   s'estompant avec un flou croissant (300 ms `--ease-out-expo`), et l'inverse au retour. Le glissé est porté par
+   l'enveloppe (`translate`), le fondu et le flou par le verre lui-même (`nav` : `opacity` + `filter: blur`, qui
+   couvre le fond flouté et le contenu) ; jamais d'animation de `backdrop-filter`. Flou limité à 6 px. Cachée, la
+   barre sort du rendu à la fin de la transition (`visibility`, avec `inert` côté React : ni focus ni lecteur
+   d'écran) ; au retour elle est visible dès le premier instant. Pas de `will-change` : les trois propriétés sont
+   composées le temps de la transition seulement. */
+[data-tab-bar] {
+  --tab-bar-duration: 300ms;
+  --tab-bar-blur: 6px;
+  transition:
+    translate var(--tab-bar-duration) var(--ease-out-expo),
+    visibility 0s linear 0s;
+}
+[data-tab-bar] > nav {
+  transition:
+    opacity var(--tab-bar-duration) var(--ease-out-expo),
+    filter var(--tab-bar-duration) var(--ease-out-expo);
+}
+[data-tab-bar][data-hidden="true"] {
+  translate: 0 calc(100% + var(--tabbar-offset) + 16px);
+  visibility: hidden;
+  transition:
+    translate var(--tab-bar-duration) var(--ease-out-expo),
+    visibility 0s linear var(--tab-bar-duration);
+}
+[data-tab-bar][data-hidden="true"] > nav {
+  opacity: 0;
+  filter: blur(var(--tab-bar-blur));
+}
+
+/* Mouvement réduit : simple fondu court (opacité 120 ms), sans glissé ni flou. Le filet global ci-dessous coupe
+   toutes les transitions en `!important` ; ces règles, plus spécifiques et aussi en `!important`, l'emportent pour
+   cette barre seulement. */
+@media (prefers-reduced-motion: reduce) {
+  [data-tab-bar],
+  [data-tab-bar][data-hidden="true"] {
+    translate: none;
+    transition-property: visibility !important;
+    transition-duration: 0s !important;
+    transition-delay: 0s !important;
+  }
+  [data-tab-bar][data-hidden="true"] {
+    transition-delay: 120ms !important;
+  }
+  [data-tab-bar] > nav,
+  [data-tab-bar][data-hidden="true"] > nav {
+    filter: none;
+    transition-property: opacity !important;
+    transition-duration: 120ms !important;
+  }
+}
+
 /* Mouvement réduit : rien ne glisse, rien ne boucle (Motion et GSAP coupent aussi de leur côté). */
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -496,6 +566,22 @@ html:has(.frost) {
 
   @media (prefers-reduced-motion: reduce) {
     display: none;
+  }
+}
+
+/* Page à bouton rond (AddItemLauncher, relais `data-add-item-relay`), sous 1024 px : le focus clavier ne finit pas
+   sous le bouton ni sous la barre d'onglets. */
+html:has([data-add-item-relay]) {
+  @media (max-width: 1023.98px) {
+    scroll-padding-bottom: calc(var(--tabbar-reserve) + var(--fab-reserve));
+  }
+}
+
+/* Saisie d'article ouverte sous 1024 px (fixe, plus haute que le bouton rond) : la bulle « Article supprimé » passe
+   au-dessus d'elle, erreur comprise. */
+@media (max-width: 1023.98px) {
+  html:has([data-quick-add]) [data-removed-toast] {
+    bottom: var(--toast-above-field);
   }
 }
 

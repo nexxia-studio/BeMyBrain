@@ -34,6 +34,8 @@ import { settleAction } from "@/lib/settle-action";
 import type { AisleKey } from "@/modules/shopping/aisles";
 import type { AisleGroup, ShoppingItem } from "@/modules/shopping/list-view";
 
+import { useTabBarHidden } from "../shell/TabBarVisibility";
+import { AisleDragContext } from "./aisle-drag-context";
 import { AisleSection } from "./AisleSection";
 import { AisleSortable } from "./AisleSortable";
 import { ClearCheckedButton } from "./ClearCheckedButton";
@@ -108,6 +110,8 @@ export function ShoppingList({ aisles, order, quickAdd }: ShoppingListProps) {
   const trackWrite = useTrackWrite();
   const [toggled, applyOptimistic] = useOptimistic(aisles, applyToggle);
   const [, startTransition] = useTransition();
+  const [dragging, setDragging] = useState(false);
+  const tabBarHidden = useTabBarHidden();
   const [failedIds, setFailedIds] = useState<ReadonlySet<string>>(new Set());
   const [savingIds, setSavingIds] = useState<ReadonlySet<string>>(new Set());
   const inFlight = useRef(new Set<string>());
@@ -183,45 +187,57 @@ export function ShoppingList({ aisles, order, quickAdd }: ShoppingListProps) {
   }
 
   return (
-    <div className="flex w-full max-w-3xl flex-1 flex-col gap-grid">
-      {shown.length === 0 ? (
-        <section className="glass flex w-full flex-col items-start gap-3 rounded-tile p-tile">
-          <span className="flex size-11 items-center justify-center rounded-lg bg-row text-link">
-            <ShoppingBasket
-              aria-hidden="true"
-              className="size-5.5"
-              strokeWidth={2}
-            />
-          </span>
-          <p className="max-w-prose text-body text-foreground">{t("empty")}</p>
-        </section>
-      ) : (
-        <>
-          <p aria-live="polite" className="px-1 text-small text-foreground">
-            {remaining === 0
-              ? t("allChecked")
-              : t("progress", { remaining, total })}
-          </p>
-          <ClearCheckedButton count={checkedCount} />
-          <AisleSortable
-            aisles={shown}
-            order={order}
-            renderAisle={(aisle, handle) => (
-              <AisleSection
-                aisle={aisle}
-                failedIds={failedIds}
-                savingIds={savingIds}
-                onToggle={toggle}
-                onRemove={removal.schedule}
-                handle={handle}
+    <AisleDragContext value={dragging}>
+      <div
+        data-tabbar-hidden={tabBarHidden ? "true" : "false"}
+        // Bas de liste au plus juste sous 1024 px (globals.css, `--fab-reserve*`) : barre visible, le bouton rond est
+        // posé au-dessus d'elle ; barre cachée, sur la zone de sécurité, et la réserve de la coque pour la barre est
+        // reprise (marge négative). Les deux changent avec la même courbe que la barre ; le hook de visibilité ignore
+        // le défilement ramené par ce raccourcissement (`layoutShrunk`).
+        className="flex w-full max-w-3xl flex-1 flex-col gap-grid transition-[padding,margin] duration-300 ease-(--ease-out-expo) max-lg:pb-fab-reserve-above-bar max-lg:data-[tabbar-hidden=true]:-mb-tabbar-reserve max-lg:data-[tabbar-hidden=true]:pb-fab-reserve"
+      >
+        {shown.length === 0 ? (
+          <section className="glass flex w-full flex-col items-start gap-3 rounded-tile p-tile">
+            <span className="flex size-11 items-center justify-center rounded-lg bg-row text-link">
+              <ShoppingBasket
+                aria-hidden="true"
+                className="size-5.5"
+                strokeWidth={2}
               />
-            )}
-          />
-        </>
-      )}
-      {quickAdd}
-      <RemovedToast item={removal.undoable} onUndo={removal.undo} />
-    </div>
+            </span>
+            <p className="max-w-prose text-body text-foreground">
+              {t("empty")}
+            </p>
+          </section>
+        ) : (
+          <>
+            <p aria-live="polite" className="px-1 text-small text-foreground">
+              {remaining === 0
+                ? t("allChecked")
+                : t("progress", { remaining, total })}
+            </p>
+            <ClearCheckedButton count={checkedCount} />
+            <AisleSortable
+              aisles={shown}
+              order={order}
+              onDraggingChange={setDragging}
+              renderAisle={(aisle, handle) => (
+                <AisleSection
+                  aisle={aisle}
+                  failedIds={failedIds}
+                  savingIds={savingIds}
+                  onToggle={toggle}
+                  onRemove={removal.schedule}
+                  handle={handle}
+                />
+              )}
+            />
+          </>
+        )}
+        {quickAdd}
+        <RemovedToast item={removal.undoable} onUndo={removal.undo} />
+      </div>
+    </AisleDragContext>
   );
 }
 

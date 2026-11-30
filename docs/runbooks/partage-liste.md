@@ -18,13 +18,15 @@ Les essais de la page invitée ne se font PAS sur la preview (protégée par la 
 5. Relançable : chaque passage change le mot de passe ; la page invitée affiche sa page d'erreur neutre jusqu'à la fin du redéploiement, le reste de l'app tourne. Le mot de passe n'est stocké nulle part ailleurs que dans Vercel : pas de copie dans 1Password.
 6. Tant que le workflow n'a pas tourné : seule la page invitée renvoie sa page d'erreur neutre (testé).
 
+Fait : run « Poser le mot de passe app_guest » sur `main`, vert le 2026-11-29 à 19:48Z, après la fusion de #21 (19:41Z). Essais iPhone : voir plus bas ; aucun compte rendu d'essai en production dans `docs/` à ce jour.
+
 Pourquoi en clair : Neon refuse un mot de passe déjà haché en SCRAM (HTTP 400, « Neon only supports being given plaintext passwords », essayé sur `dev` le 2026-11-29). Il part donc en TLS vers Neon, qui le hache. La console « Reset password » n'est pas utilisée : un rôle créé en SQL est `no_login` pour Neon, qui refuse (422).
 
 Déjà posées (tâche 18) : `ABLY_API_KEY` (une par environnement) et `SHARE_TOKEN_KEY` (Production seulement). Previews et branches `ci/` : rien à faire, la CI pose le mot de passe (tâche 22).
 
 ## Geste de développement (local, base `dev`)
-- `pnpm db:migrate` (rôle `app_guest` et fonctions `guest.*`, 0013 à 0015), puis `pnpm dev:guest-password` : même mécanisme, écrit `DATABASE_GUEST_URL` dans `.env`, n'affiche rien. Il refuse la production, la branche `test`, GitHub Actions et Vercel, et exige que `DATABASE_AUTHENTICATED_URL` vise le même endpoint que `DATABASE_URL`. Rejouable.
-- Fait le 2026-11-29 (0015 appliquée sur `dev`).
+- `pnpm db:migrate` (rôle `app_guest` et fonctions `guest.*`, 0013 à 0015), puis `pnpm dev:guest-password` : même mécanisme, écrit `DATABASE_GUEST_URL` dans `.env`, n'affiche rien. `--target test` (branche `test`, écrit `DATABASE_TEST_GUEST_URL`, commit `4034c5d`) : mêmes garde-fous. Il refuse la production, GitHub Actions et Vercel, et exige que `DATABASE_AUTHENTICATED_URL` vise le même endpoint que l'URL de la cible. Rejouable.
+- Fait le 2026-11-29 : 0015 appliquée sur `dev` ; `dev:guest-password` posé sur `dev` ; `--target test` posé sur `test` (branche `test` à niveau, 16 migrations).
 
 ## Pare-feu Vercel sur `/l/*` (à poser au passage en Pro, BRAIN-26 ; pas posé aujourd'hui)
 Limite Hobby : une seule règle de limite de débit par projet, prise par `limite-connexion`. Les deux règles suivantes attendent l'offre Pro.
