@@ -458,6 +458,42 @@ async function moveTo(
   await expect(inColumn(page, category, id)).toBeAttached();
 }
 
+/**
+ * Précondition des scénarios d'ordre : « À faire » a déjà des clés d'ordre. Une colonne sans clé range ses
+ * arrivées par `listOrder` (ordre de création), pas en tête (spec : « en tête si la colonne a déjà des clés, sans
+ * clé sinon »). Un compte e2e neuf (CI) n'en a aucune ; sur `dev`, des restes d'anciens parcours en donnaient.
+ * Une carte « socle » fait l'aller-retour « À faire » → « En cours » → « À faire » : le dépôt lui donne une clé,
+ * et les cartes créées ensuite arrivent devant. Mise à la corbeille en fin de test, avec les autres.
+ */
+async function keyUnstartedColumn(page: Page): Promise<void> {
+  const anchor = await make(page, "Socle d'ordre");
+  if (!isWide(page)) await chooseTab(page, "unstarted");
+  await moveTo(page, anchor, "started");
+  if (!isWide(page)) await chooseTab(page, "started");
+  await moveTo(page, anchor, "unstarted");
+  if (!isWide(page)) await chooseTab(page, "unstarted");
+}
+
+/**
+ * Précondition des mesures de hauteur : crée des cartes dans « À faire » jusqu'à ce que `enough` soit vrai
+ * (au plus `max`). Les colonnes sont étirées à la plus haute ; un compte e2e neuf a une colonne de deux cartes.
+ * Le résultat est vérifié, pas supposé. Beaucoup d'ajouts et de mises à la corbeille : délai triplé.
+ */
+async function fillUnstartedUntil(
+  page: Page,
+  enough: () => Promise<boolean>,
+  max = 24,
+): Promise<void> {
+  test.slow();
+  for (let count = 0; count < max && !(await enough()); count++) {
+    await make(page, `Remplissage ${count + 1}`);
+  }
+  expect(
+    await enough(),
+    `colonne « À faire » pas assez haute après ${max} cartes`,
+  ).toBe(true);
+}
+
 /** Recharge et attend le tableau hydraté. */
 async function reloadBoard(page: Page): Promise<void> {
   await page.reload();
@@ -499,6 +535,7 @@ test("scénario 2 : trois cartes réordonnées dans « À faire », dont une sou
   page,
 }) => {
   const messages = await start(page);
+  await keyUnstartedColumn(page);
   const first = await make(page, "Ranger un");
   const second = await make(page, "Ranger deux");
   const parent = await make(page, "Ranger parente");
@@ -559,6 +596,7 @@ test("scénario 2, filtre d'espace (côté Pro) : l'ordre rangé est gardé avec
   page,
 }) => {
   const messages = await start(page, { side: "pro" });
+  await keyUnstartedColumn(page);
   const space = await spaceName(page);
   const lower = await makeInSpace(page, "Filtre bas");
   const upper = await makeInSpace(page, "Filtre haut");
@@ -1070,6 +1108,10 @@ test("givre de chargement : celui de la vue mémorisée, colonne et barre d'ongl
   baseURL,
 }) => {
   await start(page);
+  // Un compte e2e neuf n'a aucune tâche : le tableau affiche alors son message d'état vide au-dessus des colonnes,
+  // que le givre ne porte pas à dessein. Le givre est celui d'un tableau rempli : une carte suffit.
+  await make(page, "Givre");
+  await openBoard(page);
   const shown = (scope: Page, selector: string) =>
     scope.locator(selector).evaluateAll((all) => {
       const first = all.find((el) => el.getBoundingClientRect().width > 0);
@@ -1490,7 +1532,15 @@ test("@mobile D4 et onglet visé : pendant un glisser au doigt vers un onglet co
     }
     return null;
   });
-  expect(cut).not.toBeNull();
+  // Mesure pour le diagnostic (BRAIN-102) : si aucun onglet ne dépasse, la barre tient-elle tout entière ?
+  const bar = await tablist.evaluate((el) => ({
+    scrollWidth: el.scrollWidth,
+    clientWidth: el.clientWidth,
+  }));
+  expect(
+    cut,
+    `aucun onglet coupé par le bord : barre scrollWidth ${bar.scrollWidth}, clientWidth ${bar.clientWidth}`,
+  ).not.toBeNull();
   const scrollBefore = await page.evaluate(() => window.scrollY);
   await page.evaluate(() => {
     const store = window as unknown as {
@@ -1755,6 +1805,14 @@ test("@mobile D5 : un défilement vertical au doigt avant 250 ms ne saisit pas l
   await openBoard(page);
   const task = await make(page, "Défilement vertical");
   await chooseTab(page, "unstarted");
+  // Page assez haute pour défiler dans les deux sens : un compte e2e neuf n'a qu'une colonne courte.
+  await fillUnstartedUntil(
+    page,
+    async () =>
+      (await page.evaluate(
+        () => document.documentElement.scrollHeight - window.innerHeight,
+      )) > 400,
+  );
   // Carte au milieu de l'écran : de la place au-dessus et au-dessous pour que la page défile.
   await boardCard(page, task).evaluate((el) =>
     el.scrollIntoView({ block: "center" }),
@@ -1916,6 +1974,12 @@ test.describe("colonnes ouvertes et hautes, 1920 px", () => {
     const messages = await start(page);
     const middleCard = await make(page, "Colonne vide milieu");
     const topCard = await make(page, "Colonne vide haut");
+    await fillUnstartedUntil(
+      page,
+      async () =>
+        ((await boardColumn(page, "unstarted").boundingBox())?.height ?? 0) >=
+        page.viewportSize()!.height,
+    );
     const started = boardColumn(page, "started");
     const backlog = boardColumn(page, "backlog");
     await expect(started.locator("[data-board-card]")).toHaveCount(0);
@@ -1960,6 +2024,12 @@ test.describe("colonnes ouvertes et hautes, 1920 px", () => {
     const messages = await start(page);
     const first = await make(page, "Colonne courte première");
     const second = await make(page, "Colonne courte seconde");
+    await fillUnstartedUntil(
+      page,
+      async () =>
+        ((await boardColumn(page, "unstarted").boundingBox())?.height ?? 0) >=
+        page.viewportSize()!.height,
+    );
     const started = boardColumn(page, "started");
     await expect(started.locator("[data-board-card]")).toHaveCount(0);
     const box = (await started.boundingBox())!;
@@ -1991,6 +2061,12 @@ test.describe("colonnes ouvertes et hautes, 1920 px", () => {
   }) => {
     const messages = await start(page);
     const task = await make(page, "Bande du bas");
+    await fillUnstartedUntil(
+      page,
+      async () =>
+        ((await boardColumn(page, "unstarted").boundingBox())?.height ?? 0) >=
+        page.viewportSize()!.height,
+    );
     const started = boardColumn(page, "started");
     await expect(started.locator("[data-board-card]")).toHaveCount(0);
     const box = (await started.boundingBox())!;
