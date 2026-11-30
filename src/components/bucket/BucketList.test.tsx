@@ -82,6 +82,19 @@ afterEach(async () => {
 });
 
 describe("BucketList", () => {
+  it("un tap sur le texte de la ligne ne coche rien ; seul le rond coche", () => {
+    pendingCall(actions.markBucketDone);
+    renderList([goal("b", "Marathon")]);
+
+    fireEvent.click(screen.getByText("Marathon"));
+    expect(actions.markBucketDone).not.toHaveBeenCalled();
+
+    const box = screen.getByRole("checkbox", { name: "Marathon" });
+    expect(box.className).toContain("size-11");
+    fireEvent.click(box);
+    expect(actions.markBucketDone).toHaveBeenCalledTimes(1);
+  });
+
   it("un tap coche sur place, puis l'envie passe dans « Faits » (repliée) après 600 ms", () => {
     vi.useFakeTimers();
     pendingCall(actions.markBucketDone);
@@ -170,7 +183,11 @@ describe("BucketList", () => {
 
     const titles = within(screen.getAllByRole("list")[0]!)
       .getAllByRole("checkbox")
-      .map((c) => c.textContent?.slice(0, 8));
+      .map((c) =>
+        document
+          .getElementById(c.getAttribute("aria-labelledby") ?? "")
+          ?.textContent?.slice(0, 8),
+      );
     expect(titles.map((t) => t?.trim())).toEqual([
       expect.stringContaining("Tôt"),
       expect.stringContaining("Tard"),

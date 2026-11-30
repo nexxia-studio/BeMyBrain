@@ -1,8 +1,8 @@
 "use client";
 
 // Curseurs nexxia-design (spec listes, UI) : VARIANCE 3 · MOTION 4 · DENSITY 6.
-// Ligne d'une envie de vie : carte claire de la surface « Creux » (comme `WishlistRow`). Toute la ligne est la
-// cible du tap (`role="checkbox"`, ≥ 44 px) : un tap coche « fait ». Pastille ronde, intitulé saisi (jamais
+// Ligne d'une envie de vie : carte claire de la surface « Creux » (comme `WishlistRow`). Seul le rond est la cible du
+// tap (`role="checkbox"`, 44 px) : il coche « fait ». Pastille ronde, intitulé saisi (jamais
 // traduit), puis catégorie et date (jour calendaire formaté par Intl, sans passer par `Date("AAAA-MM-JJ")`).
 // Date dépassée d'une envie non faite : simple mention « date dépassée » en texte (pas de couleur d'alerte, la
 // charte n'en réserve pas à un retard : ni rouge ni orange). Fait : pastille pleine et intitulé barré.
@@ -61,7 +61,7 @@ export function BucketRow({
           aria-labelledby={titleId}
           aria-describedby={metaId}
           onClick={() => onToggle(item)}
-          className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-lg px-3.5 py-2.5 text-left"
+          className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-lg"
         >
           <span
             aria-hidden="true"
@@ -74,6 +74,8 @@ export function BucketRow({
           >
             {done && <Check className="size-3.5" strokeWidth={3} />}
           </span>
+        </button>
+        <div className="flex min-h-11 min-w-0 flex-1 items-center gap-3 py-2.5 pr-3.5">
           <span className="flex min-w-0 flex-1 flex-col gap-1">
             {/* Contenu saisi : jamais traduit. */}
             <span
@@ -101,7 +103,7 @@ export function BucketRow({
               )}
             </span>
           </span>
-        </button>
+        </div>
         <SavingStatus
           pending={saving}
           className="pointer-events-none shrink-0 px-1.5"

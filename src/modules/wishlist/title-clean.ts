@@ -1,0 +1,96 @@
+// Nettoyage du titre d'un aperçu de lien : fonction pure, sans réseau. Le titre reste modifiable dans le
+// formulaire avant enregistrement ; ici on retire seulement le bruit courant des fiches produit.
+
+const ACTION_PREFIX =
+  /^(?:acheter|achetez|commander|commandez|buy|shop|order|kaufen|koop|kopen)\s+(?:(?:un|une|le|la|les|des|a|an|the|your)\s+|l['’]\s*)?(?:(?:modèle|modele|model)\s+)?/iu;
+
+const COLORS = new Set(
+  (
+    "minuit midnight noir noire black blanc blanche white gris grise gray grey argent argenté silver or gold " +
+    "rouge red bleu bleue blue vert verte green rose pink violet purple orange jaune yellow beige marron brown " +
+    "lumière-stellaire starlight graphite titane titanium naturel natural crème cream anthracite bordeaux " +
+    "turquoise sable sand ciel"
+  ).split(" "),
+);
+
+const SEPARATORS = /\s+[-–—|·•]\s+/u;
+
+const norm = (s: string) =>
+  s
+    .normalize("NFC")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, "");
+
+function isColorWord(word: string): boolean {
+  return COLORS.has(word.toLowerCase().replace(/[.,;:/]+$/u, ""));
+}
+
+// Variante en fin de segment séparé par une virgule : couleur seule, ou cote (« 80x28 cm », « 256 Go »).
+function isVariantPart(part: string): boolean {
+  const p = part.trim();
+  if (p === "") return true;
+  const words = p.split(/\s+/u);
+  if (words.every(isColorWord)) return true;
+  return (
+    /\d/u.test(p) &&
+    /^[\d\s.,x×/*-]+(?:cm|mm|m|l|kg|g|go|gb|to|tb|ml|cl)?$/iu.test(p)
+  );
+}
+
+/**
+ * @param raw   titre brut (JSON-LD, og:title ou <title>)
+ * @param hints noms du site (og:site_name, nom de domaine) à retirer du titre
+ * @returns le nom du produit seul, ou null s'il ne reste rien
+ */
+export function cleanProductTitle(
+  raw: string,
+  hints: ReadonlyArray<string | null | undefined> = [],
+): string | null {
+  const sites = hints.map((h) => norm(h ?? "")).filter((h) => h.length >= 3);
+  const isSite = (segment: string) => {
+    const n = norm(segment);
+    return (
+      n !== "" &&
+      sites.some(
+        (s) => n === s || (n.startsWith(s) && n.length <= s.length + 4),
+      )
+    );
+  };
+
+  let title = raw.replace(/\s+/gu, " ").trim();
+
+  // « Amazon.fr : Produit » : nom du site en tête, suivi de deux-points.
+  const lead = /^([^:]{3,30}?)\s*:\s+(.+)$/u.exec(title);
+  if (lead && (isSite(lead[1]) || /^[\w-]+\.[a-z.]{2,}$/iu.test(lead[1]))) {
+    title = lead[2];
+  }
+
+  // Segments « - », « | » : on retire ceux qui sont le nom du site, puis on garde le premier.
+  const segments = title
+    .split(SEPARATORS)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const kept = segments.filter((s) => !isSite(s));
+  title = (kept[0] ?? segments[0] ?? "").trim();
+
+  title = title.replace(ACTION_PREFIX, "");
+
+  // Variante en suffixe après virgule : « BILLY Bibliothèque, blanc, 80x28x106 cm ».
+  const parts = title.split(/\s*,\s+/u);
+  while (parts.length > 1 && isVariantPart(parts[parts.length - 1]))
+    parts.pop();
+  title = parts.join(", ");
+
+  // Couleur en fin de titre sans séparateur : « AirPods Max 2 Minuit » (deux mots restent au moins).
+  let words = title.split(" ");
+  while (words.length > 2 && isColorWord(words[words.length - 1]))
+    words = words.slice(0, -1);
+  title = words.join(" ");
+
+  // Troncature du site (« Minuit.. », « … ») et ponctuation de fin.
+  title = title
+    .replace(/(?:\s*(?:\.{2,}|…))+$/u, "")
+    .replace(/[\s,;:|–—-]+$/u, "")
+    .trim();
+  return title === "" ? null : title;
+}

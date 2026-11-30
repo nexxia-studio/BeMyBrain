@@ -1,8 +1,8 @@
 "use client";
 
 // Curseurs nexxia-design (spec listes, UI) : VARIANCE 3 · MOTION 4 · DENSITY 6.
-// Ligne d'une envie : carte claire de la surface « Creux » (comme une ligne des Courses, `ShoppingItemRow`). Toute
-// la ligne est la cible du tap (`role="checkbox"`, ≥ 44 px) : un tap coche « acheté ». Pastille ronde, image fixe
+// Ligne d'une envie : carte claire de la surface « Creux » (comme une ligne des Courses, `ShoppingItemRow`). Seul
+// le rond est la cible du tap (`role="checkbox"`, 44 px) : il coche « acheté » ; le tap sur la ligne ne fait rien. Pastille ronde, image fixe
 // 56 px (repli neutre), titre saisi (jamais traduit), puis prix en euros (formaté par Intl selon la langue,
 // depuis `priceCents`), catégorie et badge de priorité (icône et teinte de la charte, jamais la couleur seule).
 // Acheté : pastille pleine et titre barré en texte secondaire. Le lien du produit est un vrai lien HORS du bouton
@@ -69,7 +69,7 @@ export function WishlistRow({
           aria-labelledby={titleId}
           aria-describedby={metaId}
           onClick={() => onToggle(item)}
-          className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-lg px-3.5 py-2.5 text-left"
+          className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-lg"
         >
           <span
             aria-hidden="true"
@@ -82,6 +82,8 @@ export function WishlistRow({
           >
             {purchased && <Check className="size-3.5" strokeWidth={3} />}
           </span>
+        </button>
+        <div className="flex min-h-11 min-w-0 flex-1 items-center gap-3 py-2.5 pr-3.5">
           <WishlistImage src={item.imageUrl} />
           <span className="flex min-w-0 flex-1 flex-col gap-1">
             {/* Contenu saisi : jamais traduit. */}
@@ -116,7 +118,7 @@ export function WishlistRow({
               </span>
             </span>
           </span>
-        </button>
+        </div>
         <SavingStatus
           pending={saving}
           className="pointer-events-none shrink-0 px-1.5"

@@ -2,10 +2,25 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createServer } from "node:https";
 import type { AddressInfo } from "node:net";
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
-import { TEST_TLS_CERT, TEST_TLS_KEY } from "../../../tests/fixtures/tls-test-cert";
-import { extractPreviewMeta, fetchLinkPreview } from "./link-preview";
+import {
+  TEST_TLS_CERT,
+  TEST_TLS_KEY,
+} from "../../../tests/fixtures/tls-test-cert";
+import {
+  extractPreviewMeta,
+  extractProductTitle,
+  fetchLinkPreview,
+} from "./link-preview";
 
 // Serveur HTTPS local factice (certificat de test jetable) et résolveur factice : aucune requête réelle.
 // `deps.connect` ramène l'adresse vérifiée vers le serveur local ; le nom d'hôte, lui, reste celui de l'URL
@@ -25,12 +40,15 @@ const connected: string[] = [];
 const resolved: string[] = [];
 
 beforeAll(async () => {
-  server = createServer({ cert: TEST_TLS_CERT, key: TEST_TLS_KEY }, (req, res) => {
-    seenRequests.push(req);
-    seenServernames.push((req.socket as { servername?: unknown }).servername);
-    res.on("error", () => {});
-    handler(req, res);
-  });
+  server = createServer(
+    { cert: TEST_TLS_CERT, key: TEST_TLS_KEY },
+    (req, res) => {
+      seenRequests.push(req);
+      seenServernames.push((req.socket as { servername?: unknown }).servername);
+      res.on("error", () => {});
+      handler(req, res);
+    },
+  );
   await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
   port = (server.address() as AddressInfo).port;
 });
@@ -78,7 +96,10 @@ describe("fetchLinkPreview : lien public", () => {
   it("renvoie le titre et l'image d'un lien public", async () => {
     handler = html(PAGE);
 
-    const result = await fetchLinkPreview("https://shop.example.com/p/1", makeDeps());
+    const result = await fetchLinkPreview(
+      "https://shop.example.com/p/1",
+      makeDeps(),
+    );
 
     expect(result).toEqual({
       ok: true,
@@ -115,7 +136,10 @@ describe("fetchLinkPreview : lien public", () => {
       `<head><meta name="twitter:image" content="https://cdn.example.com/t.jpg"><meta property="og:image" content="https://cdn.example.com/o.jpg"></head>`,
     );
 
-    const result = await fetchLinkPreview("https://shop.example.com/", makeDeps());
+    const result = await fetchLinkPreview(
+      "https://shop.example.com/",
+      makeDeps(),
+    );
 
     expect(result).toMatchObject({ imageUrl: "https://cdn.example.com/o.jpg" });
   });
@@ -148,7 +172,10 @@ describe("fetchLinkPreview : refus avant toute connexion", () => {
     ["IP privée littérale", "https://10.0.0.1/"],
     ["bouclage littéral", "https://127.0.0.1/"],
     ["métadonnées cloud", "https://169.254.169.254/latest/meta-data/"],
-    ["URL de plus de 2048 caractères", `https://shop.example.com/${"a".repeat(2100)}`],
+    [
+      "URL de plus de 2048 caractères",
+      `https://shop.example.com/${"a".repeat(2100)}`,
+    ],
     ["URL invalide", "pas une url"],
     ["entrée non textuelle", undefined as unknown as string],
   ])("refuse : %s", async (_nom, url) => {
@@ -164,7 +191,10 @@ describe("fetchLinkPreview : refus avant toute connexion", () => {
   it("refuse un nom qui résout vers une adresse privée", async () => {
     const deps = makeDeps({ "intranet.example.com.": ["10.1.2.3"] });
 
-    const result = await fetchLinkPreview("https://intranet.example.com/", deps);
+    const result = await fetchLinkPreview(
+      "https://intranet.example.com/",
+      deps,
+    );
 
     expect(result).toEqual({ ok: false });
     expect(connected).toEqual([]);
@@ -188,8 +218,12 @@ describe("fetchLinkPreview : refus avant toute connexion", () => {
       },
     };
 
-    expect(await fetchLinkPreview("https://a.example.com/", empty)).toEqual({ ok: false });
-    expect(await fetchLinkPreview("https://a.example.com/", boom)).toEqual({ ok: false });
+    expect(await fetchLinkPreview("https://a.example.com/", empty)).toEqual({
+      ok: false,
+    });
+    expect(await fetchLinkPreview("https://a.example.com/", boom)).toEqual({
+      ok: false,
+    });
     expect(connected).toEqual([]);
   });
 
@@ -227,7 +261,10 @@ describe("fetchLinkPreview : anti DNS rebinding", () => {
   it("vérifie le certificat contre le nom d'hôte (nom absent du certificat refusé)", async () => {
     handler = html(PAGE);
 
-    const result = await fetchLinkPreview("https://autre-domaine.test/", makeDeps());
+    const result = await fetchLinkPreview(
+      "https://autre-domaine.test/",
+      makeDeps(),
+    );
 
     expect(result).toEqual({ ok: false });
   });
@@ -249,7 +286,10 @@ describe("fetchLinkPreview : redirections", () => {
   it("suit 3 redirections relatives au plus", async () => {
     handler = chain(3);
 
-    const result = await fetchLinkPreview("https://shop.example.com/r0", makeDeps());
+    const result = await fetchLinkPreview(
+      "https://shop.example.com/r0",
+      makeDeps(),
+    );
 
     expect(result.ok).toBe(true);
     expect(connected).toHaveLength(4);
@@ -259,7 +299,10 @@ describe("fetchLinkPreview : redirections", () => {
   it("refuse à la 4e redirection", async () => {
     handler = chain(4);
 
-    const result = await fetchLinkPreview("https://shop.example.com/r0", makeDeps());
+    const result = await fetchLinkPreview(
+      "https://shop.example.com/r0",
+      makeDeps(),
+    );
 
     expect(result).toEqual({ ok: false });
   });
@@ -274,9 +317,14 @@ describe("fetchLinkPreview : redirections", () => {
       html(`<meta property="og:image" content="../i.png">`)(req, res);
     };
 
-    const result = await fetchLinkPreview("https://shop.example.com/start", makeDeps());
+    const result = await fetchLinkPreview(
+      "https://shop.example.com/start",
+      makeDeps(),
+    );
 
-    expect(result).toMatchObject({ imageUrl: "https://autre.example.com/i.png" });
+    expect(result).toMatchObject({
+      imageUrl: "https://autre.example.com/i.png",
+    });
   });
 
   it.each([
@@ -291,7 +339,10 @@ describe("fetchLinkPreview : redirections", () => {
       res.end();
     };
 
-    const result = await fetchLinkPreview("https://shop.example.com/", makeDeps());
+    const result = await fetchLinkPreview(
+      "https://shop.example.com/",
+      makeDeps(),
+    );
 
     expect(result).toEqual({ ok: false });
     expect(connected).toHaveLength(1);
@@ -316,7 +367,9 @@ describe("fetchLinkPreview : redirections", () => {
       res.end();
     };
 
-    expect(await fetchLinkPreview("https://shop.example.com/", makeDeps())).toEqual({ ok: false });
+    expect(
+      await fetchLinkPreview("https://shop.example.com/", makeDeps()),
+    ).toEqual({ ok: false });
   });
 });
 
@@ -324,7 +377,10 @@ describe("fetchLinkPreview : réponse", () => {
   it("refuse une réponse de plus de 512 Kio sans fin d'en-tête", async () => {
     handler = html(`<html><head>${"a".repeat(600 * 1024)}`);
 
-    const result = await fetchLinkPreview("https://shop.example.com/", makeDeps());
+    const result = await fetchLinkPreview(
+      "https://shop.example.com/",
+      makeDeps(),
+    );
 
     expect(result).toEqual({ ok: false });
   });
@@ -336,7 +392,10 @@ describe("fetchLinkPreview : réponse", () => {
       res.end("b".repeat(5 * 1024 * 1024));
     };
 
-    const result = await fetchLinkPreview("https://shop.example.com/", makeDeps());
+    const result = await fetchLinkPreview(
+      "https://shop.example.com/",
+      makeDeps(),
+    );
 
     expect(result).toMatchObject({ ok: true, title: "Court" });
   });
@@ -347,7 +406,9 @@ describe("fetchLinkPreview : réponse", () => {
       res.end(PAGE);
     };
 
-    expect(await fetchLinkPreview("https://shop.example.com/", makeDeps())).toEqual({ ok: false });
+    expect(
+      await fetchLinkPreview("https://shop.example.com/", makeDeps()),
+    ).toEqual({ ok: false });
   });
 
   it("refuse une réponse sans Content-Type", async () => {
@@ -356,13 +417,17 @@ describe("fetchLinkPreview : réponse", () => {
       res.end(PAGE);
     };
 
-    expect(await fetchLinkPreview("https://shop.example.com/", makeDeps())).toEqual({ ok: false });
+    expect(
+      await fetchLinkPreview("https://shop.example.com/", makeDeps()),
+    ).toEqual({ ok: false });
   });
 
   it("refuse un statut d'erreur", async () => {
     handler = html(PAGE, 404);
 
-    expect(await fetchLinkPreview("https://shop.example.com/", makeDeps())).toEqual({ ok: false });
+    expect(
+      await fetchLinkPreview("https://shop.example.com/", makeDeps()),
+    ).toEqual({ ok: false });
   });
 
   it("abandonne après 4 s au total quand le serveur ne répond pas", async () => {
@@ -382,7 +447,10 @@ describe("fetchLinkPreview : réponse", () => {
 
   it("le délai de 4 s couvre aussi une résolution qui ne rend jamais la main", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    const deps = { ...makeDeps(), resolve: () => new Promise<string[]>(() => {}) };
+    const deps = {
+      ...makeDeps(),
+      resolve: () => new Promise<string[]>(() => {}),
+    };
 
     const pending = fetchLinkPreview("https://shop.example.com/", deps);
     await vi.advanceTimersByTimeAsync(4001);
@@ -417,27 +485,40 @@ describe("fetchLinkPreview : image et titre", () => {
     ["domaine de réseau privé", "https://router.lan/x.png"],
     ["schéma javascript", "javascript:alert(1)"],
     ["schéma data", "data:image/png;base64,AAAA"],
-  ])("image refusée (%s) : imageUrl null, titre conservé", async (_nom, image) => {
-    handler = html(
-      `<head><meta property="og:title" content="T"><meta property="og:image" content="${image}"></head>`,
-    );
+  ])(
+    "image refusée (%s) : imageUrl null, titre conservé",
+    async (_nom, image) => {
+      handler = html(
+        `<head><meta property="og:title" content="T"><meta property="og:image" content="${image}"></head>`,
+      );
 
-    const result = await fetchLinkPreview("https://shop.example.com/", makeDeps());
+      const result = await fetchLinkPreview(
+        "https://shop.example.com/",
+        makeDeps(),
+      );
 
-    expect(result).toEqual({ ok: true, title: "T", imageUrl: null });
-  });
+      expect(result).toEqual({ ok: true, title: "T", imageUrl: null });
+    },
+  );
 
   it("tronque un titre trop long à 120 caractères sans le refuser", async () => {
-    handler = html(`<head><meta property="og:title" content="${"é".repeat(300)}"></head>`);
+    handler = html(
+      `<head><meta property="og:title" content="${"é".repeat(300)}"></head>`,
+    );
 
-    const result = await fetchLinkPreview("https://shop.example.com/", makeDeps());
+    const result = await fetchLinkPreview(
+      "https://shop.example.com/",
+      makeDeps(),
+    );
 
     expect(result).toMatchObject({ ok: true });
     expect([...(result as { title: string }).title]).toHaveLength(120);
   });
 
   const titleOf = async (content: string) => {
-    handler = html(`<head><meta property="og:title" content="${content}"></head>`);
+    handler = html(
+      `<head><meta property="og:title" content="${content}"></head>`,
+    );
     const r = await fetchLinkPreview("https://shop.example.com/", makeDeps());
     return r.ok ? r.title : "ÉCHEC";
   };
@@ -487,11 +568,14 @@ describe("fetchLinkPreview : image et titre", () => {
 
 describe("fetchLinkPreview : erreurs génériques", () => {
   it("ne renvoie que { ok: false }, sans adresse ni détail réseau, et ne journalise rien", async () => {
-    const spies = (["log", "warn", "error", "info", "debug"] as const).map((m) =>
-      vi.spyOn(console, m).mockImplementation(() => {}),
+    const spies = (["log", "warn", "error", "info", "debug"] as const).map(
+      (m) => vi.spyOn(console, m).mockImplementation(() => {}),
     );
     const cas = [
-      fetchLinkPreview("https://intranet.example.com/", makeDeps({ "intranet.example.com.": ["10.1.2.3"] })),
+      fetchLinkPreview(
+        "https://intranet.example.com/",
+        makeDeps({ "intranet.example.com.": ["10.1.2.3"] }),
+      ),
       fetchLinkPreview("https://10.0.0.1/", makeDeps()),
       fetchLinkPreview("https://shop.example.com/", {
         ...makeDeps(),
@@ -519,9 +603,14 @@ describe("fetchLinkPreview : erreurs génériques", () => {
       },
     };
 
-    await expect(fetchLinkPreview("https://shop.example.com/", deps)).resolves.toEqual({ ok: false });
     await expect(
-      fetchLinkPreview("https://1.2.3.4/", { ...makeDeps(), connect: deps.connect }),
+      fetchLinkPreview("https://shop.example.com/", deps),
+    ).resolves.toEqual({ ok: false });
+    await expect(
+      fetchLinkPreview("https://1.2.3.4/", {
+        ...makeDeps(),
+        connect: deps.connect,
+      }),
     ).resolves.toEqual({ ok: false });
   });
 });
@@ -538,13 +627,17 @@ describe("extractPreviewMeta", () => {
   });
 
   it("garde un > dans une valeur entre guillemets", () => {
-    const meta = extractPreviewMeta(`<meta property="og:title" content="a > b">`);
+    const meta = extractPreviewMeta(
+      `<meta property="og:title" content="a > b">`,
+    );
 
     expect(meta.title).toBe("a > b");
   });
 
   it("ignore les balises meta après </head>", () => {
-    const meta = extractPreviewMeta(`<head></head><meta property="og:title" content="tard">`);
+    const meta = extractPreviewMeta(
+      `<head></head><meta property="og:title" content="tard">`,
+    );
 
     expect(meta.title).toBeNull();
   });
@@ -577,5 +670,69 @@ describe("extractPreviewMeta", () => {
     extractPreviewMeta(hostile);
 
     expect(performance.now() - start).toBeLessThan(1000);
+  });
+});
+
+describe("extractProductTitle", () => {
+  const ld = (json: string) =>
+    `<head><title>Titre de page - Site</title><meta property="og:title" content="Acheter un modèle OG - Site"><meta property="og:site_name" content="Site"><script type="application/ld+json">${json}</script></head>`;
+
+  it("préfère le name du Product en JSON-LD", () => {
+    expect(
+      extractProductTitle(
+        ld(
+          `{"@context":"https://schema.org","@type":"Product","name":"AirPods Max 2"}`,
+        ),
+      ),
+    ).toBe("AirPods Max 2");
+  });
+
+  it("trouve le Product dans un @graph ou une liste, @type en tableau compris", () => {
+    expect(
+      extractProductTitle(
+        ld(
+          `{"@graph":[{"@type":"WebSite","name":"Site"},{"@type":["Thing","Product"],"name":"Lampe - Site"}]}`,
+        ),
+      ),
+    ).toBe("Lampe");
+    expect(
+      extractProductTitle(
+        ld(
+          `[{"@type":"Organization","name":"X"},{"@type":"Product","name":"Tapis"}]`,
+        ),
+      ),
+    ).toBe("Tapis");
+  });
+
+  it("retombe sur og:title (nettoyé) si le JSON-LD est invalide ou sans Product", () => {
+    expect(extractProductTitle(ld(`{pas du json`))).toBe("OG");
+    expect(
+      extractProductTitle(ld(`{"@type":"Organization","name":"Site"}`)),
+    ).toBe("OG");
+  });
+
+  it("retombe sur <title> en dernier recours", () => {
+    expect(
+      extractProductTitle(
+        `<head><title>Chaise &amp; table - Site</title></head>`,
+        "www.site.be",
+      ),
+    ).toBe("Chaise & table");
+  });
+
+  it("ignore un JSON-LD trop gros ou profond sans planter", () => {
+    const deep = "[".repeat(50) + "]".repeat(50);
+    expect(extractProductTitle(ld(deep))).toBe("OG");
+    const big = `{"@type":"Product","name":"${"x".repeat(150_000)}"}`;
+    expect(extractProductTitle(ld(big))).toBe("OG");
+  });
+
+  it("retire le nom du domaine en tête (Amazon.fr :)", () => {
+    expect(
+      extractProductTitle(
+        `<head><meta property="og:title" content="Amazon.fr : Sony WH-1000XM5"></head>`,
+        "www.amazon.fr",
+      ),
+    ).toBe("Sony WH-1000XM5");
   });
 });

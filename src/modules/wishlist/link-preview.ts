@@ -8,6 +8,7 @@ import { cleanText } from "@/modules/core/clean-text";
 import { checkImageUrl } from "./image-url";
 import { classifyHost, isAllowedAddress } from "./ip-guard";
 import { LINK_MAX, TITLE_MAX, parseLink } from "./schemas";
+import { cleanProductTitle } from "./title-clean";
 
 // Aperçu d'un lien (tâche 41, SSRF) : titre et image lus dans les balises <meta> d'une page distante.
 // Module Node seulement (node:https, node:dns). Aucune erreur détaillée, rien n'est journalisé.
@@ -330,6 +331,15 @@ export function extractPreviewMeta(html: string): {
   title: string | null;
   image: string | null;
 } {
+  const { title, image } = scanMeta(html);
+  return { title, image };
+}
+
+function scanMeta(html: string): {
+  title: string | null;
+  image: string | null;
+  siteName: string | null;
+} {
   // Recherche insensible à la casse sur l'original : toLowerCase() peut allonger la chaîne (« İ ») et
   // décaler les indices.
   const headEnd = html.search(/<\/head/i);
@@ -337,6 +347,7 @@ export function extractPreviewMeta(html: string): {
   let title: string | null = null;
   let og: string | null = null;
   let twitter: string | null = null;
+  let siteName: string | null = null;
   let i = 0;
   let tags = 0;
   while (tags < MAX_TAGS) {
@@ -362,8 +373,102 @@ export function extractPreviewMeta(html: string): {
     else if (key === "og:image" && og === null) og = decodeEntities(content);
     else if (key === "twitter:image" && twitter === null)
       twitter = decodeEntities(content);
+    else if (key === "og:site_name" && siteName === null)
+      siteName = decodeEntities(content);
   }
-  return { title, image: og ?? twitter };
+  return { title, image: og ?? twitter, siteName };
+}
+
+// --- Titre du produit : JSON-LD, puis og:title, puis <title> ----------------------------------------------------
+// Entrée hostile : tout est borné (5 blocs, 100 000 caractères chacun, 500 nœuds, profondeur 6) ; le JSON est
+// analysé par JSON.parse seul, jamais évalué. Le résultat passe ensuite par previewTitle (cleanText, 120).
+
+const LD_SCRIPT = /<script\b[^>]*>/gi;
+const LD_MAX_BLOCKS = 5;
+const LD_MAX_CHARS = 100_000;
+const LD_MAX_NODES = 500;
+const LD_MAX_DEPTH = 6;
+
+function isProductType(type: unknown): boolean {
+  const is = (t: unknown) =>
+    typeof t === "string" && /(?:^|[/#])Product$/.test(t);
+  return Array.isArray(type) ? type.some(is) : is(type);
+}
+
+function productNameFromLd(
+  value: unknown,
+  budget: { n: number },
+  depth = 0,
+): string | null {
+  if (depth > LD_MAX_DEPTH || budget.n++ > LD_MAX_NODES) return null;
+  if (Array.isArray(value)) {
+    for (const v of value) {
+      const found = productNameFromLd(v, budget, depth + 1);
+      if (found) return found;
+    }
+    return null;
+  }
+  if (typeof value !== "object" || value === null) return null;
+  const node = value as Record<string, unknown>;
+  if (isProductType(node["@type"])) {
+    const name = node.name;
+    if (typeof name === "string" && name.trim() !== "") return name;
+  }
+  for (const key of ["@graph", "mainEntity", "itemListElement", "item"]) {
+    if (key in node) {
+      const found = productNameFromLd(node[key], budget, depth + 1);
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
+function jsonLdProductName(head: string): string | null {
+  LD_SCRIPT.lastIndex = 0;
+  let blocks = 0;
+  let tags = 0;
+  let match: RegExpExecArray | null;
+  while (
+    blocks < LD_MAX_BLOCKS &&
+    tags++ < MAX_TAGS &&
+    (match = LD_SCRIPT.exec(head))
+  ) {
+    if (!/type\s*=\s*["']?application\/ld\+json/i.test(match[0])) continue;
+    blocks++;
+    const from = match.index + match[0].length;
+    const end = head.slice(from, from + LD_MAX_CHARS + 20).search(/<\/script/i);
+    if (end === -1 || end > LD_MAX_CHARS) continue;
+    try {
+      const name = productNameFromLd(JSON.parse(head.slice(from, from + end)), {
+        n: 0,
+      });
+      if (name) return decodeEntities(name);
+    } catch {
+      // JSON invalide : bloc ignoré.
+    }
+    LD_SCRIPT.lastIndex = from + end;
+  }
+  return null;
+}
+
+/** Titre nettoyé du produit : name du Product en JSON-LD, sinon og:title, sinon <title>. */
+export function extractProductTitle(
+  html: string,
+  pageHost = "",
+): string | null {
+  const headEnd = html.search(/<\/head/i);
+  const head = headEnd === -1 ? html : html.slice(0, headEnd);
+  const { title: og, siteName } = scanMeta(html);
+  const titleTag = /<title\b[^>]*>([^<]{0,500})/i.exec(head);
+  let raw =
+    jsonLdProductName(head) ??
+    og ??
+    (titleTag ? decodeEntities(titleTag[1]) : null);
+  if (raw === null) return null;
+  raw = raw.slice(0, 2000);
+  // Nom de domaine sans extension (« www.amazon.fr » → « amazon »).
+  const label = pageHost.replace(/^www\./i, "").split(".")[0];
+  return cleanProductTitle(raw, [siteName, label]);
 }
 
 function previewTitle(raw: string | null): string | null {
@@ -418,7 +523,9 @@ export async function fetchLinkPreview(
         const meta = extractPreviewMeta(outcome.html);
         return {
           ok: true,
-          title: previewTitle(meta.title),
+          title: previewTitle(
+            extractProductTitle(outcome.html, hop.url.hostname),
+          ),
           imageUrl: cleanImage(meta.image, hop.url.href),
         };
       }

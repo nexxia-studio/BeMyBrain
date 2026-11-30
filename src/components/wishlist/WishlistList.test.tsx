@@ -133,6 +133,19 @@ describe("WishlistList", () => {
     ).toBe("true");
   });
 
+  it("un tap sur le texte de la ligne ne coche rien ; seul le rond coche", () => {
+    pendingCall(actions.markPurchased);
+    renderList([wish("a", "Casque")]);
+
+    fireEvent.click(screen.getByText("Casque"));
+    expect(actions.markPurchased).not.toHaveBeenCalled();
+
+    const box = screen.getByRole("checkbox", { name: "Casque" });
+    expect(box.className).toContain("size-11");
+    fireEvent.click(box);
+    expect(actions.markPurchased).toHaveBeenCalledTimes(1);
+  });
+
   it("un tap coche sur place, puis l'envie passe dans la section « Acheté » repliée après 600 ms", () => {
     vi.useFakeTimers();
     pendingCall(actions.markPurchased);
