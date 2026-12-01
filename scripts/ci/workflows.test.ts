@@ -321,22 +321,46 @@ describe("workflow réutilisable e2e.yml", () => {
     );
   });
 
-  it("garde le navigateur Playwright en cache, clé sur la version de Playwright, action épinglée", () => {
-    const cache = e2e
-      .slice(at("- name: Navigateur Playwright en cache"))
+  it("restaure le navigateur Playwright AVANT la branche Neon, l'install et tout secret, clé sur sa version", () => {
+    const restore = e2e
+      .slice(at("- name: Restaurer le navigateur Playwright"))
       .split("\n      # ")[0];
-    expect(cache).toMatch(/uses: actions\/cache@[0-9a-f]{40} # v[\d.]+\n/);
-    expect(cache).toContain("path: ~/.cache/ms-playwright");
-    expect(cache).toContain(
+    expect(restore).toMatch(
+      /uses: actions\/cache\/restore@[0-9a-f]{40} # v[\d.]+\n/,
+    );
+    expect(restore).toContain("path: ~/.cache/ms-playwright");
+    expect(restore).toContain(
       "key: playwright-${{ runner.os }}-${{ steps.playwright_version.outputs.version }}",
     );
     expect(at("- name: Version de Playwright")).toBeLessThan(
-      at("- name: Navigateur Playwright en cache"),
+      at("- name: Restaurer le navigateur Playwright"),
     );
-    expect(at("- name: Navigateur Playwright en cache")).toBeLessThan(
-      at("- name: Installer Chromium"),
+    for (const later of [
+      "- name: Créer ou retrouver la branche Neon du run",
+      "- run: pnpm install --frozen-lockfile",
+      "- name: Générer le secret de cookie Neon Auth",
+    ])
+      expect(at("- name: Restaurer le navigateur Playwright")).toBeLessThan(
+        at(later),
+      );
+    // La version vient du verrou, sans lancer de code de dépendance.
+    expect(e2e).toContain("pnpm-lock.yaml | sed");
+    expect(e2e).not.toContain("playwright --version");
+  });
+
+  it("sauvegarde le cache juste après l'installation de Chromium, seulement sur un cache manquant", () => {
+    const save = e2e
+      .slice(at("- name: Enregistrer le navigateur Playwright en cache"))
+      .split("\n      - ")[0];
+    expect(save).toContain(
+      "if: steps.playwright_cache.outputs.cache-hit != 'true'",
+    );
+    expect(save).toMatch(/uses: actions\/cache\/save@[0-9a-f]{40} # v[\d.]+\n/);
+    expect(at("- name: Installer Chromium")).toBeLessThan(
+      at("- name: Enregistrer le navigateur Playwright en cache"),
     );
     expect(e2e).toContain("playwright install-deps chromium");
+    expect(e2e).not.toMatch(/uses: actions\/cache@/);
   });
 
   it("répartit par fichiers (jamais --shard), blob seulement si SHARD > 0", () => {

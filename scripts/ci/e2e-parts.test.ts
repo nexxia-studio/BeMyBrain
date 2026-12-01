@@ -45,15 +45,16 @@ describe("répartition des e2e complets (e2e-parts.json)", () => {
     }
   });
 
-  it("n'a aucune part vide et garde les charges proches (écart ≤ 15 % de la moyenne)", () => {
+  it("n'a aucune part vide ; hors la part du plus gros fichier (indivisible), les charges sont à 15 % de leur moyenne", () => {
     const load = Array.from({ length: parts.parts }, () => 0);
     for (const { part, seconds } of Object.values(parts.files))
       load[part - 1] += seconds;
-    const mean = load.reduce((a, b) => a + b, 0) / load.length;
-    for (const l of load) {
-      expect(l).toBeGreaterThan(0);
+    for (const l of load) expect(l).toBeGreaterThan(0);
+    const heaviest = load.indexOf(Math.max(...load));
+    const others = load.filter((_, i) => i !== heaviest);
+    const mean = others.reduce((a, b) => a + b, 0) / others.length;
+    for (const l of others)
       expect(Math.abs(l - mean)).toBeLessThanOrEqual(mean * 0.15);
-    }
   });
 });
 

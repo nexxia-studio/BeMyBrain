@@ -58,3 +58,9 @@ Run à 4 parts découpées par `--shard` (46713265671) : rouge, parts à 10,7 / 
 - **422 de création de branche** : `neon-branch.mjs` réessaie pendant 10 min au plus (5 s doublées, plafonnées à 60 s, jitter), message sans corps de réponse, puis échoue avec un texte clair.
 - **Scénario 2 du kanban** en `test.fixme` (BRAIN-102), corps inchangé.
 - **Délai** : 45 min par part. Cible : 35 min au plus de bout en bout (≈ 2 min 15 s fixes + 22 min de tests + réessais).
+
+## Choix de nuit (suite 4, 2026-12-01)
+- Run 46745088206 : parts 2 à 4 vertes (26 à 37 min), part 1 annulée à 45 min (échecs avec nouvelles tentatives dans `todo-kanban.spec.ts`, BRAIN-102). Décision d'Antoine : pas d'autre `test.fixme`.
+- Cache Playwright restauré AVANT la branche Neon, `pnpm install` et tout secret (`actions/cache/restore`, version lue dans `pnpm-lock.yaml` sans lancer de code), sauvegardé juste après l'installation de Chromium (`actions/cache/save`).
+- `e2e-parts.json` recalculé d'après ce run. Durée de `todo-kanban.spec.ts` = 2500 s : BORNE BASSE déduite de la part 1 annulée (≈ 43 min de tests), seule valeur non mesurée ; le fichier est seul dans sa part car il pèse plus que la moyenne des autres. Charges : 2500 / 1620 / 1646 / 1621 s. Tant que ses échecs durent, la part 1 reste proche du délai de 45 min : la cible de 35 min dépend de BRAIN-102.
+
