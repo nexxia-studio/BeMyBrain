@@ -345,7 +345,9 @@ describe("création d'une branche", () => {
     expect(posts).toBe(sleeps.length + 1);
     expect((error as Error).message).toContain("HTTP 422");
     expect((error as Error).message).toContain("au bout de 10 min d'attente");
-    expect(JSON.stringify([error, logs])).not.toMatch(/ep-secret|br-/);
+    expect(`${(error as Error).message}\n${logs.join("\n")}`).not.toMatch(
+      /ep-secret|br-/,
+    );
   });
 
   it("réutilise une branche existante du même nom et repousse son expiration", async () => {

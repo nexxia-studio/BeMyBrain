@@ -171,6 +171,10 @@ describe("étape « Choisir les fichiers de la part »", () => {
       expect(r.mode).toBe("files");
       for (const f of [...r.main, ...r.langue])
         expect(parts.files[f].part).toBe(shard);
+      const langueRegex = new RegExp(
+        `(${/ACCOUNT_LOCALE_SPEC =\s*\/\(([^)]+)\)/.exec(readFileSync(join(__dirname, "../../playwright.config.ts"), "utf8"))![1]})\\.spec\\.ts$`,
+      );
+      for (const f of r.main) expect(f).not.toMatch(langueRegex);
       for (const f of r.langue)
         expect(f).toMatch(
           /(changer-de-langue|palette|todo-langue|listes-langue)\.spec\.ts$/,

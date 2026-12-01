@@ -869,8 +869,10 @@ describe("run ciblé des e2e (champ « fichiers »)", () => {
     const run =
       e2e.indexOf("        run: |\n", start) + "        run: |\n".length;
     const end = Math.min(
-      e2e.indexOf("\n      - ", run),
-      e2e.indexOf("\n      # ", run),
+      ...[
+        e2e.indexOf("\n      - ", run),
+        e2e.indexOf("\n      # ", run),
+      ].filter((i) => i >= 0),
     );
     return e2e
       .slice(run, end)
@@ -935,6 +937,11 @@ describe("run ciblé des e2e (champ « fichiers »)", () => {
 
     expect(fromConfig).toBeDefined();
     expect(fromWorkflow).toBe(fromConfig);
+    // Même regex dans l'étape « Choisir les fichiers de la part ».
+    const choose = e2e.slice(
+      e2e.indexOf("- name: Choisir les fichiers de la part"),
+    );
+    expect(/grep -Eq '\(([^)]+)\)\\\.spec/.exec(choose)?.[1]).toBe(fromConfig);
   });
 
   it("vide : suite complète", () => {

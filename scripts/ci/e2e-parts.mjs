@@ -4,7 +4,8 @@
 //
 // Mise à jour (après un run complet, ou quand un fichier est ajouté, retiré ou devient lent) :
 //   1. télécharger les artefacts `blob-report-*` du run, puis
-//      `PLAYWRIGHT_JSON_OUTPUT_NAME=merged.json pnpm exec playwright merge-reports --reporter=json <dossier>` ;
+//      `PLAYWRIGHT_JSON_OUTPUT_NAME=merged.json pnpm exec playwright merge-reports --reporter=json <dossier>`
+//      (les zip `report-*.zip` des artefacts, à plat dans <dossier>) ;
 //   2. `node scripts/ci/e2e-parts.mjs merged.json > scripts/ci/e2e-parts.json` : durées mesurées des fichiers vus,
 //      durées déjà notées gardées pour les autres (un blob manquant ne les perd pas), parts recalculées ;
 //   3. relire le diff : `pnpm vitest run scripts/ci/e2e-parts.test.ts` refuse un fichier sans part, une part vide
@@ -89,6 +90,13 @@ export function e2eSpecFiles() {
  * @param {Record<string, number>[]} measured
  */
 export function rebuild(previous, measured) {
+  const known = new Set(e2eSpecFiles());
+  const keys = measured.flatMap((m) => Object.keys(m));
+  const unknown = keys.filter((k) => !known.has(k));
+  if (keys.length === 0 || unknown.length > 0)
+    throw new Error(
+      `Rapport inutilisable : ${keys.length === 0 ? "aucun fichier mesuré" : `${unknown.length} chemin(s) hors de e2e/ (ex. ${unknown[0]})`}.`,
+    );
   /** @type {Record<string, number>} */
   const seconds = {};
   for (const f of e2eSpecFiles()) {
