@@ -186,7 +186,7 @@ jobs:
       # l'extraction de l'archive est ainsi hors de portée des secrets : le Chromium restauré tourne ensuite avec eux ;
       # la vraie barrière est la portée des caches GitHub (un cache créé par une PR n'est lisible que par cette PR ;
       # seuls ceux de `main` sont partagés). La version vient du verrou pnpm (grep, aucun code de dépendance lancé).
-      Cache trouvé : seules les dépendances système (apt) sont réinstallées ; sinon sauvegarde juste après
+      # Cache trouvé : seules les dépendances système (apt) sont réinstallées ; sinon sauvegarde juste après
       # l'installation de Chromium. Le cache ne contient que le dossier des navigateurs.
       - name: Version de Playwright
         id: playwright_version
