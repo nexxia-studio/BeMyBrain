@@ -3,11 +3,13 @@ import { createTranslator, NextIntlClientProvider } from "next-intl";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import en from "../../../../messages/en.json";
 import messages from "../../../../messages/fr.json";
 
 const guestReadList = vi.hoisted(() => vi.fn());
 const guestReadOverrides = vi.hoisted(() => vi.fn());
 const captureException = vi.hoisted(() => vi.fn());
+const current = vi.hoisted(() => ({ locale: "fr" as "fr" | "en" }));
 
 vi.mock("@/db/guest-db", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/db/guest-db")>()),
@@ -22,7 +24,11 @@ vi.mock("next/navigation", async (importOriginal) => ({
 }));
 vi.mock("next-intl/server", () => ({
   getTranslations: async (namespace: "guest" | "shopping.aisles") =>
-    createTranslator({ locale: "fr", messages, namespace }),
+    createTranslator({
+      locale: current.locale,
+      messages: current.locale === "en" ? en : messages,
+      namespace,
+    }),
 }));
 
 import { GuestDbError } from "@/db/guest-db";
@@ -84,6 +90,7 @@ async function statusOf(token: string) {
 }
 
 beforeEach(() => {
+  current.locale = "fr";
   guestReadList.mockResolvedValue(LIST);
   vi.spyOn(console, "error").mockImplementation(() => undefined);
 });
@@ -114,6 +121,16 @@ describe("page invitée /l/[token]", () => {
     expect(html).toMatch(/aria-checked="false"/);
     // L'invité ne voit pas la pastille « invité » (réservée au propriétaire).
     expect(html).not.toContain("invité");
+  });
+
+  it("titre : le nom par défaut suit la langue, un nom saisi n'est jamais traduit (BRAIN-104)", async () => {
+    current.locale = "en";
+    const byDefault = await render();
+    expect(byDefault).toMatch(/<h1[^>]*>Groceries<\/h1>/);
+
+    guestReadList.mockResolvedValue({ ...LIST, name: "Courses du samedi" });
+    const typed = await render();
+    expect(typed).toMatch(/<h1[^>]*>Courses du samedi<\/h1>/);
   });
 
   it("ne lit pas les corrections du propriétaire pour afficher", async () => {

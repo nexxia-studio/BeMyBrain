@@ -41,7 +41,7 @@ export function TodayTaskRow({ task, today }: TodayTaskRowProps) {
             checked={false}
             disabled={pending}
             onChange={toggle}
-            className="size-4.5 cursor-pointer accent-primary-foreground focus-visible:outline-ring-on-primary disabled:cursor-not-allowed disabled:opacity-60"
+            className="size-4.5 cursor-pointer accent-primary-foreground [color-scheme:light] focus-visible:outline-ring-on-primary disabled:cursor-not-allowed disabled:opacity-60"
           />
           <span className="sr-only">
             {t("list.complete", { title: task.title })}

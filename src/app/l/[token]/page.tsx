@@ -13,6 +13,7 @@ import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 
 import { GuestList } from "@/components/shopping/GuestList";
+import { displayListName } from "@/modules/shopping/list-name";
 
 import { addGuestItem, setGuestChecked } from "./actions";
 import { toGuestAisles } from "./guest-view";
@@ -46,7 +47,9 @@ export default async function GuestListPage({
 
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-3xl flex-col gap-grid px-page py-8">
-      <h1 className="font-heading text-page-title">{loaded.list.name}</h1>
+      <h1 className="font-heading text-page-title">
+        {displayListName(loaded.list.name, t("defaultListName"))}
+      </h1>
       <GuestList
         aisles={toGuestAisles(loaded.list)}
         rev={loaded.list.rev}

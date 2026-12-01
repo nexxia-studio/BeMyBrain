@@ -1,9 +1,10 @@
+import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { THEME_COLOR } from "@/lib/theme";
+import { THEME_COLOR, THEME_COLOR_DARK } from "@/lib/theme";
 
 // Verrou de la charte (DESIGN.md) : globals.css porte les tokens clés, et aucune couleur
 // hors de la référence validée (docs/design/references/dashboard-*.dc.html).
@@ -40,6 +41,142 @@ const PRIORITY_RGB = new Set([
   "16,174,101", // basse, fond vert (à 10 %)
   "1,82,44", // #01522C basse, encre
 ]);
+
+// Contenu (entre accolades) du bloc qui suit la première occurrence de `start`, accolades appariées.
+function blockAfter(source: string, start: string, from = 0): string {
+  const index = source.indexOf(start, from);
+  if (index < 0) throw new Error(`bloc absent : ${start}`);
+  const open = source.indexOf("{", index);
+  let depth = 0;
+  for (let i = open; i < source.length; i++) {
+    if (source[i] === "{") depth++;
+    if (source[i] === "}" && --depth === 0) return source.slice(open + 1, i);
+  }
+  throw new Error(`bloc non fermé : ${start}`);
+}
+
+const normalize = (block: string) =>
+  block
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+const fingerprint = (block: string) =>
+  createHash("sha256").update(normalize(block)).digest("hex").slice(0, 16);
+
+// Thème clair : `:root` de base et variante ordinateur.
+const lightRoot = blockAfter(css, "\n:root {");
+const lightDesktop = blockAfter(
+  css,
+  ":root {",
+  css.indexOf("@media (min-width: 1024px) {"),
+);
+// Thème sombre : bloc forcé, bloc système (identiques), et leurs variantes « transparence réduite ».
+const darkForced = blockAfter(css, ':root[data-theme="dark"] {');
+const darkSystem = blockAfter(
+  css,
+  ":root:not([data-theme]) {",
+  css.indexOf("@media (prefers-color-scheme: dark) {"),
+);
+const reducedForced = blockAfter(
+  css,
+  ':root[data-theme="dark"] {',
+  css.indexOf(
+    "@media (prefers-reduced-transparency: reduce) {\n  :root[data-theme",
+  ),
+);
+const reducedSystem = blockAfter(
+  css,
+  ":root:not([data-theme]) {",
+  css.indexOf(
+    "@media (prefers-reduced-transparency: reduce) and (prefers-color-scheme: dark)",
+  ),
+);
+
+function tokenNames(block: string): string[] {
+  return [...block.matchAll(/^\s*(--[a-z0-9-]+)\s*:/gm)].map(
+    ([, name]) => name,
+  );
+}
+
+// Couleurs du thème sombre (DESIGN.md § 2 « Thème sombre ») : bases des rgb() et hex déclarés.
+const DARK_RGB = new Set([
+  "28,30,34", // #1C1E22 nuit (fond)
+  "43,46,53", // #2B2E35 ardoise (cartes, verre)
+  "58,62,71", // #3A3E47 ardoise haute (menus, élément actif)
+  "176,181,190", // #B0B5BE brouillard (texte secondaire)
+  "70,89,222", // #4659DE ciel (primaire)
+  "51,68,187", // #3344BB ciel profond
+  "174,188,255", // #AEBCFF ciel doux (liens, anneau)
+  "232,185,60", // #E8B93C or
+  "61,214,140", // #3DD68C jade
+  "255,180,142", // #FFB48E ambre
+  "255,122,133", // #FF7A85 corail
+  "180,155,255", // #B49BFF violet
+  "95,212,230", // #5FD4E6 cyan
+  "44,61,140", // #2C3D8C halo bleu sombre
+  "61,47,120", // #3D2F78 halo lilas sombre
+  "35,85,99", // #235563 halo aqua sombre
+  "10,11,14", // teinte d'ombre et de creux, sombre
+  "255,191,202", // #FFBFCA urgente, encre claire
+  "255,208,143", // #FFD08F haute, encre claire
+  "245,230,127", // #F5E67F moyenne, encre claire
+  "147,237,194", // #93EDC2 basse, encre claire
+]);
+
+// Tokens du `:root` clair que le sombre NE redéfinit PAS, un par un, avec la raison.
+const DARK_EXEMPT = [
+  // Palette claire brute : jamais lue par un composant, les tokens sémantiques la remplacent.
+  "--mist",
+  "--ink",
+  "--ink-muted",
+  "--indigo",
+  "--indigo-deep",
+  "--ember",
+  "--ember-soft",
+  "--white", // aussi texte sur primaire : même valeur dans les deux thèmes
+  // Suivent les halos redéfinis.
+  "--frost-from",
+  "--frost-to",
+  "--frost-rest",
+  "--halo-layers",
+  // Même valeur dans les deux thèmes (flou, saturation, rayon dans la fourchette 24 à 28 px).
+  "--glass-blur",
+  "--glass-saturate",
+  "--tile-radius",
+  // Mise en page et calques : sans couleur.
+  "--space-grid",
+  "--tile-tier",
+  "--space-tile",
+  "--space-today",
+  "--space-page",
+  "--safe-top",
+  "--safe-right",
+  "--safe-bottom",
+  "--safe-left",
+  "--page-top",
+  "--tabbar-height",
+  "--tabbar-offset",
+  "--tabbar-reserve",
+  "--header-height",
+  "--detail-top",
+  "--detail-right",
+  "--field-clearance",
+  "--toast-above-field",
+  "--toast-above-field-lg",
+  "--fab-reserve",
+  "--fab-reserve-above-bar",
+  "--toast-above-fab",
+  "--toast-above-fab-bar",
+  "--z-halo",
+  "--z-content",
+  "--z-sticky",
+  "--z-lifted",
+  "--z-header",
+  "--z-tabbar",
+  "--z-overlay",
+  "--z-dialog",
+  "--z-toast",
+].sort();
 
 function hexToRgb(hex: string): string {
   const value = hex.slice(1);
@@ -100,16 +237,17 @@ describe("charte dans globals.css", () => {
     expect(css).toMatch(new RegExp(`${token}\\s*:`));
   });
 
-  it("n'utilise aucune couleur hors de la référence validée et des teintes de priorité", () => {
+  it("n'utilise aucune couleur hors de la référence validée, des teintes de priorité et du thème sombre", () => {
     const outside = declaredColors(css).filter(
-      (rgb) => !REFERENCE_RGB.has(rgb) && !PRIORITY_RGB.has(rgb),
+      (rgb) =>
+        !REFERENCE_RGB.has(rgb) && !PRIORITY_RGB.has(rgb) && !DARK_RGB.has(rgb),
     );
     expect(outside).toEqual([]);
   });
 
   it("les teintes de priorité ne servent qu'aux tokens priority-*, écrites comme dans DESIGN.md", () => {
     const declarations = [
-      ...css.matchAll(
+      ...lightRoot.matchAll(
         /^\s*(--[a-z-]+):\s*((?:rgb\([^)]*\)|#[0-9a-fA-F]{6}));/gm,
       ),
     ].filter(([, , value]) => PRIORITY_RGB.has(declaredColors(value)[0]));
@@ -125,8 +263,10 @@ describe("charte dans globals.css", () => {
     }
   });
 
-  it("chaque teinte de priorité n'apparaît qu'une fois dans globals.css : sa déclaration de token", () => {
-    const uses = declaredColors(css).filter((rgb) => PRIORITY_RGB.has(rgb));
+  it("chaque teinte de priorité n'apparaît qu'une fois dans le :root clair : sa déclaration de token", () => {
+    const uses = declaredColors(lightRoot).filter((rgb) =>
+      PRIORITY_RGB.has(rgb),
+    );
 
     // Ni dégradé, ni ombre, ni propriété ordinaire : les composants passent par les tokens.
     expect(uses).toHaveLength(PRIORITY_RGB.size);
@@ -201,6 +341,104 @@ describe("charte dans globals.css", () => {
 
     expect(colors.length).toBeGreaterThan(0);
     expect(outside).toEqual([]);
+  });
+});
+
+describe("thème sombre dans globals.css", () => {
+  it("le bloc :root clair n'a pas changé (empreinte figée : base et variante ordinateur)", () => {
+    // Si une valeur claire change volontairement, recalculer ces deux empreintes dans le même commit.
+    expect(fingerprint(lightRoot)).toBe("33a81140e9baaca5");
+    expect(fingerprint(lightDesktop)).toBe("54b0ec2988304daa");
+  });
+
+  it("le sombre forcé et le sombre système portent un contenu identique", () => {
+    expect(normalize(darkSystem)).toBe(normalize(darkForced));
+    expect(normalize(reducedSystem)).toBe(normalize(reducedForced));
+  });
+
+  it("déclare color-scheme: dark", () => {
+    expect(darkForced).toMatch(/color-scheme:\s*dark;/);
+    expect(darkSystem).toMatch(/color-scheme:\s*dark;/);
+  });
+
+  it("chaque token du :root clair est redéfini en sombre ou explicitement exempté", () => {
+    const light = new Set(tokenNames(lightRoot));
+    const dark = new Set(tokenNames(darkForced));
+    const missing = [...light].filter((name) => !dark.has(name)).sort();
+
+    expect(missing).toEqual(DARK_EXEMPT);
+  });
+
+  it("n'exempte que des tokens qui existent dans le :root clair", () => {
+    const light = new Set(tokenNames(lightRoot));
+    expect(DARK_EXEMPT.filter((name) => !light.has(name))).toEqual([]);
+  });
+
+  it("la barre d'onglets : fond clair = le verre, fond sombre quasi opaque dans les deux blocs sombres, utilitaire dédié", () => {
+    expect(lightRoot).not.toContain("--tabbar-bg");
+    for (const block of [darkForced, darkSystem]) {
+      const alpha = block.match(/--tabbar-bg:\s*rgb\([\d ]+\/\s*([\d.]+)\)/);
+      expect(Number(alpha?.[1])).toBeGreaterThanOrEqual(0.92);
+    }
+    expect(css).toMatch(
+      /@utility tabbar-glass \{\s*background-color:\s*var\(--tabbar-bg, var\(--glass-bg\)\);/,
+    );
+    expect(
+      readFileSync(join(process.cwd(), "src/components/shell/TabBar.tsx"), "utf8"),
+    ).toContain("tabbar-glass");
+  });
+
+  it("les cases de la tuile « Aujourd'hui » restent claires en sombre (color-scheme: light sur la case)", () => {
+    expect(
+      readFileSync(
+        join(process.cwd(), "src/components/bento/TodayTaskRow.tsx"),
+        "utf8",
+      ),
+    ).toContain("[color-scheme:light]");
+  });
+
+  it("la transparence réduite rend le verre sombre opaque et sans flou", () => {
+    expect(reducedForced).toMatch(/--glass-bg:\s*var\(--slate\)/);
+    expect(reducedForced).toMatch(/--glass-blur:\s*0px/);
+  });
+
+  it("le fond sombre n'est ni noir pur ni blanc, et la couleur de thème sombre est celui du fond", () => {
+    expect(darkForced).toMatch(/--night:\s*#1c1e22;/);
+    expect(darkForced).toMatch(/--background:\s*var\(--night\)/);
+    expect(THEME_COLOR_DARK.toLowerCase()).toBe("#1c1e22");
+  });
+
+  it("le sombre ne touche ni à la tuile « Aujourd'hui » seule pleine ni à une couleur de tuile : le primaire reste sur --primary", () => {
+    expect(darkForced).toMatch(/--primary:\s*var\(--sky\)/);
+    expect(darkForced).toMatch(/--primary-foreground:\s*var\(--white\)/);
+    // Le verre reste translucide : une seule surface pleine, la tuile primaire.
+    expect(darkForced).toMatch(/--glass-bg:\s*rgb\(43 46 53 \/ 0\.78\)/);
+  });
+
+  it("les couleurs sombres sont toutes documentées dans DESIGN.md", () => {
+    const hexes = [...darkForced.matchAll(/#[0-9a-fA-F]{6}\b/g)].map(([hex]) =>
+      hex.toUpperCase(),
+    );
+
+    expect(hexes.length).toBeGreaterThan(15);
+    const undocumented = hexes.filter(
+      (hex) => !design.toUpperCase().includes(hex),
+    );
+    expect(undocumented).toEqual([]);
+  });
+
+  it("les rgb() sombres (fonds, ombres) sont documentés par leur valeur exacte dans DESIGN.md", () => {
+    const values = [...darkForced.matchAll(/rgb\([^)]*\)/g)].map(([v]) => v);
+
+    expect(values.length).toBeGreaterThan(15);
+    expect(values.filter((value) => !design.includes(value))).toEqual([]);
+  });
+
+  it("la variante dark: de Tailwind suit data-theme et le système", () => {
+    const variant = blockAfter(css, "@custom-variant dark");
+    expect(variant).toContain('[data-theme="dark"]');
+    expect(variant).toContain("prefers-color-scheme: dark");
+    expect(variant).toContain(":root:not([data-theme])");
   });
 });
 
