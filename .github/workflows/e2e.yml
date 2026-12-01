@@ -191,7 +191,7 @@ jobs:
           --guest-env DATABASE_GUEST_URL
       # Parts parallèles : départs échelonnés de 20 s (part 1 tout de suite) pour que les inscriptions et les
       # premières connexions ne tombent pas ensemble sur la limite de débit de Neon Auth (429, docs/gotchas.md).
-      # raccourci: délai fixe mesuré à 4 parts : 16 à 28 min la part (run 46533385613) — à réajuster à la première exécution réelle.
+      # raccourci: écart de 20 s jamais mesuré ; à 4 parts, 16 à 28 min la part (run 46533385613).
       - name: Échelonner le départ des parts
         if: inputs.shard > 1
         env:
