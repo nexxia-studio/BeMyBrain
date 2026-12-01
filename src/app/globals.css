@@ -7,10 +7,24 @@
  * docs/design/references/dashboard-desktop.dc.html et dashboard-mobile.dc.html).
  * Aucune couleur hors de la référence, sauf les teintes de priorité de DESIGN.md § 2 (décision d'Antoine du
  * 2026-11-25) ; verrouillé par tests/design/tokens.test.ts.
- * Thème clair seul ; le sombre redéfinira les mêmes tokens sémantiques (DESIGN.md § Thème sombre).
+ * Deux thèmes : le clair (`:root`, inchangé) et le sombre (BRAIN-77, DESIGN.md § 10), qui redéfinit les mêmes
+ * tokens sémantiques. Couleurs sombres : listées dans DESIGN.md, verrouillées par tests/design/tokens.test.ts.
  */
 
-@custom-variant dark (&:is(.dark *));
+/* Variante `dark:` de Tailwind : suit le même mécanisme que les tokens, `data-theme="dark"` sur <html> (forcé), ou
+   le système quand `data-theme` est absent. Aucun `dark:` n'est utilisé aujourd'hui : les composants passent par les
+   tokens. Limite : la variante système ne couvre pas <html> lui-même, seulement ses descendants. */
+@custom-variant dark {
+  &:where([data-theme="dark"], [data-theme="dark"] *) {
+    @slot;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    &:where(:root:not([data-theme]) *) {
+      @slot;
+    }
+  }
+}
 
 /* Valeurs fixes : tailles de texte, rayons, easing. */
 @theme {
@@ -412,10 +426,229 @@
   }
 }
 
+/*
+ * Thème sombre (BRAIN-77, DESIGN.md § 10) : ambiance inspirée d'une référence « santé » sombre (fond gris ardoise,
+ * cartes un cran plus clair, accents réservés aux données et aux états), sans reprise de sa marque. Les composants ne
+ * changent pas : seuls les tokens sémantiques sont redéfinis. Forcé par `data-theme="dark"`, ou suivi du système
+ * quand `data-theme` est absent. Les DEUX blocs ci-dessous sont identiques, verrouillés par
+ * tests/design/tokens.test.ts, qui garde aussi la liste des tokens clairs volontairement non redéfinis.
+ * Rayons de tuile : inchangés (24 px mobile, 28 px ordinateur), déjà dans la fourchette du sombre.
+ * Spécificité (0,2,0), au-dessus des variantes responsives du `:root` clair (verre, ombres) : le sombre porte une
+ * seule valeur de verre et d'ombre pour tous les paliers. Halos : les trois couleurs de halo sont redéfinies,
+ * `--halo-layers`, `--frost-*` et le reflet les lisent.
+ */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* Palette sombre : jamais utilisée directement dans un composant. */
+  --night: #1c1e22;
+  --slate: #2b2e35;
+  --slate-high: #3a3e47;
+  --fog: #b0b5be;
+  --sky: #4659de;
+  --sky-deep: #3344bb;
+  --sky-soft: #aebcff;
+  --gold: #e8b93c;
+  --jade: #3dd68c;
+  --amber: #ffb48e;
+  --coral: #ff7a85;
+  --violet: #b49bff;
+  --cyan: #5fd4e6;
+  --halo-blue: #2c3d8c;
+  --halo-lilac: #3d2f78;
+  --halo-aqua: #235563;
+
+  --background: var(--night);
+  --foreground: var(--white);
+  --card: var(--row-bg);
+  --card-foreground: var(--white);
+  --popover: var(--slate-high);
+  --popover-foreground: var(--white);
+  --primary: var(--sky);
+  --primary-hover: var(--sky-deep);
+  --primary-foreground: var(--white);
+  --secondary: rgb(255 255 255 / 0.08);
+  --secondary-foreground: var(--white);
+  --muted: rgb(255 255 255 / 0.06);
+  --muted-foreground: var(--fog);
+  --accent: rgb(255 255 255 / 0.08);
+  --accent-foreground: var(--white);
+  --destructive: var(--amber);
+  --border: rgb(255 255 255 / 0.1);
+  --input: var(--fog);
+  --ring: var(--sky-soft);
+  --ring-on-primary: var(--white);
+  --link: var(--sky-soft);
+  --link-hover: var(--white);
+
+  --chart-1: var(--sky);
+  --chart-2: var(--violet);
+  --chart-3: var(--gold);
+  --chart-4: var(--cyan);
+  --chart-5: var(--jade);
+
+  --sidebar: var(--glass-bg);
+  --sidebar-foreground: var(--white);
+  --sidebar-primary: var(--sky);
+  --sidebar-primary-foreground: var(--white);
+  --sidebar-accent: var(--slate-high);
+  --sidebar-accent-foreground: var(--white);
+  --sidebar-border: var(--glass-border);
+  --sidebar-ring: var(--sky-soft);
+
+  --row-bg: rgb(255 255 255 / 0.06);
+  --track: rgb(10 11 14 / 0.55);
+  --pill-track: rgb(10 11 14 / 0.3);
+  --scrim: rgb(10 11 14 / 0.6);
+  --pill-active: var(--slate-high);
+  --on-primary-muted: rgb(255 255 255 / 0.92);
+  --on-primary-lead: rgb(255 255 255 / 0.94);
+  --on-primary-surface: rgb(255 255 255 / 0.08);
+  --on-primary-border: rgb(255 255 255 / 0.24);
+  --chip-neutral-bg: rgb(255 255 255 / 0.1);
+  --chip-neutral-fg: var(--white);
+  --chip-warm-bg: rgb(255 180 142 / 0.12);
+  --chip-warm-fg: var(--amber);
+  --chip-indigo-bg: rgb(70 89 222 / 0.18);
+  --chip-indigo-fg: var(--sky-soft);
+  /* Priorités : fond teinté des mêmes quatre familles, encre claire ; toujours avec l'icône du niveau. */
+  --priority-urgent-bg: rgb(236 71 100 / 0.2);
+  --priority-urgent-fg: #ffbfca;
+  --priority-high-bg: rgb(236 137 4 / 0.18);
+  --priority-high-fg: #ffd08f;
+  --priority-medium-bg: rgb(236 210 25 / 0.16);
+  --priority-medium-fg: #f5e67f;
+  --priority-low-bg: rgb(16 174 101 / 0.18);
+  --priority-low-fg: #93edc2;
+
+  /* Verre sombre : fond de carte translucide, bord clair à peine visible, ombres sans teinte bleue. */
+  --glass-bg: rgb(43 46 53 / 0.78);
+  --glass-border: rgb(255 255 255 / 0.08);
+  --glass-shadow: 0 10px 32px rgb(10 11 14 / 0.4);
+  --tabbar-bg: rgb(43 46 53 / 0.94);
+  --today-shadow: 0 16px 40px rgb(70 89 222 / 0.3);
+  --raised-shadow: 0 2px 8px rgb(10 11 14 / 0.5);
+  --fab-shadow: 0 8px 20px rgb(70 89 222 / 0.4);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    color-scheme: dark;
+
+    /* Palette sombre : jamais utilisée directement dans un composant. */
+    --night: #1c1e22;
+    --slate: #2b2e35;
+    --slate-high: #3a3e47;
+    --fog: #b0b5be;
+    --sky: #4659de;
+    --sky-deep: #3344bb;
+    --sky-soft: #aebcff;
+    --gold: #e8b93c;
+    --jade: #3dd68c;
+    --amber: #ffb48e;
+    --coral: #ff7a85;
+    --violet: #b49bff;
+    --cyan: #5fd4e6;
+    --halo-blue: #2c3d8c;
+    --halo-lilac: #3d2f78;
+    --halo-aqua: #235563;
+
+    --background: var(--night);
+    --foreground: var(--white);
+    --card: var(--row-bg);
+    --card-foreground: var(--white);
+    --popover: var(--slate-high);
+    --popover-foreground: var(--white);
+    --primary: var(--sky);
+    --primary-hover: var(--sky-deep);
+    --primary-foreground: var(--white);
+    --secondary: rgb(255 255 255 / 0.08);
+    --secondary-foreground: var(--white);
+    --muted: rgb(255 255 255 / 0.06);
+    --muted-foreground: var(--fog);
+    --accent: rgb(255 255 255 / 0.08);
+    --accent-foreground: var(--white);
+    --destructive: var(--amber);
+    --border: rgb(255 255 255 / 0.1);
+    --input: var(--fog);
+    --ring: var(--sky-soft);
+    --ring-on-primary: var(--white);
+    --link: var(--sky-soft);
+    --link-hover: var(--white);
+
+    --chart-1: var(--sky);
+    --chart-2: var(--violet);
+    --chart-3: var(--gold);
+    --chart-4: var(--cyan);
+    --chart-5: var(--jade);
+
+    --sidebar: var(--glass-bg);
+    --sidebar-foreground: var(--white);
+    --sidebar-primary: var(--sky);
+    --sidebar-primary-foreground: var(--white);
+    --sidebar-accent: var(--slate-high);
+    --sidebar-accent-foreground: var(--white);
+    --sidebar-border: var(--glass-border);
+    --sidebar-ring: var(--sky-soft);
+
+    --row-bg: rgb(255 255 255 / 0.06);
+    --track: rgb(10 11 14 / 0.55);
+    --pill-track: rgb(10 11 14 / 0.3);
+    --scrim: rgb(10 11 14 / 0.6);
+    --pill-active: var(--slate-high);
+    --on-primary-muted: rgb(255 255 255 / 0.92);
+    --on-primary-lead: rgb(255 255 255 / 0.94);
+    --on-primary-surface: rgb(255 255 255 / 0.08);
+    --on-primary-border: rgb(255 255 255 / 0.24);
+    --chip-neutral-bg: rgb(255 255 255 / 0.1);
+    --chip-neutral-fg: var(--white);
+    --chip-warm-bg: rgb(255 180 142 / 0.12);
+    --chip-warm-fg: var(--amber);
+    --chip-indigo-bg: rgb(70 89 222 / 0.18);
+    --chip-indigo-fg: var(--sky-soft);
+    /* Priorités : fond teinté des mêmes quatre familles, encre claire ; toujours avec l'icône du niveau. */
+    --priority-urgent-bg: rgb(236 71 100 / 0.2);
+    --priority-urgent-fg: #ffbfca;
+    --priority-high-bg: rgb(236 137 4 / 0.18);
+    --priority-high-fg: #ffd08f;
+    --priority-medium-bg: rgb(236 210 25 / 0.16);
+    --priority-medium-fg: #f5e67f;
+    --priority-low-bg: rgb(16 174 101 / 0.18);
+    --priority-low-fg: #93edc2;
+
+    /* Verre sombre : fond de carte translucide, bord clair à peine visible, ombres sans teinte bleue. */
+    --glass-bg: rgb(43 46 53 / 0.78);
+    --glass-border: rgb(255 255 255 / 0.08);
+    --glass-shadow: 0 10px 32px rgb(10 11 14 / 0.4);
+    --tabbar-bg: rgb(43 46 53 / 0.94);
+    --today-shadow: 0 16px 40px rgb(70 89 222 / 0.3);
+    --raised-shadow: 0 2px 8px rgb(10 11 14 / 0.5);
+    --fab-shadow: 0 8px 20px rgb(70 89 222 / 0.4);
+  }
+}
+
 /* Transparence réduite : surfaces opaques, même teinte que le verre posé sur la brume. */
 @media (prefers-reduced-transparency: reduce) {
   :root {
     --glass-bg: color-mix(in srgb, var(--white) 56%, var(--mist));
+    --glass-blur: 0px;
+    --glass-saturate: 100%;
+  }
+}
+
+/* Transparence réduite, sombre : verre opaque de la couleur des cartes (ces règles passent devant le verre sombre,
+   plus spécifique que le bloc clair ci-dessus). Les deux blocs sont identiques (test). */
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-theme="dark"] {
+    --glass-bg: var(--slate);
+    --glass-blur: 0px;
+    --glass-saturate: 100%;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) and (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --glass-bg: var(--slate);
     --glass-blur: 0px;
     --glass-saturate: 100%;
   }
@@ -498,6 +731,16 @@ html[data-signature-pending~="empty"] [data-signature="empty"] {
 /* Surface en verre dépoli (DESIGN.md § Verre). Jamais deux verres empilés. */
 @utility glass {
   background-color: var(--glass-bg);
+  -webkit-backdrop-filter: blur(var(--glass-blur))
+    saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+}
+
+/* Barre d'onglets : le verre tel quel en clair (`--tabbar-bg` absent du :root clair, empreinte intacte), quasi opaque en sombre. */
+@utility tabbar-glass {
+  background-color: var(--tabbar-bg, var(--glass-bg));
   -webkit-backdrop-filter: blur(var(--glass-blur))
     saturate(var(--glass-saturate));
   backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));

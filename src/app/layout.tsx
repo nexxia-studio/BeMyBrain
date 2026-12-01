@@ -2,9 +2,15 @@ import type { Metadata, Viewport } from "next";
 import { Inter, Space_Grotesk } from "next/font/google";
 import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getTranslations } from "next-intl/server";
+import { cookies } from "next/headers";
 
 import { SignaturePrehideScript } from "@/components/signature/SignaturePrehideScript";
-import { THEME_COLOR } from "@/lib/theme";
+import {
+  dataThemeFor,
+  parseThemePreference,
+  THEME_COOKIE,
+  themeColorFor,
+} from "@/lib/theme-preference";
 
 import "./globals.css";
 
@@ -26,12 +32,21 @@ const spaceGrotesk = Space_Grotesk({
 // La coque (tâche 14) s'en écarte avec --safe-bottom et les côtés (globals.css, DESIGN.md § 9).
 // interactiveWidget "resizes-content" : sur Android, le clavier réduit la page, le tiroir d'ajout rapide
 // remonte avec elle (iOS l'ignore : src/lib/use-keyboard-inset.ts).
-export const viewport: Viewport = {
-  themeColor: THEME_COLOR,
-  colorScheme: "light",
-  viewportFit: "cover",
-  interactiveWidget: "resizes-content",
-};
+// Thème (BRAIN-77) : theme-color et color-scheme suivent le cookie NEXT_THEME (par media en mode système).
+export async function generateViewport(): Promise<Viewport> {
+  const pref = await readThemePreference();
+  return {
+    themeColor: themeColorFor(pref),
+    colorScheme: pref === "system" ? "light dark" : pref,
+    viewportFit: "cover",
+    interactiveWidget: "resizes-content",
+  };
+}
+
+async function readThemePreference() {
+  const cookieStore = await cookies();
+  return parseThemePreference(cookieStore.get(THEME_COOKIE)?.value);
+}
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("app");
@@ -39,7 +54,9 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
     title: t("name"),
     description: t("description"),
-    // PWA iOS (ADR-008) : barre d'état « default » = texte sombre sur fond clair (DESIGN.md § 9).
+    // PWA iOS (ADR-008) : barre d'état « default » = iOS l'adapte au thème du système (texte sombre sur
+    // fond clair, clair sur fond sombre) ; « black-translucent » forcerait un texte blanc en thème clair.
+    // Un thème forcé différent du système n'est pas suivi par la barre (limite assumée, à valider sur iPhone).
     appleWebApp: {
       capable: true,
       title: t("name"),
@@ -54,7 +71,10 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
-  const locale = await getLocale();
+  const [locale, pref] = await Promise.all([
+    getLocale(),
+    readThemePreference(),
+  ]);
 
   return (
     // suppressHydrationWarning : le script de masquage pose data-signature-pending sur <html> avant
@@ -62,6 +82,7 @@ export default async function RootLayout({
     <html
       suppressHydrationWarning
       lang={locale}
+      data-theme={dataThemeFor(pref)}
       className={`${inter.variable} ${spaceGrotesk.variable} h-full antialiased`}
     >
       <head>

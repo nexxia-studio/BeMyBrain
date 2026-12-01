@@ -67,7 +67,7 @@ export function TabBar({ side, className }: TabBarProps) {
     >
       <nav
         aria-label={t("navigation")}
-        className="glass mx-4 flex items-center gap-0.5 rounded-bar px-2.5 py-2"
+        className="tabbar-glass mx-4 flex items-center gap-0.5 rounded-bar px-2.5 py-2"
       >
         {before}
         {/* Ouvre l'ajout rapide, au pouce, au centre de la barre (spec todo-unifiee) ; la palette est dans

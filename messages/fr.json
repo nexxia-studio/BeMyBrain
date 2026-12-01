@@ -158,6 +158,13 @@
       "en": "English",
       "error": "Langue non enregistrée. Réessaie."
     },
+    "appearance": {
+      "title": "Apparence",
+      "description": "Choisis le thème de l'interface. Système suit le réglage de ton appareil.",
+      "light": "Clair",
+      "dark": "Sombre",
+      "system": "Système"
+    },
     "account": {
       "title": "Compte"
     }
@@ -606,6 +613,7 @@
       "title": "Liste momentanément indisponible",
       "body": "Réessaie dans un instant."
     },
+    "defaultListName": "Courses",
     "empty": "Cette liste est vide pour l'instant.",
     "checked": "coché",
     "badge": "invité",
