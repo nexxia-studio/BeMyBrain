@@ -1,5 +1,5 @@
-# E2E complets (BRAIN-75, BRAIN-103) : toute la suite sauf @ably, découpée en 2 parts parallèles (matrice, `playwright
-# --shard=i/2`). Chaque part a SA branche Neon éphémère `ci/e2e-<run_id>-<i>` (fille de `test`, TTL 2 h) et SON compte e2e.
+# E2E complets (BRAIN-75, BRAIN-103) : toute la suite sauf @ably, découpée en 4 parts parallèles (matrice, `playwright
+# --shard=i/4`). Chaque part a SA branche Neon éphémère `ci/e2e-<run_id>-<i>` (fille de `test`, TTL 2 h) et SON compte e2e.
 # `--workers=1` reste dans e2e.yml (limite de débit Neon Auth). Reporter blob par part, fusionné par `merge-reports`
 # (durées dans le résumé du run, échec si une part a échoué ; aucun rapport HTML en artefact : il embarquerait
 # erreurs et captures ARIA, lisibles par tous sur un dépôt public).
@@ -27,7 +27,7 @@ permissions:
 
 concurrency:
   # UNE seule suite complète à la fois dans le dépôt (BRAIN-103) : le plan Neon gratuit plafonne le projet à 10
-  # branches, dont 5 permanentes ; chaque part en prend une, et au-delà Neon répond 422 (docs/gotchas.md). Les runs
+  # branches, dont 5 occupées en permanence ; chaque part en prend une (4 parts : il reste une place pour le job « Tests » de ci.yml), et au-delà Neon répond 422 (docs/gotchas.md). Les runs
   # suivants attendent, sans annuler celui qui tourne (GitHub n'en garde qu'un en attente, le plus récent).
   # Un run en attente peut donc être remplacé (cron de nuit, autre PR) : « Cancelled » = à relancer.
   # Exception : une PR de fork (refusée en 1 min, jamais de secret) ou SANS l'étiquette (jobs sautés) a un groupe
@@ -37,7 +37,7 @@ concurrency:
 
 jobs:
   # Plan des parts : la saisie `fichiers` n'est lue que par `env:` (jamais dans un `run:`), et seul un test de
-  # vacuité en dépend. Vide = 2 parts ; renseigné = une part, sans --shard.
+  # vacuité en dépend. Vide = 4 parts ; renseigné = une part, sans --shard.
   plan:
     name: Plan des parts
     if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'e2e-complet')
@@ -58,8 +58,8 @@ jobs:
             echo 'shards=[1]' >> "$GITHUB_OUTPUT"
             echo 'count=1' >> "$GITHUB_OUTPUT"
           else
-            echo 'shards=[1,2]' >> "$GITHUB_OUTPUT"
-            echo 'count=2' >> "$GITHUB_OUTPUT"
+            echo 'shards=[1,2,3,4]' >> "$GITHUB_OUTPUT"
+            echo 'count=4' >> "$GITHUB_OUTPUT"
           fi
 
   e2e:
@@ -158,7 +158,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
-      # Script sans dépendance : pas d'installation. Les 2 noms possibles sont toujours tentés (même en run ciblé),
+      # Script sans dépendance : pas d'installation. Les 4 noms possibles sont toujours tentés (même en run ciblé),
       # un échec n'empêche pas les suivants mais fait échouer l'étape.
       - name: Supprimer les branches Neon du run
         env:
@@ -169,7 +169,7 @@ jobs:
           BASH_ENV: ""
         run: |
           status=0
-          for part in 1 2; do
+          for part in 1 2 3 4; do
             node scripts/ci/neon-branch.mjs delete "ci/e2e-$RUN_ID-$part" || status=1
           done
           exit "$status"

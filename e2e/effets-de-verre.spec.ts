@@ -19,9 +19,10 @@ import {
 } from "./todo";
 
 // Spec effets-de-verre, scénarios 1 à 7 : givre de chargement sans décalage (tableau de bord, liste, corbeille),
-// givre au repos sous mouvement réduit, reflet une fois par session, démo retirée. Tourne dans les deux projets
-// (barre latérale sur ordinateur, barre d'onglets sur mobile), sauf les scénarios 6 et 7 (sans variante mobile,
-// tag @desktop).
+// givre au repos sous mouvement réduit, reflet une fois par session. La démo retirée (scénario 7) est verrouillée par `tests/build/no-demo.test.ts`. Tourne dans les deux projets
+// (barre latérale sur ordinateur, barre d'onglets sur mobile), sauf le scénario 6 (sans variante mobile,
+// tag @desktop). Le givre du tableau de bord et de la liste est joué en mobile seulement (tag @mobile, BRAIN-103 : la cible est
+// l'iPhone, et ces deux tests coûtent 130 s chacun en CI).
 //
 // Chargement ralenti : `page.route` retient 2 s la requête RSC de la navigation côté client. Les préchargements
 // (en-tête `next-router-prefetch`) passent tout de suite : Next a déjà en cache le `loading.tsx` de la route et
@@ -390,7 +391,7 @@ test.describe("givre du tableau de bord, tuiles à la hauteur du contenu", () =>
     await trashTasks(page, created.splice(0));
   });
 
-  test("ordre, position horizontale et largeur de chaque tuile inchangés du givre au contenu, données changées", async ({
+  test("@mobile ordre, position horizontale et largeur de chaque tuile inchangés du givre au contenu, données changées", async ({
     page,
   }) => {
     // Neuf tâches créées par l'ajout rapide et quatre chargements ralentis.
@@ -770,7 +771,7 @@ test.describe("liste et corbeille : haut de page immobile", () => {
     await trashTasks(page, created.splice(0));
   });
 
-  test("en-tête, filtre, interrupteur, premier en-tête de section et première ligne (avec et sans pastille d'espace) gardent leur boîte au pixel près", async ({
+  test("@mobile en-tête, filtre, interrupteur, premier en-tête de section et première ligne (avec et sans pastille d'espace) gardent leur boîte au pixel près", async ({
     page,
   }) => {
     // Sept tâches créées puis mises à la corbeille, trois chargements ralentis.
@@ -1015,22 +1016,4 @@ test.describe("reflet à l'ouverture du tableau de bord", () => {
       expect(await sheenMoves(page)).toEqual([]);
     });
   });
-});
-
-// Scénario 7 : la démo de l'essai iPhone est retirée (tâche 9) ; connecté, son adresse et ses routes lentes
-// n'existent plus.
-test.describe("démo fermée", () => {
-  for (const path of [
-    "/demo/effets-de-verre",
-    "/demo/effets-de-verre/lent/tableau-de-bord",
-    "/demo/effets-de-verre/lent/taches",
-  ]) {
-    test(`${path} répond 404 @desktop`, async ({ page }) => {
-      await signIn(page);
-
-      const response = await page.goto(path);
-
-      expect(response?.status()).toBe(404);
-    });
-  }
 });

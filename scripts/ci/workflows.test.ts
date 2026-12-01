@@ -192,9 +192,9 @@ describe("workflow réutilisable e2e.yml", () => {
     );
   });
 
-  it("délai de 15 min en smoke, 60 min en full entier (55 min par part)", () => {
+  it("délai de 15 min en smoke, 60 min en full entier (40 min par part)", () => {
     expect(e2e).toMatch(
-      /\n {4}timeout-minutes: \$\{\{ inputs\.suite == 'full' && \(inputs\.shard > 0 && 55 \|\| 60\) \|\| 15 \}\}\n/,
+      /\n {4}timeout-minutes: \$\{\{ inputs\.suite == 'full' && \(inputs\.shard > 0 && 40 \|\| 60\) \|\| 15 \}\}\n/,
     );
   });
 
@@ -312,12 +312,12 @@ describe("workflow réutilisable e2e.yml", () => {
     expect(step).not.toMatch(/secrets\./);
   });
 
-  it("branche de part : TTL court (2 h) et délai de 55 min quand la suite est découpée", () => {
+  it("branche de part : TTL court (2 h) et délai de 40 min quand la suite est découpée", () => {
     expect(e2e).toContain(
       "TTL_HOURS: ${{ inputs.create_branch && inputs.shard == 0 && 3 || 2 }}",
     );
     expect(e2e).toContain(
-      "timeout-minutes: ${{ inputs.suite == 'full' && (inputs.shard > 0 && 55 || 60) || 15 }}",
+      "timeout-minutes: ${{ inputs.suite == 'full' && (inputs.shard > 0 && 40 || 60) || 15 }}",
     );
   });
 
@@ -487,7 +487,7 @@ describe("workflow e2e-complet.yml", () => {
     ]);
   });
 
-  it("découpe en 2 parts : matrice, plan par la saisie « fichiers » lue par env, fail-fast désactivé", () => {
+  it("découpe en 4 parts : matrice, plan par la saisie « fichiers » lue par env, fail-fast désactivé", () => {
     const plan = job(source, "plan");
 
     expect(call).toMatch(/\n {4}needs: plan\n/);
@@ -497,8 +497,8 @@ describe("workflow e2e-complet.yml", () => {
     expect(call).toContain(
       "shard_count: ${{ fromJSON(needs.plan.outputs.count) }}",
     );
-    expect(plan).toContain("echo 'shards=[1,2]'");
-    expect(plan).toContain("echo 'count=2'");
+    expect(plan).toContain("echo 'shards=[1,2,3,4]'");
+    expect(plan).toContain("echo 'count=4'");
     // Run ciblé : une seule part, pas de découpage.
     expect(plan).toContain("echo 'shards=[1]'");
     expect(plan).toContain("echo 'count=1'");
@@ -508,13 +508,13 @@ describe("workflow e2e-complet.yml", () => {
     expect(plan).toContain('BASH_ENV: ""');
   });
 
-  it("supprime les 2 branches en always(), sans installation, hors PR de fork, sans arrêter la boucle", () => {
+  it("supprime les 4 branches en always(), sans installation, hors PR de fork, sans arrêter la boucle", () => {
     expect(cleanup).toMatch(/\n {4}needs: e2e\n/);
     expect(cleanup).toContain("always()");
     expect(cleanup).toContain(
       "github.event.pull_request.head.repo.full_name == github.repository",
     );
-    expect(cleanup).toContain("for part in 1 2; do");
+    expect(cleanup).toContain("for part in 1 2 3 4; do");
     expect(cleanup).toContain(
       'node scripts/ci/neon-branch.mjs delete "ci/e2e-$RUN_ID-$part" || status=1',
     );

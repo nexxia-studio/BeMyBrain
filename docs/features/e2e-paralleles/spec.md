@@ -1,4 +1,4 @@
-# Spec — E2E complets en 2 parties (BRAIN-103) + diagnostic du kanban (BRAIN-102)
+# Spec — E2E complets en 4 parties (BRAIN-103) + diagnostic du kanban (BRAIN-102)
 
 **Créée le** : 2026-11-30 (session de nuit, Sonnet) · **Statut** : validée (consigne d'Antoine) · **Plan** : `plan.md`
 
@@ -10,9 +10,9 @@ Faire passer la suite e2e complète sous 25 min en la découpant en parties para
 - Changer le smoke bloquant de `ci.yml`.
 
 ## Critères d'acceptation
-- [ ] `e2e-complet.yml` lance 2 jobs (matrice Playwright `--shard=i/2`), chacun avec sa branche Neon `ci/e2e-<run>-<i>` et son compte e2e (courriel distinct).
+- [ ] `e2e-complet.yml` lance 4 jobs (matrice Playwright `--shard=i/4`), chacun avec sa branche Neon `ci/e2e-<run>-<i>` et son compte e2e (courriel distinct).
 - [ ] Un job de fin fusionne les rapports (blob reporter + `merge-reports`) et publie le résumé de durées ; le champ « fichiers » du déclenchement manuel reste valable (pas de sharding si renseigné, ou sharding sur la liste).
-- [ ] Les 2 branches Neon sont supprimées en fin de run, même en échec.
+- [ ] Les 4 branches Neon sont supprimées en fin de run, même en échec.
 - [ ] Aucun secret dans les journaux (`::add-mask::`, pas de `vars.*` pour une valeur sensible), verrous de `scripts/ci/workflows.test.ts` respectés.
 - [ ] Durée de la suite complète < 25 min, mesurée sur la PR.
 - [ ] BRAIN-102 : chaque échec kanban classé test/app avec preuve ; `qa-report.md` du dossier concerné mis à jour.
@@ -22,13 +22,13 @@ Faire passer la suite e2e complète sous 25 min en la découpant en parties para
 - Pas de migration, pas de table.
 
 ## Choix de nuit
-- **Champ « fichiers »** : renseigné = UNE seule part (`plan` renvoie `[1]`, `shard_count=1`, pas de `--shard`) qui joue la liste telle quelle (au plus 10 fichiers, déjà validée). Plus simple et sûr que de découper la liste ; vide = 2 parts. Un job `plan` lit la saisie par `env:` seulement.
-- **Branches** : `ci/e2e-<run_id>-<i>`, TTL 2 h ; la suppression boucle sur 1 à 2 quel que soit le plan (branche absente : rien à faire).
+- **Champ « fichiers »** : renseigné = UNE seule part (`plan` renvoie `[1]`, `shard_count=1`, pas de `--shard`) qui joue la liste telle quelle (au plus 10 fichiers, déjà validée). Plus simple et sûr que de découper la liste ; vide = 4 parts. Un job `plan` lit la saisie par `env:` seulement.
+- **Branches** : `ci/e2e-<run_id>-<i>`, TTL 2 h ; la suppression boucle sur 1 à 4 quel que soit le plan (branche absente : rien à faire).
 - **Comptes** : `e2e-account.mjs --part <i>` donne `e2e-<run>-<essai>-p<i>@…` ; mot de passe aléatoire par appel, masqué.
 - **Limite Neon Auth** : départs échelonnés de 20 s par part (`(i-1)*20`) avant l'inscription ; délai non mesuré, à réajuster à la première exécution réelle.
 - **Création des branches** (premier run, 46533385613) : 4 créations simultanées depuis `test` ont donné HTTP 422 sur `POST /branches` (part 2). Correctifs : départ décalé de 15 s × (part−1) avant `create`, et `neon-branch.mjs` réessaie ce seul 422 (3 tentatives, 5 s × 2^n + jitter, corps jamais lu ni affiché). Cause du 422 non établie (corps volontairement non lu) : si le réessai ne suffit pas, créer les branches dans un job unique avant la matrice.
 - **Blobs, étapes de fin** : rassembler, nettoyer et envoyer ne tournent que si le compte e2e a été créé (`steps.account`), sinon le nettoyage échouait en « Variables obligatoires absentes » et masquait la vraie cause. Aucun envoi sans nettoyage réussi (inchangé). Chaque branche a son propre Neon Auth, la limite est peut-être par branche.
-- **Découpage Playwright** : `--shard=i/2` sur la passe desktop+mobile ET sur la passe langue (`--pass-with-no-tests`, 4 fichiers seulement). Les projets de connexion (dépendances) sont rejoués sur chaque part (vérifié dans le code de Playwright 1.65). Découpage par nombre de tests, pas par durée.
+- **Découpage Playwright** : `--shard=i/4` sur la passe desktop+mobile ET sur la passe langue (`--pass-with-no-tests`, 4 fichiers seulement). Les projets de connexion (dépendances) sont rejoués sur chaque part (vérifié dans le code de Playwright 1.65). Découpage par nombre de tests, pas par durée.
 - **Blobs** : un dossier et un nom par passe (le reporter vide son dossier), copiés dans un dossier unique, **nettoyés et vérifiés** (`scripts/ci/scrub-blob.mjs`), puis artefact `blob-report-<i>` (1 jour). Pourquoi : dépôt public, artefacts lisibles par tous, `::add-mask::` ne les protège pas, et Playwright journalise les valeurs des `fill` (courriel et mot de passe du compte e2e) et les captures ARIA (courriel, URL `/l/<jeton>`). Le script remplace par `***` les valeurs de l'environnement (compte e2e, `SEED_OWNER_USER_ID`, URL de base) et des motifs (URL postgres, hôtes `ep-`, `/l/<jeton>`, cookies et en-têtes de session), rezippe, relit : échec (valeur restante, fichier binaire qui en contient une, zip illisible) = pas d'envoi, job rouge, sans afficher la valeur. Formes brute, JSON et URL nettoyées ; formes base64 et base64url seulement vérifiées (échec si l'une reste : pas d'envoi).
 - **Pas de rapport HTML en artefact** : il embarquerait erreurs et captures ARIA ; `merge-reports` ne garde que le verdict et le résumé des durées (JSON), et n'a aucun secret.
 - **Connexion du setup par `request`** : non faite. `signIn` passe par l'écran (Server Action de Neon Auth, cookies posés par le serveur) ; la rejouer par `request` demande de dupliquer ce flux et sortirait du périmètre ; le nettoyage couvre le risque.
@@ -46,3 +46,6 @@ Avis : mesurer le prochain run avec les départs échelonnés, puis 6 parts + sc
 ## Choix de nuit (suite, 2026-12-01)
 - Cause du 422 confirmée par Antoine : 10 branches max, 5 occupées en permanence. Décision : 2 parts, groupe de concurrence commun `e2e-complet-suite` (`cancel-in-progress: false`, une seule suite à la fois), `todo-kanban.spec.ts` scindé en deux fichiers sans toucher aux tests, délai de 55 min par part (jamais mesuré).
 - Limites assumées : GitHub ne garde qu'un run en attente par groupe, donc un run en attente (cron de nuit, autre PR) peut être remplacé et apparaître « Cancelled » : le relancer. Une étiquette sans rapport posée sur une PR déjà étiquetée relance une suite complète.
+
+## Choix de nuit (suite 2, 2026-12-01)
+- Run à 2 parts : rouge, 55 min par part atteints. Mesures : 27 s par test en moyenne, suite d'environ 90 min cumulées ; calcul Neon à 1 unité sans gain (16,9 min contre 15,6 min). Décision d'Antoine : retour à 4 parts (groupe de concurrence conservé, délai 40 min par part), givre du tableau de bord et de la liste joué en mobile seulement, 3 tests « démo fermée » retirés (couverts par `tests/build/no-demo.test.ts`). Scénario 2 du kanban (BRAIN-102) et nettoyage de `listes-partage` (BRAIN-107) non touchés.
