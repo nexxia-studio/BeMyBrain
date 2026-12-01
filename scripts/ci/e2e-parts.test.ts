@@ -51,6 +51,10 @@ describe("répartition des e2e complets (e2e-parts.json)", () => {
       load[part - 1] += seconds;
     for (const l of load) expect(l).toBeGreaterThan(0);
     const heaviest = load.indexOf(Math.max(...load));
+    const biggest = Math.max(
+      ...Object.values(parts.files).map((f) => f.seconds),
+    );
+    expect(load[heaviest]).toBe(biggest); // la part lourde ne contient que le plus gros fichier
     const others = load.filter((_, i) => i !== heaviest);
     const mean = others.reduce((a, b) => a + b, 0) / others.length;
     for (const l of others)

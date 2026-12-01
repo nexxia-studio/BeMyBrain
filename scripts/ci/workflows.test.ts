@@ -355,6 +355,10 @@ describe("workflow réutilisable e2e.yml", () => {
     expect(save).toContain(
       "if: steps.playwright_cache.outputs.cache-hit != 'true'",
     );
+    expect(save).toContain("path: ~/.cache/ms-playwright");
+    expect(save).toContain(
+      "key: playwright-${{ runner.os }}-${{ steps.playwright_version.outputs.version }}",
+    );
     expect(save).toMatch(/uses: actions\/cache\/save@[0-9a-f]{40} # v[\d.]+\n/);
     expect(at("- name: Installer Chromium")).toBeLessThan(
       at("- name: Enregistrer le navigateur Playwright en cache"),

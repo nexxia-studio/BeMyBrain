@@ -182,9 +182,11 @@ jobs:
           node-version: 24
           cache: pnpm
       # Navigateur gardé entre deux runs, clé sur la version de Playwright (le téléchargement a pris 310 s, puis 398 s,
-      # sur une part ; 17 s ailleurs). RESTAURÉ ICI, avant la branche Neon, `pnpm install` et tout secret : un cache
-      # empoisonné ne trouve rien à lire. La version vient du verrou pnpm (grep, aucun code de dépendance lancé).
-      # Cache trouvé : seules les dépendances système (apt) sont réinstallées ; sinon sauvegarde juste après
+      # sur une part ; 17 s ailleurs). RESTAURÉ ICI, avant la branche Neon, `pnpm install` et tout secret : seule
+      # l'extraction de l'archive est ainsi hors de portée des secrets : le Chromium restauré tourne ensuite avec eux ;
+      # la vraie barrière est la portée des caches GitHub (un cache créé par une PR n'est lisible que par cette PR ;
+      # seuls ceux de `main` sont partagés). La version vient du verrou pnpm (grep, aucun code de dépendance lancé).
+      Cache trouvé : seules les dépendances système (apt) sont réinstallées ; sinon sauvegarde juste après
       # l'installation de Chromium. Le cache ne contient que le dossier des navigateurs.
       - name: Version de Playwright
         id: playwright_version
@@ -192,8 +194,8 @@ jobs:
           NODE_OPTIONS: ""
           BASH_ENV: ""
         run: |
-          version=$(grep -m1 -oE '^  playwright-core@[0-9]+\.[0-9]+\.[0-9]+' pnpm-lock.yaml | sed 's/.*@//')
-          if [ -z "$version" ]; then echo "::error::Version de Playwright introuvable dans pnpm-lock.yaml."; exit 1; fi
+          version=$(grep -oE '^  playwright-core@[0-9]+\.[0-9]+\.[0-9]+' pnpm-lock.yaml | sed 's/.*@//' | sort -u)
+          if [ -z "$version" ] || [ "$(printf '%s\n' "$version" | wc -l)" -ne 1 ]; then echo "::error::Version de Playwright introuvable, ou plusieurs, dans pnpm-lock.yaml."; exit 1; fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Restaurer le navigateur Playwright
         id: playwright_cache
@@ -309,7 +311,9 @@ jobs:
           else
             pnpm exec playwright install --with-deps chromium
           fi
-      # Sauvegarde juste après l'installation (pas en fin de job) : rien d'autre n'a pu écrire dans le dossier.
+      # Sauvegarde juste après l'installation (pas en fin de job), donc avant le démarrage du serveur et des tests.
+      # Risque résiduel accepté : `pnpm install`, la migration, le seed et le build ont tourné avant, avec accès en
+      # écriture à $HOME ; sur `main`, une dépendance compromise pourrait y déposer un binaire (elle a déjà les secrets).
       - name: Enregistrer le navigateur Playwright en cache
         if: steps.playwright_cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
