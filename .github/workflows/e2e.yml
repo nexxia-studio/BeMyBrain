@@ -1,7 +1,7 @@
 # E2E sur une branche Neon éphémère (BRAIN-75). Workflow réutilisable, appelé par ci.yml (suite `smoke`, à chaque
 # PR) et par e2e-complet.yml (suite `full`, nocturne ou sur demande). Les actions tierces sont épinglées par SHA.
 # BRAIN-103 : e2e-complet.yml l'appelle une fois par part (matrice, `shard` / `shard_count`) : chaque appel a SA
-# branche Neon (`ci_branch`), SON compte e2e (`--part`, courriel distinct) et joue `playwright --shard=i/n` avec
+# branche Neon (`ci_branch`), SON compte e2e (`--part`, courriel distinct) et joue les fichiers de sa part (`scripts/ci/e2e-parts.json`, répartition fixe par durée) avec
 # le reporter blob, déposé en artefact `blob-report-<i>` ; le job `merge-reports` d'e2e-complet.yml les fusionne.
 # `shard: 0` (défaut : smoke de ci.yml) = comportement d'avant, sans découpage ni artefact.
 # Mêmes règles que le job `tests` de ci.yml : les secrets d'API (NEON_API_KEY, NEON_PROJECT_ID) n'existent que dans
@@ -52,7 +52,7 @@ jobs:
   e2e:
     name: E2E (branche Neon éphémère)
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ inputs.suite == 'full' && (inputs.shard > 0 && 40 || 60) || 15 }}
+    timeout-minutes: ${{ inputs.suite == 'full' && (inputs.shard > 0 && 45 || 60) || 15 }}
     steps:
       - name: Refuser une PR de fork
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
@@ -138,6 +138,44 @@ jobs:
             fi
             grep -qxF "$f" "$target" || echo "$f" >> "$target"
           done
+      # Suite complète en parts (BRAIN-103) : répartition FIXE par fichier (`scripts/ci/e2e-parts.json`, méthode de mise
+      # à jour dans `scripts/ci/e2e-parts.mjs`), car `--shard` de Playwright 1.65 découpe par nombre de tests et non par
+      # durée (10,7 min contre 33 min et plus au run 46713265671). Même sortie que les fichiers demandés à la main :
+      # les deux listes ci-dessus, mode `files`. Un fichier absent du JSON ne tourne nulle part : test vitest.
+      - name: Choisir les fichiers de la part
+        if: inputs.suite == 'full' && inputs.shard > 0 && inputs.shard_count > 1
+        env:
+          SHARD: ${{ inputs.shard }}
+          SHARD_COUNT: ${{ inputs.shard_count }}
+          NODE_OPTIONS: ""
+          BASH_ENV: ""
+        run: |
+          set -eu
+          if [ "$(cat "$RUNNER_TEMP/e2e-mode.txt")" != all ]; then
+            echo "::error::Fichiers demandés à la main et découpage en parts ne se combinent pas."
+            exit 1
+          fi
+          if [ "$(jq -r .parts scripts/ci/e2e-parts.json)" != "$SHARD_COUNT" ]; then
+            echo "::error::scripts/ci/e2e-parts.json prévoit un autre nombre de parts que le workflow."
+            exit 1
+          fi
+          jq -r --argjson p "$SHARD" '.files | to_entries[] | select(.value.part == $p) | .key' scripts/ci/e2e-parts.json | sort > "$RUNNER_TEMP/part-files.txt"
+          if [ ! -s "$RUNNER_TEMP/part-files.txt" ]; then
+            echo "::error::Aucun fichier dans la part $SHARD."
+            exit 1
+          fi
+          echo files > "$RUNNER_TEMP/e2e-mode.txt"
+          while IFS= read -r f; do
+            if ! printf '%s' "$f" | LC_ALL=C grep -Eq '^e2e/[a-z0-9-]+\.spec\.ts$' || [ ! -f "$f" ] || [ -L "$f" ]; then
+              echo "::error::Entrée de la répartition invalide ou introuvable."
+              exit 1
+            fi
+            if printf '%s' "$f" | grep -Eq '(changer-de-langue|palette|todo-langue|listes-langue)\.spec\.ts$'; then
+              echo "$f" >> "$RUNNER_TEMP/e2e-langue.txt"
+            else
+              echo "$f" >> "$RUNNER_TEMP/e2e-main.txt"
+            fi
+          done < "$RUNNER_TEMP/part-files.txt"
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -239,12 +277,33 @@ jobs:
           NODE_OPTIONS: ""
           BASH_ENV: ""
         run: pnpm build
-      # WebKit inutile : en http local, le projet mobile tourne sous Chromium (playwright.config.ts).
-      - name: Installer Chromium
+      # Navigateur gardé entre deux runs, clé sur la version de Playwright (le téléchargement a pris 310 s au run
+      # 46713265671, 18 à 25 s ailleurs). Cache hit : seules les dépendances système (apt) sont réinstallées.
+      # Le cache ne contient que le dossier des navigateurs, jamais de secret ni de donnée du run.
+      - name: Version de Playwright
+        id: playwright_version
         env:
           NODE_OPTIONS: ""
           BASH_ENV: ""
-        run: pnpm exec playwright install --with-deps chromium
+        run: echo "version=$(pnpm exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+      - name: Navigateur Playwright en cache
+        id: playwright_cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright_version.outputs.version }}
+      # WebKit inutile : en http local, le projet mobile tourne sous Chromium (playwright.config.ts).
+      - name: Installer Chromium
+        env:
+          CACHE_HIT: ${{ steps.playwright_cache.outputs.cache-hit }}
+          NODE_OPTIONS: ""
+          BASH_ENV: ""
+        run: |
+          if [ "$CACHE_HIT" = true ]; then
+            pnpm exec playwright install-deps chromium
+          else
+            pnpm exec playwright install --with-deps chromium
+          fi
       # Binaire lancé directement (pas par pnpm) pour que le PID noté soit celui du serveur. Journal hors
       # artefacts. Attente bornée : 60 essais d'une seconde.
       - name: Démarrer le serveur de production
@@ -266,9 +325,9 @@ jobs:
       # smoke : scénarios @smoke seulement, sans nouvelle tentative. full : tout sauf @ably.
       # Reporters `github`, `json` (durées seules lues par e2e-durations.mjs) et, seulement si SHARD > 0, `blob`
       # (fusionné par le job `merge-reports` d'e2e-complet.yml), sans toucher à playwright.config.ts. Un dossier
-      # et un nom de blob par passe : le reporter vide son dossier de sortie au départ. Part i/n : `--shard` ;
-      # `--pass-with-no-tests` seulement sur la passe langue (4 fichiers : une part peut n'en recevoir aucun). Les dépendances (connexion) sont
-      # rejouées sur chaque part : Playwright ne les découpe pas.
+      # et un nom de blob par passe : le reporter vide son dossier de sortie au départ. Part i/n : fichiers choisis par
+      # l'étape « Choisir les fichiers de la part » (une passe sans fichier s'arrête sans rien jouer). Les dépendances
+      # (connexion) sont rejouées sur chaque part.
       # Bloquant : le smoke a été vu vert deux fois de suite (BRAIN-75, 2026-11-30), l'échec ne passe plus en silence.
       - name: E2E ordinateur et mobile
         id: e2e_desktop
@@ -287,7 +346,6 @@ jobs:
           if [ "$SHARD" -gt 0 ]; then reporters+=,blob; fi
           args=(--workers=1 --reporter="$reporters" --output="$RUNNER_TEMP/pw-desktop-mobile" --project=desktop --project=mobile --grep-invert @ably)
           if [ "$SUITE" = smoke ]; then args+=(--retries=0 --grep @smoke); fi
-          if [ "$SHARD" -gt 0 ] && [ "$SHARD_COUNT" -gt 1 ]; then args+=("--shard=$SHARD/$SHARD_COUNT"); fi
           if [ "$(cat "$RUNNER_TEMP/e2e-mode.txt")" = files ]; then
             if [ ! -s "$RUNNER_TEMP/e2e-main.txt" ]; then echo "Aucun fichier pour cette passe."; exit 0; fi
             mapfile -t selected < "$RUNNER_TEMP/e2e-main.txt"
@@ -312,7 +370,6 @@ jobs:
           if [ "$SHARD" -gt 0 ]; then reporters+=,blob; fi
           args=(--workers=1 --reporter="$reporters" --output="$RUNNER_TEMP/pw-langue" --project=langue --no-deps --grep-invert @ably)
           if [ "$SUITE" = smoke ]; then args+=(--retries=0 --grep @smoke); fi
-          if [ "$SHARD" -gt 0 ] && [ "$SHARD_COUNT" -gt 1 ]; then args+=("--shard=$SHARD/$SHARD_COUNT" --pass-with-no-tests); fi
           if [ "$(cat "$RUNNER_TEMP/e2e-mode.txt")" = files ]; then
             if [ ! -s "$RUNNER_TEMP/e2e-langue.txt" ]; then echo "Aucun fichier pour cette passe."; exit 0; fi
             mapfile -t selected < "$RUNNER_TEMP/e2e-langue.txt"

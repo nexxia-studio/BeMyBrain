@@ -21,3 +21,8 @@
 - [x] Premier run CI (46533385613) : création des branches échelonnée (15 s × (part−1)) et réessai borné du 422 de `POST /branches` (`neon-branch.mjs`, testé) ; étapes de blobs conditionnées à `steps.account` ; D4 mobile (`todo-kanban.spec.ts`) : le test place la barre d'onglets lui-même (l'app n'est pas en cause) ; options de durée dans `spec.md` (rien activé).
 - [ ] À mesurer au prochain run : 422 disparu, durées par part, D4 mobile vert, choix 6 parts / scission du kanban.
 ## Terminé
+
+## Suite 3 (2026-12-01)
+- [x] Répartition fixe par fichier (`scripts/ci/e2e-parts.json`, `e2e-parts.mjs`, test), plus de `--shard`.
+- [x] Chromium en cache, réessai 422 de 10 min, scénario 2 du kanban en `fixme` (BRAIN-102), délai de 45 min.
+- [ ] Suite complète verte sur le dernier commit, durée de bout en bout ≤ 35 min ; sinon recalculer la répartition avec les blobs du run.

@@ -283,6 +283,7 @@ describe("création d'une branche", () => {
     const original = api.fetch.getMockImplementation()!;
     let refused = 2;
     const sleeps: number[] = [];
+    const logs: string[] = [];
     api.fetch.mockImplementation(async (input, init) => {
       if (
         init?.method === "POST" &&
@@ -300,18 +301,25 @@ describe("création d'une branche", () => {
         ...api,
         random: () => 0.5,
         sleep: async (ms: number) => void sleeps.push(ms),
+        log: (l: string) => void logs.push(l),
       },
       { ...OPTIONS, name: "ci/run-1-1" },
     );
 
     expect(result.branchId).toBe("br-new");
     expect(sleeps.slice(0, 2)).toEqual([7_500, 12_500]);
+    expect(logs).toEqual([
+      "Création de branche refusée (HTTP 422, plafond de branches Neon probable) : nouvel essai dans 8 s.",
+      "Création de branche refusée (HTTP 422, plafond de branches Neon probable) : nouvel essai dans 13 s.",
+    ]);
   });
 
-  it("abandonne après 3 tentatives de création en 422, message sans corps de réponse", async () => {
+  it("abandonne après 10 min d'attente cumulée en 422, message clair sans corps de réponse ni secret", async () => {
     const { api } = newBranchApi();
     const original = api.fetch.getMockImplementation()!;
     let posts = 0;
+    const sleeps: number[] = [];
+    const logs: string[] = [];
     api.fetch.mockImplementation(async (input, init) => {
       if (init?.method === "POST" && String(input).endsWith("/branches")) {
         posts++;
@@ -320,15 +328,24 @@ describe("création d'une branche", () => {
       return original(input, init);
     });
 
-    const error = await createBranch(api, {
-      ...OPTIONS,
-      name: "ci/run-1-1",
-    }).catch((e: Error) => e);
+    const error = await createBranch(
+      {
+        ...api,
+        random: () => 0,
+        sleep: async (ms: number) => void sleeps.push(ms),
+        log: (l: string) => void logs.push(l),
+      },
+      { ...OPTIONS, name: "ci/run-1-1" },
+    ).catch((e: Error) => e);
 
-    expect(posts).toBe(3);
-    expect((error as Error).message).toBe(
-      "API Neon : HTTP 422 sur POST /branches.",
-    );
+    // 5, 10, 20, 40 s puis 60 s plafonné : 600 s au plus, jamais au-delà.
+    expect(sleeps.slice(0, 5)).toEqual([5_000, 10_000, 20_000, 40_000, 60_000]);
+    expect(sleeps.reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(600_000);
+    expect(sleeps.reduce((a, b) => a + b, 0)).toBeGreaterThan(540_000);
+    expect(posts).toBe(sleeps.length + 1);
+    expect((error as Error).message).toContain("HTTP 422");
+    expect((error as Error).message).toContain("au bout de 10 min d'attente");
+    expect(JSON.stringify([error, logs])).not.toMatch(/ep-secret|br-/);
   });
 
   it("réutilise une branche existante du même nom et repousse son expiration", async () => {

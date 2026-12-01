@@ -192,9 +192,9 @@ describe("workflow réutilisable e2e.yml", () => {
     );
   });
 
-  it("délai de 15 min en smoke, 60 min en full entier (40 min par part)", () => {
+  it("délai de 15 min en smoke, 60 min en full entier (45 min par part)", () => {
     expect(e2e).toMatch(
-      /\n {4}timeout-minutes: \$\{\{ inputs\.suite == 'full' && \(inputs\.shard > 0 && 40 \|\| 60\) \|\| 15 \}\}\n/,
+      /\n {4}timeout-minutes: \$\{\{ inputs\.suite == 'full' && \(inputs\.shard > 0 && 45 \|\| 60\) \|\| 15 \}\}\n/,
     );
   });
 
@@ -312,27 +312,48 @@ describe("workflow réutilisable e2e.yml", () => {
     expect(step).not.toMatch(/secrets\./);
   });
 
-  it("branche de part : TTL court (2 h) et délai de 40 min quand la suite est découpée", () => {
+  it("branche de part : TTL court (2 h) et délai de 45 min quand la suite est découpée", () => {
     expect(e2e).toContain(
       "TTL_HOURS: ${{ inputs.create_branch && inputs.shard == 0 && 3 || 2 }}",
     );
     expect(e2e).toContain(
-      "timeout-minutes: ${{ inputs.suite == 'full' && (inputs.shard > 0 && 40 || 60) || 15 }}",
+      "timeout-minutes: ${{ inputs.suite == 'full' && (inputs.shard > 0 && 45 || 60) || 15 }}",
     );
   });
 
-  it("découpe avec --shard=i/n seulement si n > 1, tolère une passe vide sur la langue seule, blob seulement si SHARD > 0", () => {
+  it("garde le navigateur Playwright en cache, clé sur la version de Playwright, action épinglée", () => {
+    const cache = e2e
+      .slice(at("- name: Navigateur Playwright en cache"))
+      .split("\n      # ")[0];
+    expect(cache).toMatch(/uses: actions\/cache@[0-9a-f]{40} # v[\d.]+\n/);
+    expect(cache).toContain("path: ~/.cache/ms-playwright");
+    expect(cache).toContain(
+      "key: playwright-${{ runner.os }}-${{ steps.playwright_version.outputs.version }}",
+    );
+    expect(at("- name: Version de Playwright")).toBeLessThan(
+      at("- name: Navigateur Playwright en cache"),
+    );
+    expect(at("- name: Navigateur Playwright en cache")).toBeLessThan(
+      at("- name: Installer Chromium"),
+    );
+    expect(e2e).toContain("playwright install-deps chromium");
+  });
+
+  it("répartit par fichiers (jamais --shard), blob seulement si SHARD > 0", () => {
     const sharding = (pass: string) =>
       e2e.slice(at(`- name: ${pass}`)).split("pnpm e2e")[0];
     const desktop = sharding("E2E ordinateur et mobile");
     const langue = sharding("E2E langue");
-    expect(desktop).toContain(
-      'if [ "$SHARD" -gt 0 ] && [ "$SHARD_COUNT" -gt 1 ]; then args+=("--shard=$SHARD/$SHARD_COUNT"); fi',
+    expect(e2e).not.toMatch(/args\+=\("--shard/);
+    expect(e2e).not.toContain("--pass-with-no-tests");
+    const choose = e2e
+      .slice(at("- name: Choisir les fichiers de la part"))
+      .split("\n      - ")[0];
+    expect(choose).toContain(
+      "if: inputs.suite == 'full' && inputs.shard > 0 && inputs.shard_count > 1",
     );
-    expect(desktop).not.toContain("--pass-with-no-tests");
-    expect(langue).toContain(
-      'if [ "$SHARD" -gt 0 ] && [ "$SHARD_COUNT" -gt 1 ]; then args+=("--shard=$SHARD/$SHARD_COUNT" --pass-with-no-tests); fi',
-    );
+    expect(choose).toContain("scripts/ci/e2e-parts.json");
+    expect(choose).toContain('echo files > "$RUNNER_TEMP/e2e-mode.txt"');
     for (const pass of [desktop, langue]) {
       expect(pass).toContain("reporters=github,json");
       expect(pass).toContain(
@@ -847,7 +868,10 @@ describe("run ciblé des e2e (champ « fichiers »)", () => {
     const start = e2e.indexOf("- name: Valider les fichiers e2e demandés");
     const run =
       e2e.indexOf("        run: |\n", start) + "        run: |\n".length;
-    const end = e2e.indexOf("\n      - ", run);
+    const end = Math.min(
+      e2e.indexOf("\n      - ", run),
+      e2e.indexOf("\n      # ", run),
+    );
     return e2e
       .slice(run, end)
       .split("\n")

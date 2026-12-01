@@ -33,13 +33,16 @@ const FAILED = new Set(["failed", "error", "cancelled"]);
 const POLL_MS = 2_000;
 const POLL_LIMIT = 90; // 3 min
 const LOCKED_RETRIES = 5;
-// 422 sur POST /branches : vu quand 4 parts créent ensemble une branche depuis le même parent (run 46533385613).
-// Réessai borné (3 tentatives en tout), attente croissante + jitter pour que les parts ne repartent pas ensemble.
-const CREATE_ATTEMPTS = 3;
+// 422 sur POST /branches : plafond de 10 branches du plan gratuit (docs/gotchas.md), vu quand une suite à 4 parts et
+// le job « Tests » tournent ensemble. Les branches se libèrent à la fin des autres jobs : réessai pendant 10 min au
+// plus (attente 5 s doublée à chaque essai, plafonnée à 60 s, plus un jitter pour que les parts ne repartent pas
+// ensemble), puis échec. Le temps est compté sur les attentes planifiées, pas sur l'horloge.
 const CREATE_BACKOFF_MS = 5_000;
+const CREATE_BACKOFF_MAX_MS = 60_000;
+const CREATE_BUDGET_MS = 10 * 60_000;
 
 /**
- * @typedef {{ apiKey: string, projectId: string, fetch: typeof fetch, sleep?: (ms: number) => Promise<void>, random?: () => number, randomPassword?: () => string }} Api
+ * @typedef {{ apiKey: string, projectId: string, fetch: typeof fetch, sleep?: (ms: number) => Promise<void>, random?: () => number, randomPassword?: () => string, log?: (line: string) => void }} Api
  * @typedef {{ id: string, name: string, default?: boolean, protected?: boolean }} Branch
  * @typedef {{ id: string, status: string }} Operation
  */
@@ -81,11 +84,12 @@ export function redactPath(path) {
 /**
  * @param {Api} api @param {string} path @param {RequestInit} [init]
  * @param {{ allowNotFound?: boolean, retryUnprocessable?: boolean }} [options] 404 → null au lieu d'une erreur ;
- * retryUnprocessable : 422 réessayé (3 tentatives, attente croissante avec jitter), corps jamais lu.
+ * retryUnprocessable : 422 réessayé pendant 10 min au plus (attente croissante avec jitter), corps jamais lu.
  */
 async function call(api, path, init = {}, options = {}) {
   const sleep = api.sleep ?? defaultSleep;
   let unprocessable = 0;
+  let waitedMs = 0;
   for (let attempt = 0; ; attempt++) {
     const response = await api.fetch(
       `${API}/projects/${api.projectId}${path}`,
@@ -103,15 +107,26 @@ async function call(api, path, init = {}, options = {}) {
       await sleep(POLL_MS * 2 ** attempt);
       continue;
     }
-    if (
-      response.status === 422 &&
-      options.retryUnprocessable &&
-      unprocessable < CREATE_ATTEMPTS - 1
-    ) {
+    if (response.status === 422 && options.retryUnprocessable) {
       const jitter = (api.random ?? Math.random)() * CREATE_BACKOFF_MS;
-      await sleep(CREATE_BACKOFF_MS * 2 ** unprocessable + jitter);
-      unprocessable++;
-      continue;
+      const delay =
+        Math.min(
+          CREATE_BACKOFF_MS * 2 ** unprocessable,
+          CREATE_BACKOFF_MAX_MS,
+        ) + jitter;
+      if (waitedMs + delay <= CREATE_BUDGET_MS) {
+        // Message fixe : ni le corps de la réponse, ni un identifiant.
+        api.log?.(
+          `Création de branche refusée (HTTP 422, plafond de branches Neon probable) : nouvel essai dans ${Math.round(delay / 1000)} s.`,
+        );
+        await sleep(delay);
+        waitedMs += delay;
+        unprocessable++;
+        continue;
+      }
+      throw new Error(
+        `Création de branche refusée par Neon (HTTP 422, plafond de branches atteint ?) : toujours refusée au bout de 10 min d'attente. Libérer des branches (docs/gotchas.md, « limite de 10 branches »), puis relancer le job.`,
+      );
     }
     if (response.status === 404 && options.allowNotFound) return null;
     if (!response.ok) {
@@ -463,7 +478,7 @@ function line(/** @type {string} */ key, /** @type {string} */ value) {
 /**
  * @param {string[]} argv
  * @param {Record<string, string | undefined>} env
- * @param {{ fetch: typeof fetch, log: (line: string) => void, sleep?: (ms: number) => Promise<void> }} io
+ * @param {{ fetch: typeof fetch, log: (line: string) => void, warn?: (line: string) => void, sleep?: (ms: number) => Promise<void> }} io
  */
 export async function run(argv, env, io) {
   const [command, name = "", ...args] = argv;
@@ -484,6 +499,8 @@ export async function run(argv, env, io) {
     fetch: io.fetch,
     sleep: io.sleep,
     randomPassword: io.randomPassword,
+    // Sur stderr : la sortie standard est lue par le workflow.
+    log: io.warn,
   };
 
   if (command === "trust") {
@@ -579,6 +596,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   run(process.argv.slice(2), process.env, {
     fetch,
     log: (l) => console.log(l),
+    warn: (l) => console.error(l),
   }).catch((/** @type {unknown} */ error) => {
     console.error(
       error instanceof Error ? error.message : "neon-branch en échec.",

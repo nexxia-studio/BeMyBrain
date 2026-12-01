@@ -1,5 +1,5 @@
-# E2E complets (BRAIN-75, BRAIN-103) : toute la suite sauf @ably, découpée en 4 parts parallèles (matrice, `playwright
-# --shard=i/4`). Chaque part a SA branche Neon éphémère `ci/e2e-<run_id>-<i>` (fille de `test`, TTL 2 h) et SON compte e2e.
+# E2E complets (BRAIN-75, BRAIN-103) : toute la suite sauf @ably, découpée en 4 parts parallèles (matrice ; fichiers répartis
+# par durée dans `scripts/ci/e2e-parts.json`, méthode dans `scripts/ci/e2e-parts.mjs`). Chaque part a SA branche Neon éphémère `ci/e2e-<run_id>-<i>` (fille de `test`, TTL 2 h) et SON compte e2e.
 # `--workers=1` reste dans e2e.yml (limite de débit Neon Auth). Reporter blob par part, fusionné par `merge-reports`
 # (durées dans le résumé du run, échec si une part a échoué ; aucun rapport HTML en artefact : il embarquerait
 # erreurs et captures ARIA, lisibles par tous sur un dépôt public).
@@ -37,7 +37,7 @@ concurrency:
 
 jobs:
   # Plan des parts : la saisie `fichiers` n'est lue que par `env:` (jamais dans un `run:`), et seul un test de
-  # vacuité en dépend. Vide = 4 parts ; renseigné = une part, sans --shard.
+  # vacuité en dépend. Vide = 4 parts ; renseigné = une part qui joue la liste.
   plan:
     name: Plan des parts
     if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'e2e-complet')

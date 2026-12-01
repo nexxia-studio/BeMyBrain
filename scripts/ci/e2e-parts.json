@@ -1,0 +1,133 @@
+{
+  "parts": 4,
+  "files": {
+    "e2e/acces-refuse.spec.ts": {
+      "part": 3,
+      "seconds": 1
+    },
+    "e2e/bascule-prive-pro.spec.ts": {
+      "part": 1,
+      "seconds": 68
+    },
+    "e2e/changer-de-langue.spec.ts": {
+      "part": 3,
+      "seconds": 40
+    },
+    "e2e/connecte-sur-login.spec.ts": {
+      "part": 2,
+      "seconds": 21
+    },
+    "e2e/effets-de-verre.spec.ts": {
+      "part": 4,
+      "seconds": 438
+    },
+    "e2e/en-tetes-securite.spec.ts": {
+      "part": 4,
+      "seconds": 1
+    },
+    "e2e/installation.spec.ts": {
+      "part": 3,
+      "seconds": 1
+    },
+    "e2e/listes-courses.spec.ts": {
+      "part": 2,
+      "seconds": 743
+    },
+    "e2e/listes-envies.spec.ts": {
+      "part": 3,
+      "seconds": 313
+    },
+    "e2e/listes-langue.spec.ts": {
+      "part": 4,
+      "seconds": 60
+    },
+    "e2e/listes-partage.spec.ts": {
+      "part": 4,
+      "seconds": 351
+    },
+    "e2e/mode-sombre.spec.ts": {
+      "part": 3,
+      "seconds": 21
+    },
+    "e2e/palette.spec.ts": {
+      "part": 3,
+      "seconds": 37
+    },
+    "e2e/premiere-connexion.spec.ts": {
+      "part": 1,
+      "seconds": 33
+    },
+    "e2e/session-expiree.spec.ts": {
+      "part": 1,
+      "seconds": 20
+    },
+    "e2e/shell-defilement.spec.ts": {
+      "part": 1,
+      "seconds": 16
+    },
+    "e2e/todo-ajout-par-la-palette-commandes.spec.ts": {
+      "part": 4,
+      "seconds": 24
+    },
+    "e2e/todo-ajout-rapide-mobile.spec.ts": {
+      "part": 2,
+      "seconds": 31
+    },
+    "e2e/todo-aujourdhui.spec.ts": {
+      "part": 4,
+      "seconds": 76
+    },
+    "e2e/todo-chargement.spec.ts": {
+      "part": 2,
+      "seconds": 56
+    },
+    "e2e/todo-detail-notes.spec.ts": {
+      "part": 1,
+      "seconds": 120
+    },
+    "e2e/todo-filtres.spec.ts": {
+      "part": 2,
+      "seconds": 114
+    },
+    "e2e/todo-kanban-glisser.spec.ts": {
+      "part": 3,
+      "seconds": 658
+    },
+    "e2e/todo-kanban-largeur.spec.ts": {
+      "part": 1,
+      "seconds": 60
+    },
+    "e2e/todo-kanban.spec.ts": {
+      "part": 1,
+      "seconds": 1014
+    },
+    "e2e/todo-langue.spec.ts": {
+      "part": 4,
+      "seconds": 34
+    },
+    "e2e/todo-parente.spec.ts": {
+      "part": 3,
+      "seconds": 246
+    },
+    "e2e/todo-priorite-hauteur.spec.ts": {
+      "part": 4,
+      "seconds": 74
+    },
+    "e2e/todo-relations.spec.ts": {
+      "part": 2,
+      "seconds": 283
+    },
+    "e2e/todo-sous-taches-corbeille.spec.ts": {
+      "part": 4,
+      "seconds": 258
+    },
+    "e2e/todo-titre-seul.spec.ts": {
+      "part": 2,
+      "seconds": 67
+    },
+    "e2e/wishlist-priorites-390.spec.ts": {
+      "part": 2,
+      "seconds": 5
+    }
+  }
+}

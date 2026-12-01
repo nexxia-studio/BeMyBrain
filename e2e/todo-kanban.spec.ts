@@ -97,7 +97,10 @@ test("@smoke scénario 1 : une carte déposée de « À faire » dans « En cour
 
 // ---------- Scénario 2 : ranger une colonne
 
-test("scénario 2 : trois cartes réordonnées dans « À faire », dont une sous-tâche, gardent leur ordre au rechargement et quand les sous-tâches sont masquées puis réaffichées", async ({
+// Quarantaine (BRAIN-102) : ce test échoue dans les parts de la suite complète (carte non saisie, ajout de
+// sous-tâche > 15 s, élément sans boîte : une cause différente à chaque essai) ; il passe seul mais dure 76 à 86 s
+// pour un délai de 60 s. Corps inchangé ; à rétablir en `test(` quand BRAIN-102 est réglé.
+test.fixme("scénario 2 : trois cartes réordonnées dans « À faire », dont une sous-tâche, gardent leur ordre au rechargement et quand les sous-tâches sont masquées puis réaffichées", async ({
   page,
 }) => {
   const messages = await start(page);
