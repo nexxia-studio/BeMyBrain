@@ -1,18 +1,18 @@
-# Spec — E2E complets en 4 parties (BRAIN-103) + diagnostic du kanban (BRAIN-102)
+# Spec — E2E complets en 2 parties (BRAIN-103) + diagnostic du kanban (BRAIN-102)
 
 **Créée le** : 2026-11-30 (session de nuit, Sonnet) · **Statut** : validée (consigne d'Antoine) · **Plan** : `plan.md`
 
 ## Objectif
-Faire passer la suite e2e complète sous 25 min en la découpant en 4 parties parallèles, chacune sur sa propre branche Neon éphémère et son propre compte e2e, et établir pour chacun des 11 échecs de `e2e/todo-kanban.spec.ts` si la cause est le test ou l'app.
+Faire passer la suite e2e complète sous 25 min en la découpant en parties parallèles (4 au départ, ramenées à 2 : le plan Neon gratuit plafonne le projet à 10 branches, 422 au-delà, cf. docs/gotchas.md), chacune sur sa propre branche Neon éphémère et son propre compte e2e, et établir pour chacun des 11 échecs de `e2e/todo-kanban.spec.ts` si la cause est le test ou l'app.
 
 ## Hors périmètre
 - Corriger l'app (BRAIN-102) : si la cause est l'app, on écrit le diagnostic, on ne corrige pas.
 - Changer le smoke bloquant de `ci.yml`.
 
 ## Critères d'acceptation
-- [ ] `e2e-complet.yml` lance 4 jobs (matrice Playwright `--shard=i/4`), chacun avec sa branche Neon `ci/e2e-<run>-<i>` et son compte e2e (courriel distinct).
+- [ ] `e2e-complet.yml` lance 2 jobs (matrice Playwright `--shard=i/2`), chacun avec sa branche Neon `ci/e2e-<run>-<i>` et son compte e2e (courriel distinct).
 - [ ] Un job de fin fusionne les rapports (blob reporter + `merge-reports`) et publie le résumé de durées ; le champ « fichiers » du déclenchement manuel reste valable (pas de sharding si renseigné, ou sharding sur la liste).
-- [ ] Les 4 branches Neon sont supprimées en fin de run, même en échec.
+- [ ] Les 2 branches Neon sont supprimées en fin de run, même en échec.
 - [ ] Aucun secret dans les journaux (`::add-mask::`, pas de `vars.*` pour une valeur sensible), verrous de `scripts/ci/workflows.test.ts` respectés.
 - [ ] Durée de la suite complète < 25 min, mesurée sur la PR.
 - [ ] BRAIN-102 : chaque échec kanban classé test/app avec preuve ; `qa-report.md` du dossier concerné mis à jour.
@@ -22,13 +22,13 @@ Faire passer la suite e2e complète sous 25 min en la découpant en 4 parties pa
 - Pas de migration, pas de table.
 
 ## Choix de nuit
-- **Champ « fichiers »** : renseigné = UNE seule part (`plan` renvoie `[1]`, `shard_count=1`, pas de `--shard`) qui joue la liste telle quelle (au plus 10 fichiers, déjà validée). Plus simple et sûr que de découper la liste ; vide = 4 parts. Un job `plan` lit la saisie par `env:` seulement.
-- **Branches** : `ci/e2e-<run_id>-<i>`, TTL 2 h ; la suppression boucle sur 1 à 4 quel que soit le plan (branche absente : rien à faire).
+- **Champ « fichiers »** : renseigné = UNE seule part (`plan` renvoie `[1]`, `shard_count=1`, pas de `--shard`) qui joue la liste telle quelle (au plus 10 fichiers, déjà validée). Plus simple et sûr que de découper la liste ; vide = 2 parts. Un job `plan` lit la saisie par `env:` seulement.
+- **Branches** : `ci/e2e-<run_id>-<i>`, TTL 2 h ; la suppression boucle sur 1 à 2 quel que soit le plan (branche absente : rien à faire).
 - **Comptes** : `e2e-account.mjs --part <i>` donne `e2e-<run>-<essai>-p<i>@…` ; mot de passe aléatoire par appel, masqué.
 - **Limite Neon Auth** : départs échelonnés de 20 s par part (`(i-1)*20`) avant l'inscription ; délai non mesuré, à réajuster à la première exécution réelle.
 - **Création des branches** (premier run, 46533385613) : 4 créations simultanées depuis `test` ont donné HTTP 422 sur `POST /branches` (part 2). Correctifs : départ décalé de 15 s × (part−1) avant `create`, et `neon-branch.mjs` réessaie ce seul 422 (3 tentatives, 5 s × 2^n + jitter, corps jamais lu ni affiché). Cause du 422 non établie (corps volontairement non lu) : si le réessai ne suffit pas, créer les branches dans un job unique avant la matrice.
 - **Blobs, étapes de fin** : rassembler, nettoyer et envoyer ne tournent que si le compte e2e a été créé (`steps.account`), sinon le nettoyage échouait en « Variables obligatoires absentes » et masquait la vraie cause. Aucun envoi sans nettoyage réussi (inchangé). Chaque branche a son propre Neon Auth, la limite est peut-être par branche.
-- **Découpage Playwright** : `--shard=i/4` sur la passe desktop+mobile ET sur la passe langue (`--pass-with-no-tests`, 4 fichiers seulement). Les projets de connexion (dépendances) sont rejoués sur chaque part (vérifié dans le code de Playwright 1.65). Découpage par nombre de tests, pas par durée.
+- **Découpage Playwright** : `--shard=i/2` sur la passe desktop+mobile ET sur la passe langue (`--pass-with-no-tests`, 4 fichiers seulement). Les projets de connexion (dépendances) sont rejoués sur chaque part (vérifié dans le code de Playwright 1.65). Découpage par nombre de tests, pas par durée.
 - **Blobs** : un dossier et un nom par passe (le reporter vide son dossier), copiés dans un dossier unique, **nettoyés et vérifiés** (`scripts/ci/scrub-blob.mjs`), puis artefact `blob-report-<i>` (1 jour). Pourquoi : dépôt public, artefacts lisibles par tous, `::add-mask::` ne les protège pas, et Playwright journalise les valeurs des `fill` (courriel et mot de passe du compte e2e) et les captures ARIA (courriel, URL `/l/<jeton>`). Le script remplace par `***` les valeurs de l'environnement (compte e2e, `SEED_OWNER_USER_ID`, URL de base) et des motifs (URL postgres, hôtes `ep-`, `/l/<jeton>`, cookies et en-têtes de session), rezippe, relit : échec (valeur restante, fichier binaire qui en contient une, zip illisible) = pas d'envoi, job rouge, sans afficher la valeur. Formes brute, JSON et URL nettoyées ; formes base64 et base64url seulement vérifiées (échec si l'une reste : pas d'envoi).
 - **Pas de rapport HTML en artefact** : il embarquerait erreurs et captures ARIA ; `merge-reports` ne garde que le verdict et le résumé des durées (JSON), et n'a aucun secret.
 - **Connexion du setup par `request`** : non faite. `signIn` passe par l'écran (Server Action de Neon Auth, cookies posés par le serveur) ; la rejouer par `request` demande de dupliquer ce flux et sortirait du périmètre ; le nettoyage couvre le risque.
@@ -37,8 +37,12 @@ Faire passer la suite e2e complète sous 25 min en la découpant en 4 parties pa
 
 ## Durée : options pour passer sous 25 min (non implémentées)
 Premier run : parts de 19, 31 et 27 min (part 2 tombée). Constats dans le code : aucun `serial`, `beforeAll` ni `afterAll` dans `e2e/` ; `fullyParallel: false` donc **le fichier est l'unité de découpage** ; `todo-kanban.spec.ts` seul pèse 32 tests sur ~130 (puis listes-courses 13, listes-partage 11, listes-envies 10). Une part qui reçoit le kanban plus d'autres gros fichiers déborde, quel que soit le mode de découpage.
-1. **`shardingMode: 'round-robin'`** : NON activé. Il redistribue les fichiers un par un au lieu de blocs contigus, ce qui rééquilibre un peu, mais chaque part verrait d'autres voisins sur son compte (restes d'un test interrompu, rayons, liens de partage, catégories : cf. docs/gotchas.md) ; l'absence de dépendance d'état entre fichiers n'est pas établie, seulement l'absence de `serial`. Gain incertain (le kanban reste un bloc de ~1/4 de la suite).
+1. **`shardingMode: 'round-robin'`** : NON activé. Il redistribue les fichiers un par un au lieu de blocs contigus, ce qui rééquilibre un peu, mais chaque part verrait d'autres voisins sur son compte (restes d'un test interrompu, rayons, liens de partage, catégories : cf. docs/gotchas.md) ; l'absence de dépendance d'état entre fichiers n'est pas établie, seulement l'absence de `serial`. Gain incertain (le kanban reste un bloc de ~1/4 de la suite (kanban scindé en deux fichiers depuis : `todo-kanban.spec.ts` et `todo-kanban-glisser.spec.ts`)).
 2. **6 parts** (`plan` renvoie `[1..6]`, `shard_count` 6, boucle de suppression 1 à 6, `^[1-8]$` déjà admis) : le plus simple, gain probable (~19 min visés). Risques : 6 branches Neon et 6 comptes simultanés, limite de débit Neon Auth (échelonnement de 20 s × 5 = 100 s pour la dernière part, à revoir), 422 de création (voir plus haut), coût de minutes Actions (+50 %, chaque part rejoue installation, build et Chromium, ~5 min).
 3. **Équilibrage par durée** : `e2e-durations.mjs` lit déjà les durées par test ; un script pourrait répartir les FICHIERS (liste passée à Playwright, comme le run ciblé) selon les durées du dernier run nocturne. Le plus efficace (le kanban seul sur une part), mais il demande de conserver les durées entre runs (artefact ou cache) et un plafond de 10 fichiers par part n'est plus valable.
 4. **Scinder `todo-kanban.spec.ts`** en deux fichiers : fait baisser le plafond d'une part sans rien changer au CI ; à faire avant 3.
 Avis : mesurer le prochain run avec les départs échelonnés, puis 6 parts + scission du kanban ; équilibrage par durée seulement si ça ne suffit pas.
+
+## Choix de nuit (suite, 2026-12-01)
+- Cause du 422 confirmée par Antoine : 10 branches max, 5 occupées en permanence. Décision : 2 parts, groupe de concurrence commun `e2e-complet-suite` (`cancel-in-progress: false`, une seule suite à la fois), `todo-kanban.spec.ts` scindé en deux fichiers sans toucher aux tests, délai de 55 min par part (jamais mesuré).
+- Limites assumées : GitHub ne garde qu'un run en attente par groupe, donc un run en attente (cron de nuit, autre PR) peut être remplacé et apparaître « Cancelled » : le relancer. Une étiquette sans rapport posée sur une PR déjà étiquetée relance une suite complète.

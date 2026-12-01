@@ -29,9 +29,10 @@ concurrency:
   # UNE seule suite complète à la fois dans le dépôt (BRAIN-103) : le plan Neon gratuit plafonne le projet à 10
   # branches, dont 5 permanentes ; chaque part en prend une, et au-delà Neon répond 422 (docs/gotchas.md). Les runs
   # suivants attendent, sans annuler celui qui tourne (GitHub n'en garde qu'un en attente, le plus récent).
-  # Exception : un push sur une PR SANS l'étiquette ne lance que des jobs sautés ; groupe par PR pour qu'il ne se
-  # mette pas en file derrière une vraie suite et ne déloge pas un run étiqueté en attente.
-  group: ${{ (github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'e2e-complet')) && format('e2e-complet-sautee-{0}', github.event.pull_request.number) || 'e2e-complet-suite' }}
+  # Un run en attente peut donc être remplacé (cron de nuit, autre PR) : « Cancelled » = à relancer.
+  # Exception : une PR de fork (refusée en 1 min, jamais de secret) ou SANS l'étiquette (jobs sautés) a un groupe
+  # par PR, pour ne pas se mettre en file derrière une vraie suite ni déloger un run étiqueté en attente.
+  group: ${{ (github.event_name == 'pull_request' && (!contains(github.event.pull_request.labels.*.name, 'e2e-complet') || github.event.pull_request.head.repo.full_name != github.repository)) && format('e2e-complet-sautee-{0}', github.event.pull_request.number) || 'e2e-complet-suite' }}
   cancel-in-progress: false
 
 jobs:

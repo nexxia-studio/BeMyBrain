@@ -312,7 +312,7 @@ describe("workflow réutilisable e2e.yml", () => {
     expect(step).not.toMatch(/secrets\./);
   });
 
-  it("branche de part : TTL court (2 h) et délai de 40 min quand la suite est découpée", () => {
+  it("branche de part : TTL court (2 h) et délai de 55 min quand la suite est découpée", () => {
     expect(e2e).toContain(
       "TTL_HOURS: ${{ inputs.create_branch && inputs.shard == 0 && 3 || 2 }}",
     );
@@ -562,7 +562,9 @@ describe("workflow e2e-complet.yml", () => {
       source.indexOf("\njobs:\n"),
     );
 
-    expect(concurrency).toContain("'e2e-complet-suite'");
+    expect(concurrency).toContain(
+      "group: ${{ (github.event_name == 'pull_request' && (!contains(github.event.pull_request.labels.*.name, 'e2e-complet') || github.event.pull_request.head.repo.full_name != github.repository)) && format('e2e-complet-sautee-{0}', github.event.pull_request.number) || 'e2e-complet-suite' }}",
+    );
     expect(concurrency).toContain(
       "!contains(github.event.pull_request.labels.*.name, 'e2e-complet')",
     );
