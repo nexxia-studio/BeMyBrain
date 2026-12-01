@@ -52,7 +52,7 @@ jobs:
   e2e:
     name: E2E (branche Neon éphémère)
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ inputs.suite == 'full' && (inputs.shard > 0 && 40 || 60) || 15 }}
+    timeout-minutes: ${{ inputs.suite == 'full' && (inputs.shard > 0 && 55 || 60) || 15 }}
     steps:
       - name: Refuser une PR de fork
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
@@ -191,7 +191,7 @@ jobs:
           --guest-env DATABASE_GUEST_URL
       # Parts parallèles : départs échelonnés de 20 s (part 1 tout de suite) pour que les inscriptions et les
       # premières connexions ne tombent pas ensemble sur la limite de débit de Neon Auth (429, docs/gotchas.md).
-      # raccourci: délai fixe jamais mesuré avec 4 parts — à réajuster à la première exécution réelle.
+      # raccourci: délai fixe jamais mesuré avec 2 parts — à réajuster à la première exécution réelle.
       - name: Échelonner le départ des parts
         if: inputs.shard > 1
         env:
