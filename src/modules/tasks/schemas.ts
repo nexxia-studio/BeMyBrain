@@ -73,6 +73,18 @@ export const dueTimeSchema = z.iso
   .time({ precision: -1 })
   .describe("Due time, local, 24-hour format HH:MM. Requires a due date.");
 
+/** Filtre client ou catégorie : un uuid, ou `"none"` (sans client, sans catégorie). Un uuid inconnu est ignoré à la lecture. */
+const refFilter = (what: "client" | "category") =>
+  z
+    .union([
+      z.literal("none"),
+      z.uuid().transform((value) => value.toLowerCase()),
+    ])
+    .optional()
+    .describe(
+      `Only tasks of this ${what} (UUID), or "none" for tasks without ${what}. An unknown, archived or other-space ${what} is ignored.`,
+    );
+
 export const listTasksFilterSchema = z.strictObject({
   side: sideSchema
     .optional()
@@ -99,6 +111,8 @@ export const listTasksFilterSchema = z.strictObject({
     .describe(
       "Only tasks due on or before this day, format YYYY-MM-DD. Tasks without a due date are excluded.",
     ),
+  clientId: refFilter("client"),
+  categoryId: refFilter("category"),
   query: z
     .string()
     .trim()
@@ -147,6 +161,8 @@ export const boardFilterSchema = z.strictObject({
     .uuid()
     .optional()
     .describe("Only tasks of this space (UUID). Omit for all spaces."),
+  clientId: refFilter("client"),
+  categoryId: refFilter("category"),
   includeSubtasks: z
     .boolean()
     .default(true)
