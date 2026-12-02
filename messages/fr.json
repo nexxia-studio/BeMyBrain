@@ -167,8 +167,9 @@
     },
     "todoPro": {
       "title": "To-do Pro",
-      "description": "Gère les clients de tes espaces Pro.",
-      "clients": "Clients"
+      "description": "Gère les clients et les catégories de tes espaces Pro.",
+      "clients": "Clients",
+      "categories": "Catégories"
     },
     "account": {
       "title": "Compte"
@@ -267,6 +268,10 @@
       "openTodoKeywords": "tâches liste to-do todo",
       "openTrash": "Corbeille",
       "openTrashKeywords": "tâches supprimées restaurer",
+      "manageClients": "Gérer les clients",
+      "manageClientsKeywords": "clients marques projets réglages",
+      "manageCategories": "Gérer les catégories",
+      "manageCategoriesKeywords": "catégories tâches ordre réglages",
       "switchLocale": {
         "fr": "Passer en français",
         "en": "Passer en anglais"
@@ -496,6 +501,41 @@
     "card": {
       "subtasksOpen": "{count, plural, one {# ouverte} other {# ouvertes}}",
       "subtasksOpenLabel": "{done, plural, one {# sous-tâche terminée} other {# sous-tâches terminées}} sur {total}, {open, plural, one {# encore ouverte} other {# encore ouvertes}}"
+    }
+  },
+  "taskCategories": {
+    "title": "Catégories",
+    "loading": "Chargement des catégories",
+    "error": {
+      "title": "Catégories indisponibles",
+      "body": "Les catégories n'ont pas pu être chargées. Tes tâches sont en sécurité.",
+      "retry": "Réessayer"
+    },
+    "spacesLabel": "Espace",
+    "archivedToggle": "Archivées",
+    "add": "Ajouter une catégorie",
+    "starter": "Créer les catégories de départ",
+    "empty": "Aucune catégorie dans {space}",
+    "emptyActive": "Aucune catégorie active dans {space}",
+    "noSpaces": "Aucun espace Pro pour l'instant.",
+    "archivedMark": "archivée",
+    "listLabel": "Catégories de {space}",
+    "notSaved": "Pas enregistré. Réessaie.",
+    "menu": {
+      "trigger": "Actions pour « {name} »",
+      "moveUp": "Monter",
+      "moveDown": "Descendre",
+      "archive": "Archiver",
+      "unarchive": "Désarchiver"
+    },
+    "sheet": {
+      "createTitle": "Nouvelle catégorie",
+      "editTitle": "Renommer la catégorie",
+      "inSpace": "Espace : {space}",
+      "nameLabel": "Nom",
+      "create": "Créer",
+      "save": "Enregistrer",
+      "unarchive": "Désarchiver {name}"
     }
   },
   "clients": {

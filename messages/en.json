@@ -167,8 +167,9 @@
     },
     "todoPro": {
       "title": "To-do Pro",
-      "description": "Manage the clients of your Pro spaces.",
-      "clients": "Clients"
+      "description": "Manage the clients and categories of your Pro spaces.",
+      "clients": "Clients",
+      "categories": "Categories"
     },
     "account": {
       "title": "Account"
@@ -267,6 +268,10 @@
       "openTodoKeywords": "tasks list to-do todo",
       "openTrash": "Trash",
       "openTrashKeywords": "tasks deleted restore",
+      "manageClients": "Manage clients",
+      "manageClientsKeywords": "clients brands projects settings",
+      "manageCategories": "Manage categories",
+      "manageCategoriesKeywords": "categories tasks order settings",
       "switchLocale": {
         "fr": "Switch to French",
         "en": "Switch to English"
@@ -496,6 +501,41 @@
     "card": {
       "subtasksOpen": "{count} open",
       "subtasksOpenLabel": "{done, plural, one {# subtask done} other {# subtasks done}} out of {total}, {open} still open"
+    }
+  },
+  "taskCategories": {
+    "title": "Categories",
+    "loading": "Loading categories",
+    "error": {
+      "title": "Categories unavailable",
+      "body": "The categories could not be loaded. Your tasks are safe.",
+      "retry": "Try again"
+    },
+    "spacesLabel": "Space",
+    "archivedToggle": "Archived",
+    "add": "Add a category",
+    "starter": "Create the starter categories",
+    "empty": "No categories in {space}",
+    "emptyActive": "No active categories in {space}",
+    "noSpaces": "No Pro space yet.",
+    "archivedMark": "archived",
+    "listLabel": "Categories of {space}",
+    "notSaved": "Not saved. Try again.",
+    "menu": {
+      "trigger": "Actions for “{name}”",
+      "moveUp": "Move up",
+      "moveDown": "Move down",
+      "archive": "Archive",
+      "unarchive": "Unarchive"
+    },
+    "sheet": {
+      "createTitle": "New category",
+      "editTitle": "Rename category",
+      "inSpace": "Space: {space}",
+      "nameLabel": "Name",
+      "create": "Create",
+      "save": "Save",
+      "unarchive": "Unarchive {name}"
     }
   },
   "clients": {
