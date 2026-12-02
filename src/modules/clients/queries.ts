@@ -1,0 +1,173 @@
+import { and, asc, eq } from "drizzle-orm";
+
+import type { UserTx } from "@/db/client";
+import { clients } from "@/db/schema/clients";
+import { contexts } from "@/db/schema/core";
+import { matchName, nameKey } from "@/modules/core/name-key";
+
+import { ClientsError } from "./errors";
+import {
+  clientIdSchema,
+  type ListClientsOptions,
+  listClientsOptionsSchema,
+  parseClientsInput,
+  workspaceIdSchema,
+} from "./schemas";
+
+// Lectures du module clients (ADR-004). workspaceId en premier, transaction de withUserDb (RLS active) en
+// dernier, filtre explicite sur workspaceId en plus de la RLS (ADR-002).
+
+export type Client = {
+  id: string;
+  name: string;
+  contextId: string;
+  parentId: string | null;
+  archived: boolean;
+};
+
+export type ClientListItem = Client & {
+  parentName: string | null;
+  /** Marques actives (les archivées ne comptent pas). */
+  brandCount: number;
+};
+
+/** Un client avec son horodatage d'archivage (interne au module : l'archivage de groupe le compare). */
+export type ClientRecord = Client & { archivedAt: Date | null };
+
+export function parseWorkspace(workspaceId: unknown): string {
+  return parseClientsInput(workspaceIdSchema, workspaceId);
+}
+
+/** Clé de recherche d'un nom saisi : mêmes espaces repliés et même NFC que le nom stocké, puis `nameKey`. */
+export function lookupKey(name: unknown): string {
+  if (typeof name !== "string") throw new ClientsError("invalid_params");
+  return nameKey(name.normalize("NFC").replace(/\s+/gu, " ").trim());
+}
+
+const columns = {
+  id: clients.id,
+  name: clients.name,
+  contextId: clients.contextId,
+  parentId: clients.parentId,
+  archivedAt: clients.archivedAt,
+};
+
+function toRecord(row: {
+  id: string;
+  name: string;
+  contextId: string;
+  parentId: string | null;
+  archivedAt: Date | null;
+}): ClientRecord {
+  return { ...row, archived: row.archivedAt !== null };
+}
+
+/** Client du workspace (archivé compris) ; null si absent. */
+export async function getClient(
+  workspaceId: string,
+  id: string,
+  tx: UserTx,
+): Promise<ClientRecord | null> {
+  const workspace = parseWorkspace(workspaceId);
+  const clientId = parseClientsInput(clientIdSchema, id);
+  const [row] = await tx
+    .select(columns)
+    .from(clients)
+    .where(and(eq(clients.workspaceId, workspace), eq(clients.id, clientId)));
+  return row ? toRecord(row) : null;
+}
+
+/**
+ * Client dont le nom a la même clé (casse et accents ignorés), archivé compris : l'erreur `client_name_taken`
+ * en a besoin. Un seul résultat au plus (unique sur `(workspace_id, name_key)`).
+ */
+export async function getClientByName(
+  workspaceId: string,
+  name: string,
+  tx: UserTx,
+): Promise<ClientRecord | null> {
+  const workspace = parseWorkspace(workspaceId);
+  const key = lookupKey(name);
+  const [row] = await tx
+    .select(columns)
+    .from(clients)
+    .where(and(eq(clients.workspaceId, workspace), eq(clients.nameKey, key)));
+  return row ? toRecord(row) : null;
+}
+
+/** Type d'un espace du workspace ; null si absent. */
+export async function getContextKind(
+  workspaceId: string,
+  contextId: string,
+  tx: UserTx,
+): Promise<"private" | "pro" | null> {
+  const workspace = parseWorkspace(workspaceId);
+  const id = parseClientsInput(clientIdSchema, contextId);
+  const [row] = await tx
+    .select({ kind: contexts.kind })
+    .from(contexts)
+    .where(and(eq(contexts.workspaceId, workspace), eq(contexts.id, id)));
+  if (!row) return null;
+  return row.kind === "pro" ? "pro" : "private";
+}
+
+/**
+ * Clients du workspace, groupés : chaque client sans parent suivi de ses marques, par nom (français).
+ * Archivés exclus par défaut. `query` : mêmes règles que la syntaxe de saisie (`matchName`) ; une marque qui
+ * correspond reste listée même si son parent ne correspond pas (`parentName` dit de qui elle est).
+ */
+// raccourci: lit tous les clients du workspace (ou de l'espace) puis groupe et filtre en JS — à passer en SQL au-delà de quelques centaines de clients.
+export async function listClients(
+  workspaceId: string,
+  options: ListClientsOptions,
+  tx: UserTx,
+): Promise<ClientListItem[]> {
+  const workspace = parseWorkspace(workspaceId);
+  const { contextId, includeArchived, query } = parseClientsInput(
+    listClientsOptionsSchema,
+    options,
+  );
+  const rows = await tx
+    .select(columns)
+    .from(clients)
+    .where(
+      and(
+        eq(clients.workspaceId, workspace),
+        contextId === undefined ? undefined : eq(clients.contextId, contextId),
+      ),
+    )
+    .orderBy(asc(clients.nameKey), asc(clients.id));
+
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const brandCount = new Map<string, number>();
+  for (const r of rows) {
+    if (r.parentId !== null && r.archivedAt === null) {
+      brandCount.set(r.parentId, (brandCount.get(r.parentId) ?? 0) + 1);
+    }
+  }
+  const byName = (a: { name: string }, b: { name: string }) =>
+    a.name.localeCompare(b.name, "fr");
+  const roots = rows.filter(
+    (r) => r.parentId === null || !byId.has(r.parentId),
+  );
+  const ordered = roots
+    .sort(byName)
+    .flatMap((root) => [
+      root,
+      ...rows.filter((r) => r.parentId === root.id).sort(byName),
+    ]);
+
+  return ordered
+    .filter((r) => includeArchived === true || r.archivedAt === null)
+    .filter((r) => query === undefined || matchName(query, r.name) !== null)
+    .map((r) => ({
+      id: r.id,
+      name: r.name,
+      contextId: r.contextId,
+      parentId: r.parentId,
+      archived: r.archivedAt !== null,
+      parentName:
+        r.parentId === null ? null : (byId.get(r.parentId)?.name ?? null),
+      brandCount: brandCount.get(r.id) ?? 0,
+    }));
+}
