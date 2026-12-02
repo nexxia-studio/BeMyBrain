@@ -209,7 +209,7 @@
     - « isolation deux workspaces ».
   - Fini quand : tests verts sur la CI.
 
-- [ ] **8. Tâches : client et catégorie en écriture** [security]
+- [x] **8. Tâches : client et catégorie en écriture** [security]
   - Fichiers : `src/modules/tasks/mutations.ts`, `schemas.ts`, `errors.ts`, `mutations-client.test.ts` (nouveau fichier, découpé par cas pour la CI).
   - `createTask` et `updateTask` acceptent `clientId`/`categoryId` ; la résolution par nom se fait dans les actions, tâche 10. Règles :
     - un client fixe le côté pro et l'espace du client ; `context` différent → `client_context_mismatch` ;
@@ -225,6 +225,7 @@
     - « sous-tâche créée sous une parente Gemology → client Gemology » ;
     - « changer l'espace d'une parente → client et catégories vidés partout ».
   - Fini quand : tests verts sur la CI.
+  - Notes pour la suite : `updateTask` renvoie `TaskDetail & { categoryCleared?: true }` (présent seulement si une catégorie a été vidée par un client d'un autre espace) ; `clientId`/`categoryId` (uuid) acceptés par `createTask` et `updateTask`, la résolution par nom reste à la tâche 10 ; nouveaux codes de `TaskErrorCode` : `client_not_found`, `client_archived`, `client_context_mismatch`, `category_archived`, `category_context_mismatch` (messages et traductions déjà posés). Les erreurs 23503/23514 des contraintes `tasks_client_*` et `tasks_category_*` sont traduites en `client_context_mismatch` / `category_context_mismatch`. Tests de base rouges en local (42P01) : seule la CI les exécute.
 
 - [ ] **9. Tâches : client et catégorie en lecture et en filtre** [security]
   - Fichiers : `src/modules/tasks/queries.ts`, `view.ts`, `queries-client.test.ts`.

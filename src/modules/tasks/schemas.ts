@@ -199,6 +199,18 @@ export const createTaskInputSchema = z
       .describe(
         "Space name, exactly as listed. The task takes the side of the space. Omit for no space, and for a subtask (it follows its parent).",
       ),
+    clientId: z
+      .uuid()
+      .optional()
+      .describe(
+        "Client id (UUID). The task goes to the client's space, on the pro side; context must be omitted or be that space. Refused on a subtask (it follows its parent).",
+      ),
+    categoryId: z
+      .uuid()
+      .optional()
+      .describe(
+        "Task category id (UUID), from the space of the task. Never inherited by a subtask.",
+      ),
     parentId: taskIdSchema
       .optional()
       .describe(
@@ -242,6 +254,20 @@ export const updateTaskInputSchema = z
       .optional()
       .describe(
         "New space name, exactly as listed; the task takes the side of the space. null removes the space. Refused on a subtask.",
+      ),
+    clientId: z
+      .uuid()
+      .nullable()
+      .optional()
+      .describe(
+        "Client id (UUID); null removes the client. A client of another space moves the task and its subtasks to that space and clears their categories. Refused on a subtask.",
+      ),
+    categoryId: z
+      .uuid()
+      .nullable()
+      .optional()
+      .describe(
+        "Task category id (UUID), from the space of the task; null removes the category.",
       ),
     statusCategory: statusCategorySchema.optional(),
     priority: prioritySchema.optional(),
