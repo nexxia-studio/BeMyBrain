@@ -5,7 +5,7 @@ import { clients } from "@/db/schema/clients";
 
 import { ClientsError, pgCodeOf } from "./errors";
 import {
-  getClient,
+  lockClient,
   getClientByName,
   getContextKind,
   parseWorkspace,
@@ -50,7 +50,7 @@ export async function createClient(
 
   let contextId: string;
   if (parsed.parentId !== undefined) {
-    const parent = await getClient(workspace, parsed.parentId, tx);
+    const parent = await lockClient(workspace, parsed.parentId, "share", tx);
     if (!parent) throw new ClientsError("client_not_found");
     if (parent.parentId !== null) throw new ClientsError("client_depth");
     if (parent.archived) throw new ClientsError("client_parent_archived");
@@ -92,8 +92,9 @@ export async function createClient(
     const code = pgCodeOf(error);
     if (code === "23505")
       throw new ClientsError("client_name_taken", { archived: false });
-    // Parent ou espace disparu entre la lecture et l'écriture : la FK composite refuse.
-    if (code === "23503") throw new ClientsError("client_context_mismatch");
+    // Espace passé en Privé entre la lecture et l'écriture (clients_context_fk) : client_private_context.
+    // Le parent est verrouillé (share) : sa FK ne peut plus échouer ici.
+    if (code === "23503") throw new ClientsError("client_private_context");
     throw error;
   }
 }
@@ -111,7 +112,7 @@ export async function renameClient(
   );
   const name = cleanClientName(rawName);
 
-  const existing = await getClient(workspace, id, tx);
+  const existing = await lockClient(workspace, id, "update", tx);
   if (!existing) throw new ClientsError("client_not_found");
   const taken = await getClientByName(workspace, name, tx);
   if (taken && taken.id !== id) throw nameTaken(taken);
