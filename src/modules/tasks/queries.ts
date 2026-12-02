@@ -14,7 +14,9 @@ import {
 
 import type { UserTx } from "@/db/client";
 import { contexts } from "@/db/schema/core";
+import { taskCategories } from "@/db/schema/clients";
 import { tags, taskRelations, tasks, taskTags } from "@/db/schema/tasks";
+import { nameKey } from "@/modules/core/name-key";
 import type { ContextColor } from "@/modules/core/context-colors";
 import {
   contextColorSchema,
@@ -23,9 +25,13 @@ import {
 } from "@/modules/core/schemas";
 import type { Side } from "@/modules/core/sides";
 
+import { TaskError } from "./errors";
 import {
   boardFilterSchema,
+  categoryIdSchema,
   contextNameSchema,
+  listTaskCategoriesOptionsSchema,
+  type ListTaskCategoriesOptions,
   dueDateSchema,
   listTasksFilterSchema,
   openStatusCategories,
@@ -586,4 +592,242 @@ export async function findContextByName(
     .limit(1);
   const row = rows[0];
   return row ? { id: row.id, side: sideSchema.parse(row.kind) } : null;
+}
+
+// Catégories de tâches (spec todo-pro, « task_categories »). Même contrat que le reste du module : workspaceId
+// en premier, transaction de withUserDb en dernier, filtre explicite sur workspaceId en plus de la RLS.
+// Ce fichier est chargé par starter-categories.ts, donc par le seed (tsx) : ni `server-only` ni `next/*` ici.
+
+export type TaskCategory = {
+  id: string;
+  contextId: string;
+  name: string;
+  /** Ordre dans l'espace, à partir de 0. */
+  position: number;
+  archived: boolean;
+};
+
+const categoryColumns = {
+  id: taskCategories.id,
+  contextId: taskCategories.contextId,
+  name: taskCategories.name,
+  position: taskCategories.position,
+  archivedAt: taskCategories.archivedAt,
+};
+
+function toCategory(row: {
+  id: string;
+  contextId: string;
+  name: string;
+  position: number;
+  archivedAt: Date | null;
+}): TaskCategory {
+  return {
+    id: row.id,
+    contextId: row.contextId,
+    name: row.name,
+    position: row.position,
+    archived: row.archivedAt !== null,
+  };
+}
+
+/** Workspace de la session : un uuid, sinon invalid_params avant toute requête. */
+export function parseCategoryWorkspace(workspaceId: unknown): string {
+  return parseTaskInput(uuidSchema, workspaceId);
+}
+
+/** Clé de recherche d'un nom saisi : mêmes espaces repliés et même NFC que le nom stocké, puis `nameKey`. */
+export function categoryLookupKey(name: unknown): string {
+  if (typeof name !== "string") throw new TaskError("invalid_params");
+  return nameKey(
+    name
+      .normalize("NFC")
+      .replace(/\u00AD/gu, "")
+      .replace(/\s+/gu, " ")
+      .trim(),
+  );
+}
+
+/**
+ * Catégories du workspace dans l'ordre : espaces dans leur ordre, puis `position`. Un espace (`contextId`) ou
+ * tous. Archivées exclues par défaut.
+ */
+export async function listTaskCategories(
+  workspaceId: string,
+  options: ListTaskCategoriesOptions,
+  tx: UserTx,
+): Promise<TaskCategory[]> {
+  const workspace = parseCategoryWorkspace(workspaceId);
+  const { contextId, includeArchived } = parseTaskInput(
+    listTaskCategoriesOptionsSchema,
+    options,
+  );
+  const rows = await tx
+    .select(categoryColumns)
+    .from(taskCategories)
+    .innerJoin(
+      contexts,
+      and(
+        eq(contexts.workspaceId, taskCategories.workspaceId),
+        eq(contexts.id, taskCategories.contextId),
+      ),
+    )
+    .where(
+      and(
+        eq(taskCategories.workspaceId, workspace),
+        contextId === undefined
+          ? undefined
+          : eq(taskCategories.contextId, contextId),
+        includeArchived === true
+          ? undefined
+          : isNull(taskCategories.archivedAt),
+      ),
+    )
+    .orderBy(
+      asc(contexts.position),
+      asc(contexts.id),
+      asc(taskCategories.position),
+      asc(taskCategories.id),
+    );
+  return rows.map((r) => toCategory(r));
+}
+
+/** Catégorie du workspace (archivée comprise) ; null si absente. */
+export async function getTaskCategory(
+  workspaceId: string,
+  id: string,
+  tx: UserTx,
+): Promise<TaskCategory | null> {
+  const workspace = parseCategoryWorkspace(workspaceId);
+  const categoryId = parseTaskInput(categoryIdSchema, id);
+  const [row] = await tx
+    .select(categoryColumns)
+    .from(taskCategories)
+    .where(
+      and(
+        eq(taskCategories.workspaceId, workspace),
+        eq(taskCategories.id, categoryId),
+      ),
+    );
+  return row ? toCategory(row) : null;
+}
+
+/** Catégorie lue avec un verrou de ligne (`update` avant de la modifier) ; null si absente. */
+export async function lockTaskCategory(
+  workspaceId: string,
+  id: string,
+  mode: "share" | "update",
+  tx: UserTx,
+): Promise<TaskCategory | null> {
+  const workspace = parseCategoryWorkspace(workspaceId);
+  const categoryId = parseTaskInput(categoryIdSchema, id);
+  const [row] = await tx
+    .select(categoryColumns)
+    .from(taskCategories)
+    .where(
+      and(
+        eq(taskCategories.workspaceId, workspace),
+        eq(taskCategories.id, categoryId),
+      ),
+    )
+    .for(mode);
+  return row ? toCategory(row) : null;
+}
+
+/** Catégorie de cet espace dont le nom a la même clé (archivée comprise) : `category_name_taken` en a besoin. */
+export async function getTaskCategoryByName(
+  workspaceId: string,
+  contextId: string,
+  name: string,
+  tx: UserTx,
+): Promise<TaskCategory | null> {
+  const workspace = parseCategoryWorkspace(workspaceId);
+  const context = parseTaskInput(categoryIdSchema, contextId);
+  const key = categoryLookupKey(name);
+  const [row] = await tx
+    .select(categoryColumns)
+    .from(taskCategories)
+    .where(
+      and(
+        eq(taskCategories.workspaceId, workspace),
+        eq(taskCategories.contextId, context),
+        eq(taskCategories.nameKey, key),
+      ),
+    );
+  return row ? toCategory(row) : null;
+}
+
+/** Type et nom d'un espace du workspace ; null si absent (ou invisible pour la RLS). */
+export async function getCategoryContext(
+  workspaceId: string,
+  contextId: string,
+  tx: UserTx,
+): Promise<{ kind: "private" | "pro"; name: string } | null> {
+  const workspace = parseCategoryWorkspace(workspaceId);
+  const id = parseTaskInput(categoryIdSchema, contextId);
+  const [row] = await tx
+    .select({ kind: contexts.kind, name: contexts.name })
+    .from(contexts)
+    .where(and(eq(contexts.workspaceId, workspace), eq(contexts.id, id)));
+  if (!row) return null;
+  return { kind: row.kind === "pro" ? "pro" : "private", name: row.name };
+}
+
+/**
+ * Verrou d'ordre des catégories d'un espace (verrou consultatif de transaction) : sérialise création,
+ * déplacement et liste de départ, que des verrous de ligne ne couvrent pas (une insertion n'est pas une ligne
+ * existante). Règle : le prendre avant tout verrou de ligne de `task_categories`.
+ */
+export async function lockCategoryOrder(
+  workspaceId: string,
+  contextId: string,
+  tx: UserTx,
+): Promise<void> {
+  const name = `tasks.categories:${parseCategoryWorkspace(workspaceId)}:${parseTaskInput(categoryIdSchema, contextId)}`;
+  await tx.execute(
+    sql`select pg_advisory_xact_lock(hashtextextended(${name}, 0))`,
+  );
+}
+
+/** Toutes les catégories d'un espace (archivées comprises) verrouillées en `update`, par id croissant (ordre stable). */
+export async function lockContextCategories(
+  workspaceId: string,
+  contextId: string,
+  tx: UserTx,
+): Promise<TaskCategory[]> {
+  const workspace = parseCategoryWorkspace(workspaceId);
+  const context = parseTaskInput(categoryIdSchema, contextId);
+  const rows = await tx
+    .select(categoryColumns)
+    .from(taskCategories)
+    .where(
+      and(
+        eq(taskCategories.workspaceId, workspace),
+        eq(taskCategories.contextId, context),
+      ),
+    )
+    .orderBy(asc(taskCategories.id))
+    .for("update");
+  return rows.map(toCategory);
+}
+
+/** Nombre de catégories d'un espace, archivées comprises. */
+export async function countTaskCategories(
+  workspaceId: string,
+  contextId: string,
+  tx: UserTx,
+): Promise<number> {
+  const workspace = parseCategoryWorkspace(workspaceId);
+  const context = parseTaskInput(categoryIdSchema, contextId);
+  const rows = await tx
+    .select({ id: taskCategories.id })
+    .from(taskCategories)
+    .where(
+      and(
+        eq(taskCategories.workspaceId, workspace),
+        eq(taskCategories.contextId, context),
+      ),
+    )
+    .limit(1);
+  return rows.length;
 }

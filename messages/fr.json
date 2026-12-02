@@ -283,7 +283,13 @@
       "has_trashed_subtasks": "Cette tâche a une sous-tâche à la corbeille. Restaure-la, puis détache-la : la corbeille ne se vide pas.",
       "cross_side_parent": "La tâche parente est de l'autre côté. Choisis une parente du même côté.",
       "cross_side_relation": "Ces deux tâches ne sont pas du même côté (Privé, Pro). Choisis une tâche du même côté.",
-      "relation_conflict": "Un blocage existe déjà dans l'autre sens entre ces deux tâches : une tâche ne bloque pas celle qui la bloque. Retire-le d'abord."
+      "relation_conflict": "Un blocage existe déjà dans l'autre sens entre ces deux tâches : une tâche ne bloque pas celle qui la bloque. Retire-le d'abord.",
+      "category_not_found": "Cette catégorie n'existe plus. Recharge la page.",
+      "category_name_taken": "Une catégorie de cet espace porte déjà ce nom.",
+      "category_private_context": "Les catégories n'existent que dans un espace Pro.",
+      "category_name_too_long": "Le nom d'une catégorie tient en 40 caractères au plus.",
+      "no_starter_categories": "Cet espace n'a pas de liste de départ. Ajoute tes catégories une par une.",
+      "category_busy": "Une autre modification touchait ces catégories en même temps. Réessaie."
     },
     "picker": {
       "label": "Chercher une tâche",
