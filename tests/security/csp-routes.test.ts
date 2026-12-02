@@ -4,9 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import nextConfig from "../../next.config";
 import proxy from "../../src/proxy";
-import {
-  contentSecurityPolicy,
-} from "../../src/lib/security-headers";
+import { contentSecurityPolicy } from "../../src/lib/security-headers";
 
 const ORIGIN = "http://localhost:3000";
 const TOKEN = "Zm9vYmFyYmF6cXV4Zm9vYmFyYmF6cXV4Zm9vYmFyYmF";

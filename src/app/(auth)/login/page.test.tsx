@@ -106,7 +106,7 @@ describe("/login (QA-2)", () => {
 
       const run = renderPage({ next });
 
-      await expect(run).rejects.toThrow(/^REDIRECT:/);
+      await expect(run).rejects.toThrow(`REDIRECT:${next}`);
       expect(screen.queryByTestId("full-reload")).toBeNull();
     },
   );
