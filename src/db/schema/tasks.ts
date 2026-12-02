@@ -17,6 +17,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
+import { clients, taskCategories } from "./clients";
 import { appBackend, contexts, workspaces } from "./core";
 
 // To-do unifiée, tranche 1 (spec docs/features/todo-unifiee/spec.md, migration drizzle/0006_tasks.sql).
@@ -52,6 +53,10 @@ export const tasks = pgTable(
     // Clé d'ordre fractionnaire du tableau, par workspace et par catégorie. COLLATE "C" en base (0008,
     // Drizzle ne l'exprime pas) : comparée octet par octet. NULL = tâche jamais placée à la main.
     sortKey: text("sort_key"),
+    // 0018 (to-do Pro). Client et catégorie de l'espace de la tâche : FK composites sur context_id (la base
+    // refuse un client ou une catégorie d'un autre espace), CHECK contre le trou du MATCH SIMPLE.
+    clientId: uuid("client_id"),
+    categoryId: uuid("category_id"),
     // Posé par la base, hors GRANT de l'app.
     createdBy: uuid("created_by")
       .notNull()
@@ -81,6 +86,34 @@ export const tasks = pgTable(
       columns: [t.workspaceId, t.parentId, t.side],
       foreignColumns: [t.workspaceId, t.id, t.side],
     }),
+    foreignKey({
+      name: "tasks_client_fk",
+      columns: [t.workspaceId, t.clientId, t.contextId],
+      foreignColumns: [clients.workspaceId, clients.id, clients.contextId],
+    }),
+    foreignKey({
+      name: "tasks_category_fk",
+      columns: [t.workspaceId, t.categoryId, t.contextId],
+      foreignColumns: [
+        taskCategories.workspaceId,
+        taskCategories.id,
+        taskCategories.contextId,
+      ],
+    }),
+    index("tasks_workspace_client_idx")
+      .on(t.workspaceId, t.clientId)
+      .where(sql`deleted_at is null`),
+    index("tasks_workspace_category_idx")
+      .on(t.workspaceId, t.categoryId)
+      .where(sql`deleted_at is null`),
+    check(
+      "tasks_client_context_check",
+      sql`${t.clientId} is null or ${t.contextId} is not null`,
+    ),
+    check(
+      "tasks_category_context_check",
+      sql`${t.categoryId} is null or ${t.contextId} is not null`,
+    ),
     index("tasks_workspace_side_status_idx")
       .on(t.workspaceId, t.side, t.statusCategory)
       .where(sql`deleted_at is null`),
