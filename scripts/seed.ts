@@ -11,7 +11,6 @@ import { contexts, workspaceMembers, workspaces } from "../src/db/schema/core";
 import { parseEnv, type EnvSource } from "../src/db/parse-env";
 import { assertNotProductionTarget } from "../src/db/production-guard";
 import { loadEnvFileIfPresent } from "../src/lib/load-env-file";
-import { TaskError } from "../src/modules/tasks/errors";
 import { createStarterCategories } from "../src/modules/tasks/starter-categories";
 
 export const DEFAULT_WORKSPACE_NAME = "BeMyBrain";
@@ -36,7 +35,8 @@ export type SeedTransaction = <T>(
 
 /**
  * Retrouve le workspace dont `ownerUserId` est owner, sinon le crée avec son appartenance owner
- * et les contextes par défaut. Rejouable : un second passage ne crée ni ne modifie rien.
+ * et les contextes par défaut. Rejouable : un second passage ne recrée pas le workspace ; il pose seulement les catégories de départ
+ * manquantes d'un espace pro qui n'en a aucune.
  * Les contextes ne sont posés qu'à la création du workspace : un contexte renommé, réordonné
  * ou supprimé par l'utilisateur n'est jamais recréé ni remis en place.
  */
@@ -105,7 +105,9 @@ async function seedStarterCategories(
     try {
       await createStarterCategories(workspaceId, id, tx);
     } catch (error) {
-      if (error instanceof TaskError && error.code === "no_starter_categories")
+      if (
+        (error as { code?: unknown } | null)?.code === "no_starter_categories"
+      )
         continue;
       throw error;
     }
