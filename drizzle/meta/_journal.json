@@ -127,6 +127,13 @@
       "when": 1796228441756,
       "tag": "0017_clients_task_categories",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796228901086,
+      "tag": "0018_tasks_client_category",
+      "breakpoints": true
     }
   ]
 }
