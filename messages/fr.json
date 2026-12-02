@@ -489,6 +489,15 @@
       },
       "due": "Échéance",
       "tags": "Tags",
+      "client": {
+        "label": "Client",
+        "followsParent": "Suit la tâche parente",
+        "archived": "{name} (archivé)"
+      },
+      "category": {
+        "label": "Catégorie",
+        "archived": "{name} (archivé)"
+      },
       "updateFailed": "Modification non enregistrée. Réessaie.",
       "subtasks": {
         "title": "Sous-tâches",
