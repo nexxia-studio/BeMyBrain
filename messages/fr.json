@@ -363,6 +363,34 @@
         "loading": "Chargement des tags…",
         "loadFailed": "Tags non chargés. Tu peux en créer.",
         "limit": "{max} tags au plus."
+      },
+      "client": {
+        "label": "Client",
+        "none": "Aucun",
+        "menuLabel": "Client : {current}",
+        "search": "Chercher un client",
+        "recent": "Récents",
+        "create": "Créer le client « {name} » dans {space}",
+        "createFailed": "Client non créé. Réessaie.",
+        "loading": "Chargement des clients…",
+        "loadFailed": "Clients non chargés. Tu peux en créer.",
+        "noMatch": "Aucun client « {name} »"
+      },
+      "category": {
+        "label": "Catégorie",
+        "none": "Aucune",
+        "menuLabel": "Catégorie : {current}",
+        "search": "Chercher une catégorie",
+        "create": "Créer la catégorie « {name} » dans {space}",
+        "createFailed": "Catégorie non créée. Réessaie.",
+        "loading": "Chargement des catégories…",
+        "loadFailed": "Catégories non chargées. Tu peux en créer.",
+        "noMatch": "Aucune catégorie « {name} »"
+      },
+      "notice": {
+        "proSpace": "Tâche côté Pro · {space}",
+        "categoryRemoved": "Catégorie retirée : elle appartient à {space}",
+        "clientRemoved": "Client retiré : il appartient à {space}"
       }
     },
     "view": {
