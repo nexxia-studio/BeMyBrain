@@ -230,8 +230,10 @@ export async function setClientParent(
         return view({ ...client, parentId });
       } catch (error) {
         // clients_parent_fk (même espace) : jamais attendu, le parent est verrouillé.
-        if (pgCodeOf(error) === "23503")
-          throw new ClientsError("client_context_mismatch");
+        const code = pgCodeOf(error);
+        if (code === "23503") throw new ClientsError("client_context_mismatch");
+        // CHECK (clients_parent_check…) : son detail peut porter le nom, jamais propagé.
+        if (code === "23514") throw new ClientsError("invalid_params");
         throw error;
       }
     }
@@ -250,25 +252,27 @@ export async function archiveClient(
 ): Promise<Client> {
   const workspace = parseWorkspace(workspaceId);
   const clientId = parseClientsInput(clientIdSchema, id);
-  const client = await lockClient(workspace, clientId, "update", tx);
-  if (!client) throw new ClientsError("client_not_found");
-  if (client.archived) return view(client);
+  return guardDeadlock(async () => {
+    const client = await lockClient(workspace, clientId, "update", tx);
+    if (!client) throw new ClientsError("client_not_found");
+    if (client.archived) return view(client);
 
-  // Un seul UPDATE : le client et ses marques actives. Le verrou `update` du parent bloque tout rattachement
-  // de marque concurrent (setClientParent, createClient prennent `share` sur lui).
-  const rows = await tx
-    .update(clients)
-    .set({ archivedAt: sql`now()` })
-    .where(
-      and(
-        eq(clients.workspaceId, workspace),
-        sql`(${clients.id} = ${clientId}::uuid or (${clients.parentId} = ${clientId}::uuid and ${clients.archivedAt} is null))`,
-      ),
-    )
-    .returning({ id: clients.id });
-  if (!rows.some((r) => r.id === clientId))
-    throw new ClientsError("client_not_found");
-  return view({ ...client, archived: true });
+    // Un seul UPDATE : le client et ses marques actives. Le verrou `update` du parent bloque tout rattachement
+    // de marque concurrent (setClientParent, createClient prennent `share` sur lui).
+    const rows = await tx
+      .update(clients)
+      .set({ archivedAt: sql`now()` })
+      .where(
+        and(
+          eq(clients.workspaceId, workspace),
+          sql`(${clients.id} = ${clientId}::uuid or (${clients.parentId} = ${clientId}::uuid and ${clients.archivedAt} is null))`,
+        ),
+      )
+      .returning({ id: clients.id });
+    if (!rows.some((r) => r.id === clientId))
+      throw new ClientsError("client_not_found");
+    return view({ ...client, archived: true });
+  });
 }
 
 /**
