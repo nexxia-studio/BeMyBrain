@@ -1,20 +1,23 @@
 "use server";
 
 import { requireSessionWithToken } from "@/lib/session";
+
 import {
   TASK_ERROR_MESSAGES,
   type TaskErrorCode,
 } from "@/modules/tasks/errors";
 
-import { runWebAction } from "../web-action";
+import { runScreenAction } from "../screen-action";
 
 /**
- * Issue renvoyée aux écrans. `code` : seulement un code traduit par `tasks.errors.*` (codes de
- * `TaskError`) ; tout autre refus (`unknown_action`, `missing_context`, codes d'un autre module,
- * `invalid_error_code`) et toute panne → `{ ok: false }` sans code, message générique côté écran.
+ * Issue renvoyée aux écrans de tâches. `code` : seulement un code traduit par `tasks.errors.*` (codes de
+ * `TaskError`, y compris pour un client ou une catégorie désignés par nom) ; tout autre refus et toute panne
+ * → `{ ok: false }` sans code, message générique côté écran. `archived` et `id` : nom de catégorie pris par
+ * une archivée. Les codes de `ClientsError` sortent par les actions de `settings/clients/` (`ScreenErrorCode`).
  */
 export type AppActionResult =
-  { ok: true; result: unknown } | { ok: false; code?: TaskErrorCode };
+  | { ok: true; result: unknown }
+  | { ok: false; code?: TaskErrorCode; archived?: boolean; id?: string };
 
 function isTaskErrorCode(code: string): code is TaskErrorCode {
   return Object.hasOwn(TASK_ERROR_MESSAGES, code);
@@ -31,15 +34,14 @@ export async function runAppAction(
   params: unknown,
 ): Promise<AppActionResult> {
   const { session, token } = await requireSessionWithToken();
-  const outcome = await runWebAction(
+  const outcome = await runScreenAction(
     token,
     session.workspaceId,
-    "app",
     name,
     params,
   );
   if (outcome.ok) return outcome;
-  return outcome.code !== undefined && isTaskErrorCode(outcome.code)
-    ? { ok: false, code: outcome.code }
-    : { ok: false };
+  if (outcome.code === undefined || !isTaskErrorCode(outcome.code))
+    return { ok: false };
+  return { ...outcome, code: outcome.code };
 }
