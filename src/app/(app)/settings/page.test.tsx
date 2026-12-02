@@ -122,7 +122,7 @@ describe("page Réglages", () => {
     ).toBe(true);
   });
 
-  it("propose la section To-do Pro avec un lien vers Clients", async () => {
+  it("propose la section To-do Pro avec les liens vers Clients et Catégories", async () => {
     await renderPage();
 
     const section = screen.getByRole("region", { name: "To-do Pro" });
@@ -132,5 +132,10 @@ describe("page Réglages", () => {
         .getByRole("link", { name: "Clients" })
         .getAttribute("href"),
     ).toBe("/settings/clients");
+    expect(
+      within(section)
+        .getByRole("link", { name: "Catégories" })
+        .getAttribute("href"),
+    ).toBe("/settings/categories");
   });
 });

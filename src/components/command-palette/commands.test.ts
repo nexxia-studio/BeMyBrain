@@ -104,7 +104,24 @@ describe("commandes de la palette", () => {
     expect(params("en")).toEqual([{ locale: "fr" }]);
   });
 
-  it("propose les commandes Nouvelle tâche, Ouvrir la to-do et Corbeille, en premier groupe", () => {
+  it("commandes de palette vers les deux écrans de gestion", () => {
+    const commands = commandsFor()
+      .flatMap((g) => g.commands)
+      .filter((c) => c.kind === "navigate" && c.href.startsWith("/settings/"));
+
+    expect(
+      commands.map((c) => [c.kind === "navigate" && c.href, c.labelKey]),
+    ).toEqual([
+      ["/settings/clients", "manageClients"],
+      ["/settings/categories", "manageCategories"],
+    ]);
+    expect(commands.map((c) => c.keywordsKey)).toEqual([
+      "manageClientsKeywords",
+      "manageCategoriesKeywords",
+    ]);
+  });
+
+  it("propose les commandes Nouvelle tâche, Ouvrir la to-do, Corbeille et les deux écrans de gestion, en premier groupe", () => {
     const groups = commandsFor();
 
     expect(groups[0].value).toBe("tasks");
@@ -118,6 +135,8 @@ describe("commandes de la palette", () => {
       ["quickAdd", "newTask", false],
       ["navigate", "openTodo", "/tasks"],
       ["navigate", "openTrash", "/trash"],
+      ["navigate", "manageClients", "/settings/clients"],
+      ["navigate", "manageCategories", "/settings/categories"],
     ]);
   });
 
