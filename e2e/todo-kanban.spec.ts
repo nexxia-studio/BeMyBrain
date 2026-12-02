@@ -65,6 +65,10 @@ test.use({ locale: "fr-FR" });
 // plus long (sous-tâches, options, rechargements), au-delà du délai par défaut de 30 s ; 60 s laissent de la marge
 // sans masquer un test qui dérive.
 test.describe.configure({ timeout: 60_000 });
+// BRAIN-102 : quatre tests de ce fichier échouent à chaque tentative ; avec les nouvelles tentatives de la suite
+// complète, la part dépassait le délai du job. Pas de nouvelle tentative ici. À RETIRER (cette ligne) quand BRAIN-102
+// est réglé.
+test.describe.configure({ retries: 0 });
 
 test.beforeEach(async () => {
   created.length = 0;
