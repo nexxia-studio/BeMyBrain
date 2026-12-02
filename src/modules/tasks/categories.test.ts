@@ -283,12 +283,12 @@ describe("moveTaskCategory", () => {
     expect(await names(other)).toEqual(["Admin", "SEO"]);
   });
 
-  it("deux déplacements simultanés : positions toujours distinctes", async () => {
+  it("deux déplacements simultanés : les deux réussissent, ordre [B, C, A] ou [A, B, C]", async () => {
     await create(other, "A");
     const b = await create(other, "B");
     const c = await create(other, "C");
 
-    await Promise.all([
+    const results = await Promise.all([
       codeOf(
         db.asUser(f.userA, (tx) =>
           moveTaskCategory(f.workspaceA, { id: b.id, direction: "up" }, tx),
@@ -301,11 +301,28 @@ describe("moveTaskCategory", () => {
       ),
     ]);
 
+    expect(results).toEqual(["ok", "ok"]);
+    const order = (await names(other)).join("");
+    expect(["BCA", "ABC"]).toContain(order);
     const { rows } = await owner.query<{ position: number }>(
       "select position from task_categories where workspace_id = $1 and context_id = $2 order by position",
       [f.workspaceA, other],
     );
     expect(rows.map((r) => r.position)).toEqual([0, 1, 2]);
+  });
+
+  it("sans espace, la liste ne rend que les catégories des espaces pro", async () => {
+    await create(other, "SEO");
+    await owner.query(
+      "insert into task_categories (workspace_id, context_id, name, position) values ($1, $2, 'Privée', 0)",
+      [f.workspaceA, f.contextA],
+    );
+
+    const all = await db.asUser(f.userA, (tx) =>
+      listTaskCategories(f.workspaceA, {}, tx),
+    );
+
+    expect(all.map((c) => c.name)).toEqual(["SEO"]);
   });
 
   it("catégorie inconnue : category_not_found", async () => {
