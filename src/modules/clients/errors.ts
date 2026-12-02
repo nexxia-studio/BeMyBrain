@@ -18,7 +18,9 @@ export type ClientsErrorCode =
   /** Un client n'existe que dans un espace Pro. */
   | "client_private_context"
   /** Espace absent du workspace. */
-  | "context_not_found";
+  | "context_not_found"
+  /** Écriture concurrente sur les mêmes clients (interblocage 40P01 ou client déplacé pendant l'écriture) : réessayer. */
+  | "client_busy";
 
 /** Détail d'un `client_name_taken` : jamais le nom, seulement l'identifiant d'un client archivé. */
 export type NameTakenDetail = { archived: boolean; id?: string };
@@ -57,6 +59,8 @@ export const CLIENTS_ERROR_MESSAGES: Record<ClientsErrorCode, string> = {
     "Clients only exist in a Pro space. Choose a Pro space.",
   context_not_found:
     "No space has this id. List the spaces and use one of their ids.",
+  client_busy:
+    "Another change touched these clients at the same time. Try again.",
 };
 
 export { pgCodeOf } from "@/modules/categories/errors";
