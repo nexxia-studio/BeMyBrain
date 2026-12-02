@@ -1,4 +1,4 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 
 import type { UserTx } from "@/db/client";
 import { taskCategories } from "@/db/schema/clients";
@@ -6,13 +6,12 @@ import { cleanText } from "@/modules/core/clean-text";
 
 import { TaskError } from "./errors";
 import {
+  categoryColumns,
   getCategoryContext,
   getTaskCategory,
   getTaskCategoryByName,
-  lockCategoryOrder,
-  lockContextCategories,
-  lockTaskCategory,
   parseCategoryWorkspace,
+  toCategory,
   type TaskCategory,
 } from "./queries";
 import {
@@ -44,6 +43,68 @@ function pgCodeOf(error: unknown): string | undefined {
     if (typeof code === "string" && SQLSTATE.test(code)) return code;
   }
   return undefined;
+}
+
+// Verrous (écritures seulement : ils vivent ici, queries.ts reste la surface de lecture, ADR-004).
+
+/** Catégorie lue avec un verrou de ligne (`update` avant de la modifier) ; null si absente. */
+export async function lockTaskCategory(
+  workspaceId: string,
+  id: string,
+  mode: "share" | "update",
+  tx: UserTx,
+): Promise<TaskCategory | null> {
+  const workspace = parseCategoryWorkspace(workspaceId);
+  const categoryId = parseTaskInput(categoryIdSchema, id);
+  const [row] = await tx
+    .select(categoryColumns)
+    .from(taskCategories)
+    .where(
+      and(
+        eq(taskCategories.workspaceId, workspace),
+        eq(taskCategories.id, categoryId),
+      ),
+    )
+    .for(mode);
+  return row ? toCategory(row) : null;
+}
+
+/**
+ * Verrou d'ordre des catégories d'un espace (verrou consultatif de transaction) : sérialise création,
+ * déplacement et liste de départ, que des verrous de ligne ne couvrent pas (une insertion n'est pas une ligne
+ * existante). Règle : le prendre avant tout verrou de ligne de `task_categories`.
+ */
+export async function lockCategoryOrder(
+  workspaceId: string,
+  contextId: string,
+  tx: UserTx,
+): Promise<void> {
+  const name = `tasks.categories:${parseCategoryWorkspace(workspaceId)}:${parseTaskInput(categoryIdSchema, contextId)}`;
+  await tx.execute(
+    sql`select pg_advisory_xact_lock(hashtextextended(${name}, 0))`,
+  );
+}
+
+/** Toutes les catégories d'un espace (archivées comprises) verrouillées en `update`, par id croissant (ordre stable). */
+export async function lockContextCategories(
+  workspaceId: string,
+  contextId: string,
+  tx: UserTx,
+): Promise<TaskCategory[]> {
+  const workspace = parseCategoryWorkspace(workspaceId);
+  const context = parseTaskInput(categoryIdSchema, contextId);
+  const rows = await tx
+    .select(categoryColumns)
+    .from(taskCategories)
+    .where(
+      and(
+        eq(taskCategories.workspaceId, workspace),
+        eq(taskCategories.contextId, context),
+      ),
+    )
+    .orderBy(asc(taskCategories.id))
+    .for("update");
+  return rows.map(toCategory);
 }
 
 /** Nom saisi nettoyé (NFC, espaces réduits, caractères invisibles refusés), 1 à 40 caractères. */
@@ -134,6 +195,8 @@ async function create(
       throw new TaskError("category_name_taken", { archived: false });
     // Espace supprimé entre la lecture et l'écriture (task_categories_context_fk).
     if (code === "23503") throw new TaskError("context_not_found");
+    // CHECK (nom, position) : son detail peut porter le nom, jamais propagé.
+    if (code === "23514") throw new TaskError("invalid_params");
     throw error;
   }
 }
@@ -171,6 +234,7 @@ async function rename(
   } catch (error) {
     if (pgCodeOf(error) === "23505")
       throw new TaskError("category_name_taken", { archived: false });
+    if (pgCodeOf(error) === "23514") throw new TaskError("invalid_params");
     throw error;
   }
 }

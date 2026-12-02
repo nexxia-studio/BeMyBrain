@@ -4,7 +4,7 @@ import type { UserTx } from "@/db/client";
 import { clients } from "@/db/schema/clients";
 import { contexts } from "@/db/schema/core";
 import { tasks } from "@/db/schema/tasks";
-import { matchName, nameKey } from "@/modules/core/name-key";
+import { lookupKey as foldName, matchName } from "@/modules/core/name-key";
 import { uuidSchema } from "@/modules/core/schemas";
 
 import { ClientsError } from "./errors";
@@ -39,16 +39,10 @@ export function parseWorkspace(workspaceId: unknown): string {
   return parseClientsInput(uuidSchema, workspaceId);
 }
 
-/** Clé de recherche d'un nom saisi : mêmes espaces repliés et même NFC que le nom stocké, puis `nameKey`. */
+/** Clé de recherche d'un nom saisi (voir core/name-key) ; une valeur qui n'est pas une chaîne est refusée. */
 export function lookupKey(name: unknown): string {
   if (typeof name !== "string") throw new ClientsError("invalid_params");
-  return nameKey(
-    name
-      .normalize("NFC")
-      .replace(/\u00AD/gu, "")
-      .replace(/\s+/gu, " ")
-      .trim(),
-  );
+  return foldName(name);
 }
 
 const columns = {
