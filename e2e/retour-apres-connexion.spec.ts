@@ -10,8 +10,12 @@ test.use({ storageState: { cookies: [], origins: [] }, locale: "fr-FR" });
 
 const AUTH_COOKIES = /^__Secure-neon-auth\./;
 
-// Pages /lists/* dont la CSP admet les images distantes (`img-src https:`). BRAIN-100 y ajoutera Courses et Bucket.
-const REMOTE_IMAGE_LIST_PAGES = ["/lists/wishlist"];
+// Pages /lists/* : une seule CSP pour toute la section, `img-src https:` comprise (listes-navigation).
+const REMOTE_IMAGE_LIST_PAGES = [
+  "/lists/shopping",
+  "/lists/wishlist",
+  "/lists/bucket",
+];
 
 test.beforeEach(async ({ context }) => {
   await context.clearCookies();

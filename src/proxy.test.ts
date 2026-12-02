@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 
+import { CSP_SECTION_HEADER } from "./lib/csp-section";
 import { CSP_NONCE_MARKER_HEADER } from "./lib/security-headers";
 import proxy, { config } from "./proxy";
 
@@ -345,6 +346,76 @@ describe("politique de sécurité du contenu posée par le proxy", () => {
     expect(
       response.headers.get(`x-middleware-request-${CSP_NONCE_MARKER_HEADER}`),
     ).toBe(nonce);
+  });
+
+  describe("marqueur de section transmis au rendu", () => {
+    const forgedRequest = (path: string, value: string, cookie?: string) =>
+      new NextRequest(new URL(path, ORIGIN), {
+        headers: { [CSP_SECTION_HEADER]: value, ...(cookie ? { cookie } : {}) },
+      });
+    const forRender = (response: Response) =>
+      response.headers.get(`x-middleware-request-${CSP_SECTION_HEADER}`);
+
+    const stubValidSession = () =>
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () =>
+          Response.json({
+            session: {
+              id: "s1",
+              token: "opaque",
+              userId: "dc42fa70-09a7-4038-a3bb-f61dda854910",
+              expiresAt: "2099-01-01T00:00:00.000Z",
+              createdAt: "2026-11-12T00:00:00.000Z",
+              updatedAt: "2026-11-12T00:00:00.000Z",
+            },
+            user: {
+              id: "dc42fa70-09a7-4038-a3bb-f61dda854910",
+              createdAt: "2026-11-12T00:00:00.000Z",
+              updatedAt: "2026-11-12T00:00:00.000Z",
+            },
+          }),
+        ),
+      );
+
+    it("écrase une valeur `lists` forgée par le client sur une page ordinaire : `default`", async () => {
+      const response = await proxy(forgedRequest("/login", "lists"));
+
+      expect(forRender(response)).toBe("default");
+    });
+
+    it("écrase une valeur forgée par le client sur une URL à extension : `default`", async () => {
+      const response = await proxy(forgedRequest("/lists/x.png", "lists"));
+
+      expect(forRender(response)).toBe("default");
+    });
+
+    it("pose `lists` sur /lists/shopping connecté, et `default` si le client forge `default`", async () => {
+      stubValidSession();
+
+      const response = await proxy(
+        forgedRequest("/lists/shopping", "default", `${SESSION_COOKIE}=opaque`),
+      );
+
+      expect(forRender(response)).toBe("lists");
+    });
+
+    it("écrase `lists` forgé sur /dashboard avec une session valide : `default`", async () => {
+      stubValidSession();
+
+      const response = await proxy(
+        forgedRequest("/dashboard", "lists", `${SESSION_COOKIE}=opaque`),
+      );
+
+      expect(forRender(response)).toBe("default");
+    });
+
+    it("retire une valeur forgée sur la page invitée /l/<jeton>", async () => {
+      const response = await proxy(forgedRequest("/l/abc123", "lists"));
+
+      expect(isAllowed(response)).toBe(true);
+      expect(forRender(response)).toBeNull();
+    });
   });
 
   function connectSrc(policy: string | null) {

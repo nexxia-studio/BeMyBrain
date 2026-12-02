@@ -15,12 +15,23 @@ const linkRendered = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/preferences", () => ({ readSide }));
 vi.mock("next/navigation", () => ({ redirect, usePathname }));
-// `/lists/wishlist` porte sa propre CSP : y entrer par une navigation côté client garderait celle du document
-// d'origine (docs/gotchas.md). Le contrôle segmenté ne doit donc jamais passer par `next/link`.
+// Toute la section /lists/* a la même CSP (ADR-011, amendement du 2026-12-02) : le contrôle segmenté passe
+// par `next/link`, sans rechargement. Le mock rend un <a> marqué pour distinguer le lien client d'un <a> simple.
 vi.mock("next/link", () => ({
-  default: () => {
+  default: ({
+    href,
+    children,
+    ...props
+  }: {
+    href: string;
+    children: React.ReactNode;
+  }) => {
     linkRendered();
-    return null;
+    return (
+      <a href={href} data-client-link="" {...props}>
+        {children}
+      </a>
+    );
   },
 }));
 
@@ -56,7 +67,7 @@ describe("layout de /lists", () => {
     expect(redirect).toHaveBeenCalledWith("/dashboard");
   });
 
-  it("les trois segments mènent aux trois routes, par de simples liens <a>", async () => {
+  it("les trois segments mènent aux trois routes, par des liens côté client", async () => {
     const nav = await renderLayout("/lists/shopping");
 
     const links = within(nav).getAllByRole("link");
@@ -65,8 +76,8 @@ describe("layout de /lists", () => {
       ["Wishlist", "/lists/wishlist"],
       ["Bucket List", "/lists/bucket"],
     ]);
-    expect(links.every((a) => a.tagName === "A")).toBe(true);
-    expect(linkRendered).not.toHaveBeenCalled();
+    expect(links.every((a) => a.hasAttribute("data-client-link"))).toBe(true);
+    expect(linkRendered).toHaveBeenCalledTimes(3);
   });
 
   it.each([

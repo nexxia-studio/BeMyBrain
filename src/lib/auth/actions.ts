@@ -3,7 +3,7 @@
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 
-import { isWishlistPath } from "@/lib/security-headers";
+import { cspSection } from "@/lib/csp-section";
 import { syncSessionLocale } from "@/lib/session";
 
 import { appOrigin, returnPath } from "./return-path";
@@ -92,9 +92,10 @@ export async function signIn(
   await syncSessionLocale();
   // Page d'origine (session expirée, QA-1) : `next` vient du client, revalidé ici (chemin interne seul).
   const next = returnPath(field(formData, "next"), appOrigin(await headers()));
-  // Wishlist : CSP propre à la route (`img-src https:`), fixée par document. Le chemin rendu au client vient
-  // de `returnPath` seulement (jamais du `next` brut) ; le client recharge la page (unstable_rethrow inutile ici).
-  if (next && isWishlistPath(next)) return { reload: next };
+  // Section /lists/* : CSP propre à la section (`img-src https:`, Ably), fixée par document. Le chemin rendu
+  // au client vient de `returnPath` seulement (jamais du `next` brut) ; le client recharge la page
+  // (unstable_rethrow inutile ici).
+  if (next && cspSection(next) === "lists") return { reload: next };
   redirect(next ?? HOME_PATH);
 }
 
