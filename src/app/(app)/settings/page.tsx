@@ -74,12 +74,22 @@ export default async function SettingsPage() {
               {t("todoPro.description")}
             </p>
           </div>
-          {/* Le lien Catégories s'ajoute ici à la tâche 14. */}
           <Link
             href="/settings/clients"
             className="flex min-h-11 items-center justify-between rounded-lg bg-row px-3.5 text-body text-foreground outline-none hover:bg-pill-track focus-visible:outline-2 focus-visible:outline-ring"
           >
             {t("todoPro.clients")}
+            <ChevronRight
+              aria-hidden="true"
+              className="size-4.5 text-muted-foreground"
+              strokeWidth={2}
+            />
+          </Link>
+          <Link
+            href="/settings/categories"
+            className="flex min-h-11 items-center justify-between rounded-lg bg-row px-3.5 text-body text-foreground outline-none hover:bg-pill-track focus-visible:outline-2 focus-visible:outline-ring"
+          >
+            {t("todoPro.categories")}
             <ChevronRight
               aria-hidden="true"
               className="size-4.5 text-muted-foreground"
