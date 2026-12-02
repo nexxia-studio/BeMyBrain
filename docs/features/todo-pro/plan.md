@@ -151,6 +151,7 @@
   - Notes pour la suite :
     - Nettoyage des tests qui posent un client ou une catégorie sur une tâche : tâches d'abord (`delete from tasks`), puis `deleteClientsFixture`, puis `deleteCoreFixture` (voir `tests/db/migration-0018.test.ts`). `deleteCoreFixture` n'a pas été modifiée : y supprimer `clients` et `task_categories` rendrait tous les tests de base rouges (42P01) tant que 0017 n'est pas sur `test`. À intégrer après la fusion.
     - Effet de bord voulu : supprimer un espace dont une tâche porte un client ou une catégorie est refusé (SET NULL de `context_id` contre les CHECK).
+    - Pour les tâches 5 à 11 : la base accepte de rattacher une tâche à un client/catégorie archivé, le refus se fait dans le module ; les 23503/23514 sont traduits en erreurs métier sans message Postgres ; l'Instant Rollback vers l'ancien code ne peut pas déplacer d'espace une tâche qui porte un client (23503), cas habituel d'une donnée créée par la nouvelle version.
 
 - [ ] **5. Module `clients` : lecture, création, renommage** [security]
   - Fichiers : `src/modules/clients/{queries,mutations,schemas,errors}.ts` et leurs tests ; `src/modules/core/clean-text.ts` réutilisé pour le nettoyage des noms (1 à 80).

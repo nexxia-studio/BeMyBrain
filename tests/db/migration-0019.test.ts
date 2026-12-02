@@ -252,6 +252,156 @@ describe("migration 0018 : la catégorie d'une tâche est de l'espace de la tâc
   });
 });
 
+describe("migration 0018 : une tâche liée ne peut pas quitter son espace", () => {
+  // Tâche de départ posée dans la transaction (annulée), avec le lien voulu, puis l'UPDATE testé.
+  const moveLinked = (link: Link, set: string, params: unknown[]) =>
+    outcome(
+      asUser(f.userA, async (db) => {
+        const created = await db.query<{ id: string }>(
+          `insert into tasks (workspace_id, side, context_id, title, origin, client_id, category_id)
+           values ($1, 'pro', $2, 'Tâche de test', 'app', $3, $4) returning id`,
+          [f.workspaceA, proA1, link.clientId ?? null, link.categoryId ?? null],
+        );
+        await db.query(`update tasks set ${set} where id = $1`, [
+          created.rows[0].id,
+          ...params,
+        ]);
+      }),
+    );
+
+  // Les refus attendus : 23503 (FK composite) ou 23514 (CHECK) ; l'ordre exact de Postgres n'est pas garanti.
+  const refused = expect.stringMatching(/^(23503|23514)$/);
+
+  it("refuse de déplacer vers un autre espace une tâche qui porte un client, accepte sans client", async () => {
+    const outcomes = {
+      avecClient: await moveLinked({ clientId: clientA1 }, "context_id = $2", [
+        proA2,
+      ]),
+      sansClient: await moveLinked({}, "context_id = $2", [proA2]),
+    };
+
+    expect(outcomes).toEqual({ avecClient: refused, sansClient: OK });
+  });
+
+  it("refuse de déplacer vers un autre espace une tâche qui porte une catégorie, accepte sans catégorie", async () => {
+    const outcomes = {
+      avecCategorie: await moveLinked(
+        { categoryId: categoryA1 },
+        "context_id = $2",
+        [proA2],
+      ),
+      sansCategorie: await moveLinked({}, "context_id = $2", [proA2]),
+    };
+
+    expect(outcomes).toEqual({ avecCategorie: refused, sansCategorie: OK });
+  });
+
+  it("refuse de vider context_id d'une tâche qui porte un client ou une catégorie, accepte sans lien", async () => {
+    const outcomes = {
+      avecClient: await moveLinked(
+        { clientId: clientA1 },
+        "context_id = null",
+        [],
+      ),
+      avecCategorie: await moveLinked(
+        { categoryId: categoryA1 },
+        "context_id = null",
+        [],
+      ),
+      sansLien: await moveLinked({}, "context_id = null", []),
+    };
+
+    expect(outcomes).toEqual({
+      avecClient: refused,
+      avecCategorie: refused,
+      sansLien: OK,
+    });
+  });
+
+  it("refuse de passer côté privé une tâche liée (FK), le même UPDATE sans changement de côté passe", async () => {
+    const outcomes = {
+      clientPrive: await moveLinked(
+        { clientId: clientA1 },
+        "side = 'private'",
+        [],
+      ),
+      categoriePrive: await moveLinked(
+        { categoryId: categoryA1 },
+        "side = 'private'",
+        [],
+      ),
+      temoinSansChangement: await moveLinked(
+        { clientId: clientA1 },
+        "side = 'pro'",
+        [],
+      ),
+    };
+
+    expect(outcomes).toEqual({
+      clientPrive: FOREIGN_KEY_VIOLATION,
+      categoriePrive: FOREIGN_KEY_VIOLATION,
+      temoinSansChangement: OK,
+    });
+  });
+});
+
+describe("migration 0018 : droits d'app_backend sur tasks", () => {
+  it("client_id et category_id ont INSERT et UPDATE ; la 0018 n'ajoute aucune autre colonne", async () => {
+    const result = await tagged(
+      owner.query(
+        `select
+           (select array_agg(a.attname::text order by a.attname)
+              from pg_attribute a
+              where a.attrelid = 'public.tasks'::regclass and a.attnum > 0 and not a.attisdropped
+                and has_column_privilege('app_backend', a.attrelid, a.attnum, 'INSERT')) as insert_columns,
+           (select array_agg(a.attname::text order by a.attname)
+              from pg_attribute a
+              where a.attrelid = 'public.tasks'::regclass and a.attnum > 0 and not a.attisdropped
+                and has_column_privilege('app_backend', a.attrelid, a.attnum, 'UPDATE')) as update_columns`,
+      ),
+    );
+
+    // Colonnes de 0006 et 0008, plus les deux de 0018.
+    expect(result.rows).toEqual([
+      {
+        insert_columns: [
+          "category_id",
+          "client_id",
+          "completed_at",
+          "context_id",
+          "due_date",
+          "due_time",
+          "notes",
+          "origin",
+          "parent_id",
+          "priority",
+          "side",
+          "sort_key",
+          "status_category",
+          "title",
+          "workspace_id",
+        ],
+        update_columns: [
+          "category_id",
+          "client_id",
+          "completed_at",
+          "context_id",
+          "deleted_at",
+          "due_date",
+          "due_time",
+          "notes",
+          "parent_id",
+          "priority",
+          "side",
+          "sort_key",
+          "status_category",
+          "title",
+        ],
+      },
+    ]);
+  });
+});
+
 describe("migration 0018 : rétrocompatibilité", () => {
   it("l'ancien code (insertion sans client ni catégorie, avec ou sans espace) passe", async () => {
     const outcomes = {
