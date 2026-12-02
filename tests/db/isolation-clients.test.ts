@@ -207,7 +207,7 @@ describe("isolation des clients et des catégories : écriture croisée", () => 
     });
   });
 
-  it("l'utilisateur de B ne déplace pas une ligne de B vers A (WITH CHECK)", async () => {
+  it("l'utilisateur de B ne déplace pas une ligne de B vers A (aucun droit sur workspace_id)", async () => {
     const result = await outcome(
       asUser(f.userB, (db) =>
         db.query("update clients set workspace_id = $1 where id = $2", [
