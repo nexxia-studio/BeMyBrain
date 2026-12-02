@@ -56,4 +56,20 @@ describe("registre : pas de clientId ni de categoryId", () => {
       expect(json, tool.name).not.toContain("categoryId");
     }
   });
+
+  it("le JSON Schema de tasks.list et tasks.listBoard (assistant) ne contient aucune de ces clés", () => {
+    const tools = toToolDefinitions("assistant").filter(
+      (tool) => tool.name === "tasks.list" || tool.name === "tasks.listBoard",
+    );
+
+    expect(tools.map((tool) => tool.name).sort()).toEqual([
+      "tasks.list",
+      "tasks.listBoard",
+    ]);
+    for (const tool of tools) {
+      const json = JSON.stringify(tool.inputSchema);
+      expect(json, tool.name).not.toContain("clientId");
+      expect(json, tool.name).not.toContain("categoryId");
+    }
+  });
 });
