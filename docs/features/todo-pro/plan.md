@@ -329,6 +329,7 @@
     - menus ancrés au-dessus du tiroir, recherche par `matchName`/`rankMatches` ;
     - « Aucun » / « Aucune » ;
     - « Créer le client « … » » et « Créer la catégorie « … » » en bas, jamais en surbrillance par défaut ;
+    - « Créer le client « … » » appelle `createClient` de `settings/clients/actions.ts` (codes de `ClientsError`, traduits par `clients.errors.*`), pas `runAppAction("clients.create")` (codes de tâches, `tasks.errors.*`) ; « Créer la catégorie » : `saveCategory` de `settings/categories/actions.ts` ;
     - choisir un client fixe le côté pro et son espace, avec le message « Tâche côté Pro · Nexxia » ;
     - un espace ou un client incompatible retire la catégorie, avec un message ;
     - pastille Client visible côté Privé (Q3) ;

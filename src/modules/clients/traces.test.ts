@@ -36,6 +36,7 @@ vi.mock("@sentry/nextjs", async () => {
 
 import { sentryOptions } from "@/lib/sentry-options";
 import { createClient } from "@/app/(app)/settings/clients/actions";
+import { runAppAction } from "@/app/(app)/tasks/actions";
 import { saveCategory } from "@/app/(app)/settings/categories/actions";
 import { ClientsError } from "@/modules/clients/errors";
 import { TaskError } from "@/modules/tasks/errors";
@@ -150,6 +151,22 @@ describe("aucun nom dans les traces", () => {
       expect(await everythingTraced(outcome)).not.toContain("Zx9");
     },
   );
+
+  // Limite assumée : tasks.create et tasks.update ne sont pas dans REDUCED_ACTION (le titre d'une tâche
+  // y est aussi saisi, et le détail d'une panne y reste utile). Une erreur brute du pilote sans requête
+  // (driverFailure) y passerait telle quelle ; seule une erreur de forme « requête + paramètres » (Drizzle),
+  // le cas réel, est réduite. Ce cas-ci verrouille ce qui est garanti.
+  it("tasks.create en panne Drizzle avec client désigné par nom : le nom n'apparaît nulle part", async () => {
+    runActionWithToken.mockRejectedValue(drizzleFailure());
+
+    const outcome = await runAppAction("tasks.create", {
+      title: "Tâche",
+      client: MARK,
+    });
+
+    expect(outcome).toEqual({ ok: false });
+    expect(await everythingTraced(outcome)).not.toContain("Zx9");
+  });
 
   it("l'erreur est bien envoyée à Sentry, réduite à son étiquette et au nom de l'action", async () => {
     runActionWithToken.mockRejectedValue(driverFailure());
