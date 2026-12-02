@@ -76,6 +76,30 @@ describe("règles de compatibilité de l'ajout rapide", () => {
     expect(notices).toEqual([{ kind: "proSpace", space: "Nexxia" }]);
   });
 
+  it("côté Privé avec un espace privé fixé : la catégorie passe la tâche en Pro, dans son espace", () => {
+    const home = "11111111-1111-4111-8111-111111111111";
+    const withHome: Draft = { ...PRIVATE, contextId: home };
+    const { draft, notices } = withCategory(withHome, SEO_NEXXIA);
+    expect(draft).toMatchObject({
+      side: "pro",
+      contextId: NEXXIA,
+      category: SEO_NEXXIA,
+    });
+    expect(notices).toEqual([{ kind: "proSpace", space: "Nexxia" }]);
+  });
+
+  it("côté Pro dans un autre espace : espace changé, client d'un autre espace retiré", () => {
+    const draft: Draft = {
+      side: "pro",
+      contextId: TRUSTUP,
+      client: { ...GEMOLOGY, contextId: TRUSTUP, context: "Trustup" },
+      category: null,
+    };
+    const change = withCategory(draft, SEO_NEXXIA);
+    expect(change.draft).toMatchObject({ contextId: NEXXIA, client: null });
+    expect(change.notices[0]).toEqual({ kind: "proSpace", space: "Nexxia" });
+  });
+
   it("changer d'espace à la main retire le client et la catégorie d'un autre espace", () => {
     const draft: Draft = {
       side: "pro",

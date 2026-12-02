@@ -14,6 +14,11 @@ import type { ClientsErrorCode } from "@/modules/clients/errors";
 import type { ClientRow, ClientSpace } from "@/modules/clients/screen";
 
 import type { ScreenActionResult } from "../../app/(app)/screen-action";
+import {
+  FIELD_CLASSES,
+  PRIMARY_BUTTON_CLASSES,
+  SECONDARY_BUTTON_CLASSES,
+} from "./form-classes";
 
 export type ClientActions = Record<
   "create" | "update" | "archive" | "unarchive",
@@ -41,13 +46,6 @@ const KNOWN_CODES: Record<ClientsErrorCode, true> = {
 
 /** Recopie de `CLIENT_NAME_MAX` (schemas.ts, avec zod), pour la borne du champ. */
 const NAME_LIMIT = 80;
-
-const FIELD_CLASSES =
-  "min-h-11 w-full rounded-lg border border-input bg-row px-3.5 text-base text-foreground outline-none placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring read-only:opacity-60";
-const PRIMARY_BUTTON_CLASSES =
-  "min-h-11 cursor-pointer rounded-full bg-primary px-5 text-body font-semibold text-primary-foreground hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60";
-const SECONDARY_BUTTON_CLASSES =
-  "min-h-11 cursor-pointer rounded-full border border-border bg-secondary px-5 text-body font-semibold text-secondary-foreground disabled:cursor-not-allowed disabled:opacity-60";
 
 type ClientFormProps = {
   target: SheetTarget;

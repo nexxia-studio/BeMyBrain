@@ -161,6 +161,7 @@ export function ClientChip({
         loading: t("loading"),
         loadFailed: t("loadFailed"),
         noMatch: (query) => t("noMatch", { name: query }),
+        manage: { label: t("manage"), href: "/settings/clients" },
       }}
       onClear={() => onChange(null)}
       load={async () => {

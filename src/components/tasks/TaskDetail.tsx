@@ -438,9 +438,34 @@ export function TaskDetail({
               >
                 <CategoryChip
                   value={categoryValue}
-                  onChange={(next) =>
-                    category.save({ category: next?.name ?? null })
-                  }
+                  onChange={(next) => {
+                    setNotices([]);
+                    // Tâche sans espace ou côté Privé : la catégorie d'un espace Pro l'y emmène (sinon
+                    // `category_context_mismatch`), avec l'espace nommé et l'annonce du changement.
+                    const moves =
+                      next !== null &&
+                      !subtask &&
+                      (task.side !== "pro" ||
+                        next.contextId !== task.contextId);
+                    category.save(
+                      {
+                        category: next?.name ?? null,
+                        ...(moves && { context: next.context }),
+                      },
+                      () => {
+                        if (!moves) return;
+                        const moved: Notice[] = [
+                          { kind: "proSpace", space: next.context },
+                        ];
+                        if (task.client && next.contextId !== task.contextId)
+                          moved.push({
+                            kind: "clientRemoved",
+                            space: spaceName,
+                          });
+                        setNotices(moved);
+                      },
+                    );
+                  }}
                   disabled={category.pending}
                   describedBy={describedBy(category, ids.category)}
                   emptyLabel="none"

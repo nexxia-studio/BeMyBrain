@@ -139,6 +139,7 @@ export function CategoryChip({
         loading: t("loading"),
         loadFailed: t("loadFailed"),
         noMatch: (query) => t("noMatch", { name: query }),
+        manage: { label: t("manage"), href: "/settings/categories" },
       }}
       onClear={() => onChange(null)}
       load={async () => {

@@ -12,6 +12,7 @@
 import { Popover } from "@base-ui/react/popover";
 import { Check, Plus, type LucideIcon } from "lucide-react";
 import { motion } from "motion/react";
+import Link from "next/link";
 import { useRef, useState } from "react";
 
 import { cn } from "@/lib/utils";
@@ -56,6 +57,8 @@ export type RefChipTexts = {
   loadFailed: string;
   /** « Aucun client « x » » : seulement quand quelque chose est tapé et ne trouve rien. */
   noMatch: (query: string) => string;
+  /** Lien « Gérer les clients » / « Gérer les catégories » en bas du menu (Réglages). */
+  manage: { label: string; href: string };
 };
 
 type RefChipProps = {
@@ -324,6 +327,12 @@ export function RefChip({
                 </li>
               ))}
             </ul>
+            <Link
+              href={texts.manage.href}
+              className="flex min-h-11 items-center rounded-md px-3 text-small font-semibold text-link no-underline hover:text-link-hover"
+            >
+              {texts.manage.label}
+            </Link>
             {createError !== null && (
               <p className="px-3 py-2 text-small text-destructive">
                 {createError}

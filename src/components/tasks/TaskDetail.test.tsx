@@ -109,6 +109,7 @@ function tree(task: TaskDetailData | null, listQuery = "") {
             key={task.id}
             task={task}
             contexts={[TRUSTUP, NEXXIA]}
+            proContexts={[TRUSTUP, NEXXIA]}
             today={TODAY}
             listQuery={listQuery}
           />
@@ -1331,6 +1332,34 @@ describe("détail : client et catégorie", () => {
     );
   });
 
+  it.each([
+    ["sans espace", { side: "private", contextId: null, contextName: null }],
+    ["Privé", { side: "private", contextId: null, contextName: "Maison" }],
+  ] as const)(
+    "tâche %s : choisir une catégorie envoie aussi l'espace de la catégorie et annonce le côté Pro",
+    async (_label, place) => {
+      const task = renderDetail(buildDetail({ ...place }));
+
+      fireEvent.click(chip(/^Catégorie :/));
+      fireEvent.click(
+        await screen.findByRole("button", { name: /^Référencement/ }),
+      );
+
+      await waitFor(() =>
+        expect(paramsOf("tasks.update")).toEqual({
+          taskId: task.id,
+          category: "Référencement",
+          context: "Trustup",
+        }),
+      );
+      await waitFor(() =>
+        expect(screen.getByTestId("detail-category-notice").textContent).toBe(
+          "Tâche côté Pro · Trustup",
+        ),
+      );
+    },
+  );
+
   it("changer d'espace annonce le retrait de la catégorie", async () => {
     renderDetail(buildDetail({ category: SEO }));
 
@@ -1414,7 +1443,7 @@ describe("détail : client et catégorie", () => {
     );
 
     expect(chip(/^Client :/).textContent).toBe("Gemology (archivé)");
-    expect(chip(/^Catégorie :/).textContent).toBe("Référencement (archivé)");
+    expect(chip(/^Catégorie :/).textContent).toBe("Référencement (archivée)");
     fireEvent.click(chip(/^Client :/));
     await screen.findByRole("button", { name: /^Ouate/ });
     expect(screen.queryByRole("button", { name: /^Gemology/ })).toBeNull();
