@@ -363,6 +363,34 @@
         "loading": "Loading tags…",
         "loadFailed": "Tags not loaded. You can create some.",
         "limit": "{max} tags at most."
+      },
+      "client": {
+        "label": "Client",
+        "none": "None",
+        "menuLabel": "Client: {current}",
+        "search": "Search for a client",
+        "recent": "Recent",
+        "create": "Create client “{name}” in {space}",
+        "createFailed": "Client not created. Try again.",
+        "loading": "Loading clients…",
+        "loadFailed": "Clients not loaded. You can create one.",
+        "noMatch": "No client “{name}”"
+      },
+      "category": {
+        "label": "Category",
+        "none": "None",
+        "menuLabel": "Category: {current}",
+        "search": "Search for a category",
+        "create": "Create category “{name}” in {space}",
+        "createFailed": "Category not created. Try again.",
+        "loading": "Loading categories…",
+        "loadFailed": "Categories not loaded. You can create one.",
+        "noMatch": "No category “{name}”"
+      },
+      "notice": {
+        "proSpace": "Task on the Pro side · {space}",
+        "categoryRemoved": "Category removed: it belongs to {space}",
+        "clientRemoved": "Client removed: it belongs to {space}"
       }
     },
     "view": {
