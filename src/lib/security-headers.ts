@@ -40,15 +40,6 @@ export const ABLY_ORIGINS: string[] = [
   "https://internet-up.ably-realtime.com",
 ];
 
-// Chemin brut tel que Next le passe au proxy (`request.nextUrl.pathname`) : aucun décodage, aucune
-// normalisation ici. Segments limités à [A-Za-z0-9_-] : `%`, `.`, `\\`, `//` et la casse différente
-// sont refusés, jamais interprétés (un chemin déguisé reçoit la CSP de base, la plus stricte).
-const WISHLIST_PATH = /^\/lists\/wishlist(?:\/[A-Za-z0-9_-]+)*\/?$/;
-/** `/lists/wishlist` et ses sous-chemins : la seule route dont img-src s'ouvre à `https:` (spec listes, Q7). */
-export function isWishlistPath(pathname: string) {
-  return WISHLIST_PATH.test(pathname);
-}
-
 /**
  * En-tête de requête interne posé par src/proxy.ts (toujours écrasé, jamais repris du client) : copie du
  * nonce de la CSP. readCspNonce ne fait confiance au nonce que s'il est présent et identique.

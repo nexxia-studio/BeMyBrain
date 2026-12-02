@@ -85,11 +85,37 @@ describe("/login (QA-2)", () => {
     expect(redirect).not.toHaveBeenCalled();
   });
 
+  it.each(["/lists", "/lists/shopping", "/lists/bucket"])(
+    "avec une session valide et un next %s, demande un rechargement complet",
+    async (next) => {
+      hasActiveSession.mockResolvedValue(true);
+
+      render(await renderPage({ next }));
+
+      expect(screen.getByTestId("full-reload").getAttribute("data-to")).toBe(
+        next,
+      );
+      expect(redirect).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["/tasks", "/dashboard"])(
+    "avec une session valide et un next %s, redirige sans rechargement forcé",
+    async (next) => {
+      hasActiveSession.mockResolvedValue(true);
+
+      const run = renderPage({ next });
+
+      await expect(run).rejects.toThrow(/^REDIRECT:/);
+      expect(screen.queryByTestId("full-reload")).toBeNull();
+    },
+  );
+
   it.each([
     ["autre origine", "https://autre.test/lists/wishlist"],
-    ["chemin voisin de la Wishlist", "/lists/wishlistx"],
+    ["chemin voisin de la section", "/listsx/wishlist"],
   ])(
-    "avec une session valide et un next Wishlist refusé (%s), redirige sans rechargement forcé",
+    "avec une session valide et un next de section refusé (%s), redirige sans rechargement forcé",
     async (_nom, next) => {
       hasActiveSession.mockResolvedValue(true);
 

@@ -6,7 +6,6 @@ import nextConfig from "../../next.config";
 import proxy from "../../src/proxy";
 import {
   contentSecurityPolicy,
-  isWishlistPath,
 } from "../../src/lib/security-headers";
 
 const ORIGIN = "http://localhost:3000";
@@ -231,29 +230,6 @@ describe("CSP par route : images distantes de la section lists", () => {
     });
 
     expect(directives(policy).get("img-src")).toEqual(["'self'"]);
-  });
-});
-
-describe("isWishlistPath", () => {
-  it.each(WISHLIST_ROUTES)("%s : oui", (path) => {
-    expect(isWishlistPath(path)).toBe(true);
-  });
-  it.each(NO_HTTPS_ROUTES)("%s : non", (path) => {
-    expect(isWishlistPath(path)).toBe(false);
-  });
-  it.each([
-    "/lists/wishlist/../shopping",
-    "/lists/wishlist/./x",
-    "/lists/wishlist/.",
-    "/lists/wishlist/..",
-    // Un `\\` brut ne parvient jamais au proxy (l'analyseur d'URL le convertit en `/`) : refusé quand même.
-    "/lists/wishlist\\x",
-    "/lists/wishlist//x",
-    "/lists/wishlist/x//",
-    "",
-    "lists/wishlist",
-  ])("%s : non (chemin non canonique)", (path) => {
-    expect(isWishlistPath(path)).toBe(false);
   });
 });
 
