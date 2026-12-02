@@ -30,7 +30,22 @@ export type TaskErrorCode =
   /** Relation demandée entre deux tâches de côtés différents (privé / pro). Jamais levé au retrait. */
   | "cross_side_relation"
   /** Blocage demandé alors que le blocage inverse existe déjà entre les deux tâches. */
-  | "relation_conflict";
+  | "relation_conflict"
+  /** Catégorie absente du workspace. */
+  | "category_not_found"
+  /** Nom déjà pris dans l'espace (casse et accents ignorés). `archived` et `id` si c'est une archivée. */
+  | "category_name_taken"
+  /** Tranche 1 : une catégorie n'existe que dans un espace Pro (décision Q2). */
+  | "category_private_context"
+  /** Nom de plus de 40 caractères après nettoyage. */
+  | "category_name_too_long"
+  /** Espace Pro sans liste de départ (ni Nexxia ni Trustup). */
+  | "no_starter_categories"
+  /** Écriture concurrente sur les mêmes catégories (interblocage 40P01) : réessayer. */
+  | "category_busy";
+
+/** Détail d'un `category_name_taken` : jamais le nom, seulement l'identifiant d'une catégorie archivée. */
+export type CategoryNameTakenDetail = { archived: boolean; id?: string };
 
 /**
  * Message anglais par code, lisible par un modèle (assistant, connecteur) : ce qui est refusé et quoi faire.
@@ -58,13 +73,31 @@ export const TASK_ERROR_MESSAGES = {
     "The two tasks are on different sides (private and pro). A relation only links tasks on the same side: choose another task on the same side.",
   relation_conflict:
     "The opposite blocking relation already exists between these two tasks: a task cannot block a task that blocks it. Remove the existing blocking relation first, or use the related type.",
+  category_not_found:
+    "This category does not exist. List the categories to check its id.",
+  category_name_taken:
+    "A category of this space already uses this name (case and accents ignored). If the error says the category is archived, unarchive it with tasks.unarchiveCategory and the returned id.",
+  category_private_context:
+    "Task categories only exist in a Pro space. Choose a Pro space.",
+  category_name_too_long: "A category name is limited to 40 characters.",
+  no_starter_categories:
+    "This space has no default category list (only the Nexxia and Trustup spaces have one). Create the categories one by one with tasks.saveCategory.",
+  category_busy:
+    "Another change touched these categories at the same time. Try again.",
 } as const satisfies Record<TaskErrorCode, string>;
 
 export class TaskError extends DomainError {
   declare readonly code: TaskErrorCode;
-  constructor(code: TaskErrorCode) {
+  /** Renseignés pour `category_name_taken` seulement. `id` : uniquement quand le nom appartient à une archivée. */
+  readonly archived?: boolean;
+  readonly id?: string;
+  constructor(code: TaskErrorCode, detail?: CategoryNameTakenDetail) {
     super(code);
     // En dur : résiste à la minification (voir DomainError).
     this.name = "TaskError";
+    if (detail) {
+      this.archived = detail.archived;
+      if (detail.id !== undefined) this.id = detail.id;
+    }
   }
 }

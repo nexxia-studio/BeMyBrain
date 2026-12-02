@@ -350,3 +350,37 @@ export function parseTaskInput<S extends z.ZodType>(
   if (!result.success) throw new TaskError("invalid_params");
   return result.data;
 }
+
+// Catégories de tâches : entrées strictes (un champ inconnu, workspaceId compris, est refusé).
+
+export const CATEGORY_NAME_MAX = 40;
+
+/** Borne large côté schéma ; la règle exacte (40 caractères après nettoyage) est celle de cleanCategoryName. */
+const CATEGORY_NAME_INPUT_MAX = 400;
+
+/** uuid en minuscules : les comparaisons d'identifiants du module (`===`, ordre des verrous) ne ratent plus sur la casse. */
+const lowerUuid = () => z.uuid().transform((s) => s.toLowerCase());
+
+export const categoryIdSchema = lowerUuid();
+
+export const listTaskCategoriesOptionsSchema = z.strictObject({
+  contextId: lowerUuid().optional(),
+  includeArchived: z.boolean().optional(),
+});
+export type ListTaskCategoriesOptions = z.input<
+  typeof listTaskCategoriesOptionsSchema
+>;
+
+/** Création (`contextId`, sans `id`) ou renommage (`id`, sans `contextId` : une catégorie ne change pas d'espace). */
+export const saveTaskCategoryInputSchema = z.strictObject({
+  id: lowerUuid().optional(),
+  contextId: lowerUuid().optional(),
+  name: z.string().min(1).max(CATEGORY_NAME_INPUT_MAX),
+});
+export type SaveTaskCategoryInput = z.input<typeof saveTaskCategoryInputSchema>;
+
+export const moveTaskCategoryInputSchema = z.strictObject({
+  id: lowerUuid(),
+  direction: z.enum(["up", "down"]),
+});
+export type MoveTaskCategoryInput = z.input<typeof moveTaskCategoryInputSchema>;

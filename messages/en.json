@@ -283,7 +283,13 @@
       "has_trashed_subtasks": "This task has a subtask in the trash. Restore it, then detach it: the trash cannot be emptied.",
       "cross_side_parent": "The parent task is on the other side. Pick a parent on the same side.",
       "cross_side_relation": "These two tasks are not on the same side (Personal, Work). Pick a task on the same side.",
-      "relation_conflict": "A blocking relation already exists the other way round between these two tasks: a task cannot block the one that blocks it. Remove it first."
+      "relation_conflict": "A blocking relation already exists the other way round between these two tasks: a task cannot block the one that blocks it. Remove it first.",
+      "category_not_found": "This category no longer exists. Reload the page.",
+      "category_name_taken": "A category in this space already has this name.",
+      "category_private_context": "Categories only exist in a Work space.",
+      "category_name_too_long": "A category name is limited to 40 characters.",
+      "no_starter_categories": "This space has no default list. Add your categories one by one.",
+      "category_busy": "Another change touched these categories at the same time. Try again."
     },
     "picker": {
       "label": "Search for a task",
