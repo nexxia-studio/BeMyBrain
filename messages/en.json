@@ -453,6 +453,30 @@
         "retry": "Try again"
       }
     },
+    "filters": {
+      "client": {
+        "label": "Client",
+        "menuLabel": "Client: {current}",
+        "all": "All",
+        "none": "No client"
+      },
+      "category": {
+        "label": "Category",
+        "menuLabel": "Category: {current}",
+        "all": "All",
+        "none": "No category"
+      },
+      "active": "Active filters",
+      "remove": "Remove filter {name}",
+      "empty": {
+        "client": "Nothing for {name}",
+        "clientNone": "Nothing without a client",
+        "category": "Nothing in the category {name}",
+        "categoryNone": "Nothing without a category",
+        "allClients": "See all clients",
+        "allCategories": "See all categories"
+      }
+    },
     "detail": {
       "label": "Task details",
       "close": "Close",
