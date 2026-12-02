@@ -340,7 +340,12 @@ const spaceName = () => z.string().trim().min(1).max(200);
 
 /** Espace Pro ou Privé par son nom : `context_not_found` s'il n'existe pas (ou s'il est ambigu). */
 async function requireContext(ctx: ActionContext, name: string) {
-  const found = await findContextByLooseName(ctx.workspaceId, name, ctx.tx);
+  const found = await findContextByLooseName(
+    ctx.workspaceId,
+    name,
+    ctx.tx,
+    "pro",
+  );
   if (!found) throw new TaskError("context_not_found");
   return found;
 }

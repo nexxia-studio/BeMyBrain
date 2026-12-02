@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createTestUserDb } from "../../../tests/factories/as-user";
 import {
   deleteClientsFixture,
+  deleteTasksOfFixture,
   insertProContext,
 } from "../../../tests/factories/clients";
 import {
@@ -143,7 +144,14 @@ beforeAll(async () => {
 afterAll(async () => {
   try {
     // Tâches liées à un client ou une catégorie d'abord (FK), puis les clients et catégories, puis le noyau.
-    await deleteTasksOfWorkspaces();
+    await owner.query(
+      "delete from task_relations where workspace_id = any($1)",
+      [[f.workspaceA, f.workspaceB]],
+    );
+    await owner.query("delete from task_tags where workspace_id = any($1)", [
+      [f.workspaceA, f.workspaceB],
+    ]);
+    await deleteTasksOfFixture(owner, f);
     await deleteClientsFixture(owner, f);
     await deleteListsFixture(owner, f);
     await deleteShoppingFixture(owner, f);
@@ -152,18 +160,6 @@ afterAll(async () => {
     await Promise.all([owner.end(), db.end()]);
   }
 });
-
-/** Relations, liens de tags et tâches des deux workspaces (ce que deleteCoreFixture fait, en amont des clients). */
-async function deleteTasksOfWorkspaces() {
-  const ids = [f.workspaceA, f.workspaceB];
-  await owner.query("delete from task_relations where workspace_id = any($1)", [
-    ids,
-  ]);
-  await owner.query("delete from task_tags where workspace_id = any($1)", [
-    ids,
-  ]);
-  await owner.query("delete from tasks where workspace_id = any($1)", [ids]);
-}
 
 function run(
   userId: string,
@@ -1639,7 +1635,7 @@ describe("registre d'actions : clients et catégories, écritures, session de B 
 });
 
 describe("registre d'actions : clients et catégories, bout en bout, session de A sur son workspace", () => {
-  it("clients.create range le client dans l'espace de A ; tasks.create par nom lui donne le côté Pro, son espace et la catégorie", async () => {
+  it("clients.create range le client dans l'espace de A ; tasks.create par nom (espace en minuscules) lui donne le côté Pro, son espace et la catégorie ; tasks.list les retrouve", async () => {
     const created = (await run(f.userA, f.workspaceA, "clients.create", {
       name: `neuf-A-${f.run}`,
       context: refs.proAName,
@@ -1649,31 +1645,39 @@ describe("registre d'actions : clients et catégories, bout en bout, session de 
       client: `NEUF-a-${f.run}`,
       category: refs.catAName,
     })) as { id: string };
+    const byContext = (await run(f.userA, f.workspaceA, "tasks.create", {
+      title: "Par l'espace",
+      context: refs.proAName.toLowerCase(),
+      category: refs.catAName,
+    })) as { id: string };
+    const list = (await run(f.userA, f.workspaceA, "tasks.list", {
+      client: `neuf-A-${f.run}`,
+      category: refs.catAName,
+    })) as { tasks: { id: string; title: string }[] };
 
     const { rows } = await owner.query(
-      "select workspace_id, side, context_id, client_id, category_id from tasks where id = $1",
-      [task.id],
+      "select id, workspace_id, side, context_id, client_id, category_id from tasks where id = any($1) order by title",
+      [[task.id, byContext.id]],
     );
     expect(rows).toEqual([
       {
+        id: task.id,
         workspace_id: f.workspaceA,
         side: "pro",
         context_id: refs.proA,
         client_id: created.id,
         category_id: refs.catA,
       },
+      {
+        id: byContext.id,
+        workspace_id: f.workspaceA,
+        side: "pro",
+        context_id: refs.proA,
+        client_id: null,
+        category_id: refs.catA,
+      },
     ]);
-  });
-
-  it("tasks.list filtré par le client et la catégorie de A, par leur nom, rend la tâche de A et aucune de B", async () => {
-    const list = (await run(f.userA, f.workspaceA, "tasks.list", {
-      client: `neuf-A-${f.run}`,
-      category: refs.catAName,
-    })) as { tasks: { id: string; title: string }[] };
-
-    expect(list.tasks.map((task) => task.title)).toEqual([
-      "Corriger les balises",
-    ]);
+    expect(list.tasks.map((x) => x.title)).toEqual(["Corriger les balises"]);
     expect(ids(list.tasks)).not.toContain(t.taskB);
   });
 

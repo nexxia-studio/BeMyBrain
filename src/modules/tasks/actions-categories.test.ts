@@ -161,6 +161,7 @@ describe("actions de catégories : espace par son nom", () => {
       WORKSPACE,
       "nexxia",
       tx,
+      "pro",
     );
     expect(listTaskCategories).toHaveBeenCalledWith(
       WORKSPACE,
