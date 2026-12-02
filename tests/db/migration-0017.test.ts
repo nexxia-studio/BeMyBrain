@@ -266,7 +266,7 @@ describe("migration 0017 : droits d'app_backend par colonne", () => {
     },
   );
 
-  it("refuse la modification de name_key (colonne générée : sans droit, ou refusée avant par Postgres)", async () => {
+  it("refuse la modification de name_key (colonne générée : refusée à l'analyse, 428C9)", async () => {
     const result = await outcome(
       asUser(f.userA, (db) =>
         db.query("update clients set name_key = 'x' where id = $1", [
@@ -275,7 +275,7 @@ describe("migration 0017 : droits d'app_backend par colonne", () => {
       ),
     );
 
-    expect([GRANT_REFUSAL, "428C9"]).toContain(result);
+    expect(result).toBe("428C9");
   });
 
   it("accepte le renommage, le changement de parent et l'archivage d'un client", async () => {
