@@ -470,4 +470,10 @@ describe("createStarterCategories", () => {
     expect(await codeOf(starter(f.contextA))).toBe("category_private_context");
     expect(await codeOf(starter(f.contextB))).toBe("context_not_found");
   });
+
+  it("espace pro nommé « Constructor » : no_starter_categories, pas de plantage", async () => {
+    const odd = await insertProContext(owner, f.workspaceA, "Constructor");
+
+    expect(await codeOf(starter(odd))).toBe("no_starter_categories");
+  });
 });
