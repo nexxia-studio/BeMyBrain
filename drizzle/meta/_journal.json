@@ -120,6 +120,13 @@
       "when": 1795985389972,
       "tag": "0016_lists_categories_wishlist_bucket",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796228441756,
+      "tag": "0017_clients_task_categories",
+      "breakpoints": true
     }
   ]
 }
