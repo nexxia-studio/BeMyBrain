@@ -1,8 +1,9 @@
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, max } from "drizzle-orm";
 
 import type { UserTx } from "@/db/client";
 import { clients } from "@/db/schema/clients";
 import { contexts } from "@/db/schema/core";
+import { tasks } from "@/db/schema/tasks";
 import { matchName, nameKey } from "@/modules/core/name-key";
 import { uuidSchema } from "@/modules/core/schemas";
 
@@ -199,4 +200,41 @@ export async function listClients(
         r.parentId === null ? null : (byId.get(r.parentId)?.name ?? null),
       brandCount: brandCount.get(r.id) ?? 0,
     }));
+}
+
+/** Nombre de clients proposés en puces : la spec en veut cinq. */
+export const RECENT_CLIENTS_LIMIT = 5;
+
+/**
+ * Clients récents : les 5 clients non archivés dont une tâche ACTIVE (hors corbeille) a été créée le plus
+ * récemment, du plus récent au plus ancien, tous espaces pro confondus. Un client sans tâche active n'y figure pas.
+ */
+export async function listRecentClients(
+  workspaceId: string,
+  tx: UserTx,
+): Promise<Client[]> {
+  const workspace = parseWorkspace(workspaceId);
+  const lastTask = max(tasks.createdAt);
+  const rows = await tx
+    .select({
+      id: clients.id,
+      name: clients.name,
+      contextId: clients.contextId,
+      parentId: clients.parentId,
+      archivedAt: clients.archivedAt,
+    })
+    .from(clients)
+    .innerJoin(
+      tasks,
+      and(
+        eq(tasks.workspaceId, clients.workspaceId),
+        eq(tasks.clientId, clients.id),
+        isNull(tasks.deletedAt),
+      ),
+    )
+    .where(and(eq(clients.workspaceId, workspace), isNull(clients.archivedAt)))
+    .groupBy(clients.id)
+    .orderBy(desc(lastTask), asc(clients.id))
+    .limit(RECENT_CLIENTS_LIMIT);
+  return rows.map(toRecord);
 }
