@@ -3,6 +3,7 @@ import {
   type Browser,
   type Page,
   type Request,
+  type Response,
   test,
 } from "@playwright/test";
 
@@ -75,6 +76,46 @@ async function markerAlive(page: Page): Promise<boolean> {
     (await page.evaluate(() => (window as unknown as Marked).__marker)) === 1
   );
 }
+
+/** Navigation principale (barre d'onglets ou barre latérale : une seule est dans l'arbre d'accessibilité). */
+const mainNav = (page: Page) =>
+  page.getByRole("navigation", { name: fr.shell.navigation });
+
+/**
+ * La page est hydratée : un contrôle client répond (la palette s'ouvre puis se ferme). Le givre se lève avant
+ * l'hydratation ; l'effet du garde-fou de section s'exécute avec elle, donc avant cette réponse.
+ */
+async function hydrated(page: Page) {
+  const palette = page.getByRole("dialog", { name: fr.palette.title });
+  // Avant l'hydratation, ni le raccourci ni le bouton ne répondent : on rejoue le geste jusqu'à la réponse.
+  await expect(async () => {
+    if (isDesktop(page)) await page.keyboard.press("ControlOrMeta+k");
+    else
+      await page
+        .getByRole("banner")
+        .getByRole("button", { name: fr.shell.openPalette })
+        .click();
+    await expect(palette).toBeVisible({ timeout: 1_500 });
+  }).toPass({ timeout: 15_000 });
+  await page.keyboard.press("Escape");
+  await expect(palette).toBeHidden();
+}
+
+/** Directive `connect-src` de la CSP d'une réponse de document. */
+async function connectSrc(response: Response) {
+  const csp = (await response.headerValue("content-security-policy")) ?? "";
+  return (
+    csp
+      .split(";")
+      .map((d) => d.trim())
+      .find((d) => d.startsWith("connect-src")) ?? ""
+  );
+}
+
+const documentAt = (pathname: RegExp) => (response: Response) =>
+  response.request().resourceType() === "document" &&
+  response.status() === 200 &&
+  pathname.test(new URL(response.url()).pathname);
 
 const listsNav = (page: Page) =>
   page.getByRole("navigation", { name: fr.listsNav.label });
@@ -206,6 +247,25 @@ test("Wishlist atteinte depuis les Courses : l'image https distante se charge", 
   expect(probe.loaded).toBe(true);
 });
 
+test("Courses atteintes depuis la Wishlist : CSP de la section dès la Wishlist, aucune violation", async ({
+  page,
+}) => {
+  const violations = await watchCspViolations(page);
+  await signIn(page);
+  const wishlist = page.waitForResponse(documentAt(/^\/lists\/wishlist$/));
+  await page.goto("/lists/wishlist");
+  expect(await connectSrc(await wishlist)).toContain("main.realtime.ably.net");
+  await expect(page.getByTestId("wishlist-frost")).toHaveCount(0);
+
+  await listsNav(page)
+    .getByRole("link", { name: fr.listsNav.shopping })
+    .click();
+  await expectOnShopping(page);
+  await hydrated(page);
+
+  expect(violations).toEqual([]);
+});
+
 test("Courses atteintes depuis la Wishlist : le temps réel est connecté, un ajout d'un second appareil apparaît seul @ably", async ({
   page,
   browser,
@@ -237,7 +297,9 @@ const entries: Entry[] = [
   {
     name: "barre d'onglets ou barre latérale",
     open: async (page) => {
-      await page.locator('a[href="/lists"]:visible').first().click();
+      await mainNav(page)
+        .getByRole("link", { name: fr.shell.lists, exact: true })
+        .click();
     },
   },
   {
@@ -282,12 +344,21 @@ for (const entry of entries) {
     ).toBeVisible();
     docs.reset();
 
+    const arrival = page.waitForResponse(documentAt(/^\/lists(\/shopping)?$/));
     await entry.open(page);
+    const response = await arrival;
     await expectOnShopping(page);
 
-    // Un document, jamais deux (garde-fou de section : pas de double rendu, pas de boucle).
+    // Le garde-fou s'exécute à l'hydratation : on l'attend, puis on pose le marqueur. Un seul document, jamais
+    // deux (pas de double rendu, pas de boucle), et le marqueur survit (aucun rechargement après l'arrivée).
+    await hydrated(page);
+    await setMarker(page);
     expect(docs.count).toBe(1);
     expect(docs.urls[0]).toMatch(/^\/lists(\/shopping)?$/);
+    expect(await markerAlive(page)).toBe(true);
+
+    // Le document d'arrivée ouvre Ably (en-tête de CSP, indépendant de la clé : aucun besoin de @ably).
+    expect(await connectSrc(response)).toContain("main.realtime.ably.net");
   });
 
   test(`depuis /dashboard par la ${entry.name} : temps réel connecté sur les Courses @ably`, async ({
@@ -323,11 +394,14 @@ test("sortie de la Wishlist vers /dashboard : un document, CSP sans https: ni Ab
       response.request().resourceType() === "document" &&
       new URL(response.url()).pathname === "/dashboard",
   );
-  await page.locator('a[href="/dashboard"]:visible').first().click();
+  await mainNav(page).getByRole("link", { name: fr.shell.home }).click();
   const response = await documentResponse;
 
   await expect(page).toHaveURL(/\/dashboard$/);
+  await hydrated(page);
+  await setMarker(page);
   expect(docs.count).toBe(1);
+  expect(await markerAlive(page)).toBe(true);
   const csp = (await response.headerValue("content-security-policy")) ?? "";
   const imgSrc = csp
     .split(";")
@@ -373,7 +447,7 @@ test("retour arrière /dashboard ↔ /lists/wishlist : CSP de la section affich�
   expect(onWishlist.loaded).toBe(true);
 
   // Sens 2 : Wishlist → /dashboard (navigation) → retour → Wishlist.
-  await page.locator('a[href="/dashboard"]:visible').first().click();
+  await mainNav(page).getByRole("link", { name: fr.shell.home }).click();
   await expect(page).toHaveURL(/\/dashboard$/);
   await page.goBack();
   await expect(page).toHaveURL(/\/lists\/wishlist$/);
@@ -383,14 +457,15 @@ test("retour arrière /dashboard ↔ /lists/wishlist : CSP de la section affich�
   await expect(page).toHaveURL(/\/dashboard$/);
   expect((await probeRemoteImage(page)).loaded).toBe(false);
 
-  // Borné : 5 déplacements, au plus un document par déplacement et un rechargement de garde-fou chacun ; puis
-  // plus aucun chargement une fois la page stabilisée.
-  await page.waitForLoadState("load");
-  const settled = docs.count;
-  expect(settled).toBeLessThanOrEqual(10);
+  // Borné : 6 déplacements (tuile, retour, avance, navigation, retour, avance), au plus un document chacun, donc
+  // 6 documents au plus. Puis stabilité : marqueur posé après la dernière arrivée et l'hydratation ; une
+  // interaction qui exige l'hydratation ne doit ni charger de document ni perdre le marqueur.
   await expect(page.getByTestId("tile-wishlist")).toBeVisible();
-  await page.evaluate(
-    () => new Promise((resolve) => requestAnimationFrame(() => resolve(0))),
-  );
+  await hydrated(page);
+  await setMarker(page);
+  const settled = docs.count;
+  expect(settled).toBeLessThanOrEqual(6);
+  await hydrated(page);
   expect(docs.count).toBe(settled);
+  expect(await markerAlive(page)).toBe(true);
 });
