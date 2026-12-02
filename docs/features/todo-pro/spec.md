@@ -101,7 +101,7 @@ Aucune colonne : `listRecentClients` lit les tâches actives et non archivées, 
 ### Catégories de départ
 - Une seule fonction, `createStarterCategories(workspaceId, contextId, tx)` dans `src/modules/tasks/`. Elle ne fait rien si l'espace a déjà une catégorie, archivée comprise : ni doublon, ni retour d'une catégorie renommée ou archivée.
 - Elle choisit la liste d'après le nom de l'espace, comparé comme `name_key` : « nexxia » donne la liste Nexxia, « trustup » la liste Trustup. Un autre espace pro n'a pas de liste de départ (`no_starter_categories`), et son écran vide ne montre que « Ajouter une catégorie ».
-- Elle est appelée par le bouton « Créer les catégories de départ » de l'écran vide de Réglages > Catégories (action `tasks.createStarterCategories`) et par `scripts/seed.ts`, pour chaque espace pro.
+- Elle est appelée par le bouton « Créer les catégories de départ » de l'écran vide de Réglages > Catégories (action `tasks.createStarterCategories`) et par `scripts/seed.ts`, pour chaque espace pro. `migrate-production.yml` lance `pnpm db:seed` : à la fusion, les catégories de départ de Nexxia et de Trustup sont créées par le seed (décision CTO du 2026-12-03). Le bouton reste pour un espace vidé ou un nouveau compte.
 - Elle ne doit importer ni `server-only` ni rien qui en dépende : le seed passe par `tsx`, qui ne fournit pas ce paquet (gotcha `server-only` dans un module chargé par le seed). Verrou : la frontière eslint `privilegedDbImports`.
 - Pas dans la migration : les espaces sont des données propres à chaque branche, et une migration qui les chercherait par nom serait fragile.
 
@@ -286,7 +286,7 @@ Syntaxe (tests unitaires de `quick-syntax.ts`)
 - [ ] « Par client » regroupe les tâches : une section par parent ou client sans marque, « Sans client » en dernier, ordre interne de la liste. L'état est mémorisé.
 - [ ] `/settings/clients` et `/settings/categories` : ajouter, renommer, rattacher (clients), ordonner (catégories), archiver, désarchiver ; états vide, chargement et erreur.
 - [ ] Tuiles « To-do pro » et « Aujourd'hui » : client et catégorie en légende, comme dans la liste (décision Q10).
-- [ ] Une adresse `?client=` d'un client archivé ou inconnu affiche la liste sans filtre, sans erreur ; changer de côté ou d'espace ne touche pas l'adresse, et ouvrir une adresse filtrée ne change pas les cookies.
+- [ ] Une adresse `?client=` d'un client archivé ou inconnu affiche la liste sans filtre, sans erreur ; changer de côté ou d'espace ne lit ni n'écrit les cookies par l'adresse, et ne modifie l'adresse que pour retirer un filtre devenu incompatible ; ouvrir une adresse filtrée ne change pas les cookies.
 - [ ] Tous les textes en FR et EN ; noms de clients et de catégories jamais traduits.
 
 Registre
@@ -343,12 +343,12 @@ Deux PR dans cette feature, sur la même spec. Chacune est validée sur iPhone p
 La PR B part de `main` après la fusion de la PR A. Ses scénarios QA : 2, 4, 5, 6 et la partie « Par client » du 7. Les autres scénarios sont ceux de la PR A.
 
 ## Décisions de relecture, 02/12
-- **Q1 — Catégories de départ.** Bouton « Créer les catégories de départ » dans l'écran vide de Réglages > Catégories ; le seed appelle la même fonction (voir « Catégories de départ »).
+- **Q1 — Catégories de départ.** Bouton « Créer les catégories de départ » dans l'écran vide de Réglages > Catégories ; le seed appelle la même fonction et crée les listes de Nexxia et de Trustup à la fusion (voir « Catégories de départ »).
 - **Q2 — Catégories côté Privé.** Refus gardé (`category_private_context`).
 - **Q3 — Puces et pastille Client côté Privé.** Pastille Client toujours visible, puces récentes côté Pro seulement.
 - **Q4 — Après l'ajout.** Client et espace gardés, catégorie vidée.
 - **Q5 — Catégorie d'une sous-tâche.** Pas d'héritage.
-- **Q6 — Filtres dans l'adresse.** Client et catégorie dans l'adresse. L'adresse ne lit ni n'écrit les cookies de côté et d'espace.
+- **Q6 — Filtres dans l'adresse.** Client et catégorie dans l'adresse. L'adresse ne lit ni n'écrit les cookies de côté et d'espace. Changer de côté ou d'espace ne modifie l'adresse que pour retirer un filtre devenu incompatible (décision CTO du 2026-12-03).
 - **Q7 — Ordre des catégories.** Monter / Descendre.
 - **Q8 — Assistant.** Il lit les clients et crée des tâches pour un client existant ; pas de création de client en tranche 1.
 - **Q9 — Nom de client.** Unique dans le workspace, tous espaces confondus.

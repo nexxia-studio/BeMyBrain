@@ -39,7 +39,7 @@
 
 ## Gestes d'Antoine
 - Tâche 1 : aucun. Elle lit `DATABASE_TEST_URL` de `.env` (rôle propriétaire de `test`), et l'hôte est vérifié avant, sans l'afficher.
-- Après la fusion de la PR A : `pnpm db:migrate:test` (à la main d'Antoine, hôte vérifié), puis `pnpm db:migrate` sur `dev` (gotcha « e2e qui surveillent la console »). En production, la migration passe par la CI (ADR-010) ; les catégories de départ se créent ensuite par le bouton de l'écran vide (décision Q1).
+- Après la fusion de la PR A : `pnpm db:migrate:test` (à la main d'Antoine, hôte vérifié), puis `pnpm db:migrate` sur `dev` (gotcha « e2e qui surveillent la console »). En production, la migration passe par la CI (ADR-010) ; le seed est lancé en production par `migrate-production.yml` (`pnpm db:seed`) : les catégories de départ de Nexxia et de Trustup sont créées à la fusion, sans geste (décision CTO du 2026-12-03, qui remplace la décision Q1). Le bouton de l'écran vide ne sert plus qu'à un espace vidé ou à un nouveau compte.
 - Validation iPhone avant la fusion de chaque PR, sur la preview.
 
 ## Blocs de relecture
@@ -385,7 +385,8 @@
 
 - [ ] **19. Helper e2e et scénarios de gestion**
   - **Avant de commencer** : `git fetch origin` puis rebase sur `origin/main`. Si BRAIN-102 (kanban) est fusionné, reprendre ses helpers et sa manière de créer et nettoyer les données e2e.
-  - Fichiers : `e2e/todo-pro.ts` (helper), `e2e/todo-pro-gestion.spec.ts`, `scripts/ci/e2e-parts.json`.
+  - Fichiers : `e2e/todo-pro.ts` (helper), `e2e/todo-pro-gestion.spec.ts`, `scripts/ci/e2e-parts.json`, `tests/factories/core.ts`.
+  - **Décision CTO (2026-12-03)** : `deleteCoreFixture` apprend à nettoyer les clients et les catégories dans cette PR, pas après la fusion (il appelle `deleteClientsFixture` avant ses propres suppressions), avec un test.
   - Helper :
     - `uniqueName(base)` : suffixe `e2e-<id d'exécution>-<compteur>`, l'id venant de `GITHUB_RUN_ID` et de l'index de part, sinon de l'horodatage local ;
     - `createClient` et `createCategory` par l'écran ou par l'action ;
