@@ -178,9 +178,17 @@ describe("filtre par client", () => {
     expect(await titles({ clientId: ids.helo })).toEqual([
       "t-gemology",
       "t-helo",
-      "t-ouate",
       "t-origine",
+      "t-ouate",
     ]);
+  });
+
+  it("une marque archivée garde sa tâche dans le filtre du parent actif", async () => {
+    await owner.query("update clients set archived_at = now() where id = $1", [
+      ids.ouate,
+    ]);
+
+    expect(await titles({ clientId: ids.helo })).toContain("t-ouate");
   });
 
   it("une marque ne montre qu'elle, sans la tâche à la corbeille", async () => {
@@ -206,8 +214,8 @@ describe("filtre par client", () => {
     expect(names.sort()).toEqual([
       "t-gemology",
       "t-helo",
-      "t-ouate",
       "t-origine",
+      "t-ouate",
     ]);
     expect(board.columns.find((c) => c.category === "unstarted")?.total).toBe(
       4,
@@ -224,8 +232,8 @@ describe("filtre par catégorie", () => {
     expect(await titles({ categoryId: "none" })).toEqual([
       "t-helo",
       "t-none",
-      "t-ouate",
       "t-origine",
+      "t-ouate",
     ]);
   });
 
@@ -251,8 +259,8 @@ describe("identifiant de filtre ignoré, sans erreur", () => {
     "t-gemology",
     "t-helo",
     "t-none",
-    "t-ouate",
     "t-origine",
+    "t-ouate",
     "t-solo",
   ];
 
@@ -283,6 +291,23 @@ describe("identifiant de filtre ignoré, sans erreur", () => {
     expect(await titles({ clientId: ids.solo, contextId: nexxia })).toEqual(
       everything.filter((t) => t !== "t-solo"),
     );
+  });
+
+  it("parent archivé", async () => {
+    await owner.query("update clients set archived_at = now() where id = $1", [
+      ids.helo,
+    ]);
+
+    expect(await titles({ clientId: ids.helo })).toEqual(everything);
+  });
+
+  it("client du même espace que le filtre d'espace, uuid en majuscules : appliqué", async () => {
+    expect(
+      await titles({
+        clientId: ids.solo,
+        contextId: trustup!.toUpperCase(),
+      }),
+    ).toEqual(["t-solo"]);
   });
 
   it("client du même espace que le filtre d'espace : appliqué", async () => {

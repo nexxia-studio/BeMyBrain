@@ -242,6 +242,7 @@
     - « id d'un autre workspace → ignoré, rien de B » ;
     - « tâche à la corbeille jamais lue » (verrou existant).
   - Fini quand : tests verts sur la CI.
+  - Notes pour la suite : champ `archived` ajouté à `client` (hors spec : c'est l'affichage « (archivé) » de la spec, l. 187, à exposer à la tâche 10) ; `view.ts` non touché. Filtres `clientId`/`categoryId` retirés du registre par `.omit` (`tasks.list`, `tasks.listBoard`) jusqu'à la tâche 10.
 
 - [ ] **10. Registre : actions `clients.*`, catégories, `tasks.*` étendues** [security]
   - Fichiers : `src/modules/clients/actions.ts`, `src/modules/tasks/actions.ts`, `src/modules/actions/registry.ts`, `messages/{fr,en}.json` (`actions.clients.*`, `actions.tasks.*Category*`, codes d'erreur).
