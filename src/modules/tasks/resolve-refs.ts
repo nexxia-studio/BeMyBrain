@@ -12,7 +12,10 @@ import type { Side } from "@/modules/core/schemas";
 // Un nom introuvable est une erreur, jamais un filtre ignoré en silence (ce silence est réservé aux filtres
 // d'adresse des écrans, qui passent par les identifiants).
 
-/** Valeur de filtre « sans client » ou « sans catégorie ». */
+/**
+ * Valeur de filtre « sans client » ou « sans catégorie » : la chaîne littérale `"none"`, en minuscules, rien
+ * d'autre. Limite assumée : un client ou une catégorie nommé « none » ne se filtre pas par son nom.
+ */
 export const NONE = "none";
 
 export type ResolvedClient = { id: string; contextId: string };
@@ -71,7 +74,7 @@ export async function resolveClientFilter(
   contextId: string | undefined,
   tx: UserTx,
 ): Promise<{ id: string | "none"; contextId: string | undefined }> {
-  if (name.toLowerCase() === NONE) return { id: NONE, contextId: undefined };
+  if (name === NONE) return { id: NONE, contextId: undefined };
   const client = await resolveClient(workspaceId, name, tx);
   if (contextId !== undefined && client.contextId !== contextId)
     throw new TaskError("client_context_mismatch");
@@ -85,7 +88,7 @@ export async function resolveCategoryFilter(
   contextId: string | undefined,
   tx: UserTx,
 ): Promise<string> {
-  if (name.toLowerCase() === NONE) return NONE;
+  if (name === NONE) return NONE;
   return (await resolveCategory(workspaceId, name, contextId, tx)).id;
 }
 
