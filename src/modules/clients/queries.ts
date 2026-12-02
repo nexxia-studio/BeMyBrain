@@ -4,7 +4,11 @@ import type { UserTx } from "@/db/client";
 import { clients } from "@/db/schema/clients";
 import { contexts } from "@/db/schema/core";
 import { tasks } from "@/db/schema/tasks";
-import { lookupKey as foldName, matchName } from "@/modules/core/name-key";
+import {
+  lookupKey as foldName,
+  matchExactName,
+  matchName,
+} from "@/modules/core/name-key";
 import { uuidSchema } from "@/modules/core/schemas";
 
 import { ClientsError } from "./errors";
@@ -242,4 +246,19 @@ export async function listRecentClients(
     parentId: r.parentId,
     archived: false,
   }));
+}
+
+/**
+ * Client désigné par son nom comme le fait une action (assistant, filtres) : casse et accents ignorés, forme
+ * compacte, JAMAIS un préfixe. Archivés compris (l'appelant choisit quoi en faire). Null si aucun client, ou si
+ * le nom en désigne plusieurs (deux noms qui ne diffèrent que par les espaces ou la ponctuation).
+ */
+export async function findClientByName(
+  workspaceId: string,
+  name: string,
+  tx: UserTx,
+): Promise<ClientListItem | null> {
+  const all = await listClients(workspaceId, { includeArchived: true }, tx);
+  const found = matchExactName(name, all);
+  return found.length === 1 ? found[0]! : null;
 }

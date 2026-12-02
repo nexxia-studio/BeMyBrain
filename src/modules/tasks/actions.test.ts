@@ -200,12 +200,14 @@ describe("actions tasks.* : déclaration", () => {
     });
   });
 
-  it("toToolDefinitions('assistant') renvoie les quinze actions tasks.*", () => {
+  it("toToolDefinitions('assistant') renvoie les quinze actions tasks.* et la lecture des catégories", () => {
     const names = toToolDefinitions("assistant")
       .map((tool) => tool.name)
       .filter((name) => name.startsWith("tasks."));
 
-    expect(names.sort()).toEqual([...TASK_ACTIONS].sort());
+    expect(names.sort()).toEqual(
+      [...TASK_ACTIONS, "tasks.listCategories"].sort(),
+    );
   });
 
   it("chaque outil tasks.* a une description anglaise non vide, lue dans messages/en.json", () => {
@@ -215,7 +217,7 @@ describe("actions tasks.* : déclaration", () => {
     const english = en.actions.tasks as Record<string, string>;
     const french = fr.actions.tasks as Record<string, string>;
 
-    expect(tools).toHaveLength(TASK_ACTIONS.length);
+    expect(tools).toHaveLength(TASK_ACTIONS.length + 1);
     for (const tool of tools) {
       const key = tool.name.slice("tasks.".length);
       expect(tool.description.trim(), tool.name).not.toBe("");
@@ -312,6 +314,8 @@ describe("actions tasks.* : déclaration", () => {
       "tasks.removeRelation": ["kind", "otherTaskId", "taskId"],
       "tasks.listBoard": [
         "canceledLimit",
+        "category",
+        "client",
         "completedLimit",
         "contextId",
         "hideCompletedSubtasks",
@@ -777,6 +781,7 @@ describe("actions tasks.* : messages d'erreur", () => {
       client_context_mismatch: true,
       category_archived: true,
       category_context_mismatch: true,
+      context_required: true,
     } satisfies Record<TaskErrorCode, true>) as TaskErrorCode[];
     const french = fr.tasks.errors as Record<string, string>;
     const english = en.tasks.errors as Record<string, string>;

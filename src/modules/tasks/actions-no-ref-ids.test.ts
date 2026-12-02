@@ -4,14 +4,15 @@ import { describe, expect, it } from "vitest";
 import { toToolDefinitions } from "../actions/registry";
 import { createTaskActionSchema, updateTaskActionSchema } from "./schemas";
 
-// Tant que la tâche 10 (client et catégorie par NOM) n'est pas faite, le registre n'expose pas les uuid
-// clientId / categoryId. Sans base.
+// Le registre n'expose jamais d'uuid de client ou de catégorie en entrée : l'assistant les désigne par NOM
+// (`client`, `category`), résolu dans l'action (tâche 10). Sans base.
 
 const TASK = "3a1f5c2e-8b7d-4e6f-9a0b-1c2d3e4f5a6b";
 const REF = "7c8d9e0f-1a2b-4c3d-9e4f-5a6b7c8d9e0f";
+const REF_UUID_KEYS = ["clientId", "categoryId"];
 
-describe("registre : pas de clientId ni de categoryId", () => {
-  it.each(["clientId", "categoryId"])("tasks.create refuse %s", (key) => {
+describe("registre : client et catégorie par nom, jamais par uuid", () => {
+  it.each(REF_UUID_KEYS)("tasks.create refuse %s", (key) => {
     const result = createTaskActionSchema.safeParse({
       title: "Relancer",
       side: "pro",
@@ -21,13 +22,30 @@ describe("registre : pas de clientId ni de categoryId", () => {
     expect(result.success).toBe(false);
   });
 
-  it.each(["clientId", "categoryId"])("tasks.update refuse %s", (key) => {
+  it.each(REF_UUID_KEYS)("tasks.update refuse %s", (key) => {
     const result = updateTaskActionSchema.safeParse({
       taskId: TASK,
       [key]: REF,
     });
 
     expect(result.success).toBe(false);
+  });
+
+  it("tasks.create et tasks.update acceptent client et category par nom", () => {
+    expect(
+      createTaskActionSchema.safeParse({
+        title: "Relancer",
+        client: "Gemology",
+        category: "SEO",
+      }).success,
+    ).toBe(true);
+    expect(
+      updateTaskActionSchema.safeParse({
+        taskId: TASK,
+        client: null,
+        category: "SEO",
+      }).success,
+    ).toBe(true);
   });
 
   it("les schémas acceptent toujours une entrée valide sans ces clés", () => {
@@ -41,35 +59,28 @@ describe("registre : pas de clientId ni de categoryId", () => {
     ).toBe(true);
   });
 
-  it("le JSON Schema de tasks.create et tasks.update (assistant) ne contient aucune de ces clés", () => {
-    const tools = toToolDefinitions("assistant").filter(
-      (tool) => tool.name === "tasks.create" || tool.name === "tasks.update",
-    );
+  it.each([
+    ["tasks.create", ["client", "category"]],
+    ["tasks.update", ["client", "category"]],
+    ["tasks.list", ["client", "category"]],
+    ["tasks.listBoard", ["client", "category"]],
+  ])(
+    "le JSON Schema de %s (assistant) a client et category, décrits, sans uuid",
+    (name, keys) => {
+      const tool = toToolDefinitions("assistant").find((t) => t.name === name)!;
+      const properties = tool.inputSchema.properties as Record<
+        string,
+        { description?: string }
+      >;
 
-    expect(tools.map((tool) => tool.name).sort()).toEqual([
-      "tasks.create",
-      "tasks.update",
-    ]);
-    for (const tool of tools) {
+      for (const key of keys) {
+        expect(typeof properties[key]?.description, `${name}.${key}`).toBe(
+          "string",
+        );
+      }
       const json = JSON.stringify(tool.inputSchema);
-      expect(json, tool.name).not.toContain("clientId");
-      expect(json, tool.name).not.toContain("categoryId");
-    }
-  });
-
-  it("le JSON Schema de tasks.list et tasks.listBoard (assistant) ne contient aucune de ces clés", () => {
-    const tools = toToolDefinitions("assistant").filter(
-      (tool) => tool.name === "tasks.list" || tool.name === "tasks.listBoard",
-    );
-
-    expect(tools.map((tool) => tool.name).sort()).toEqual([
-      "tasks.list",
-      "tasks.listBoard",
-    ]);
-    for (const tool of tools) {
-      const json = JSON.stringify(tool.inputSchema);
-      expect(json, tool.name).not.toContain("clientId");
-      expect(json, tool.name).not.toContain("categoryId");
-    }
-  });
+      expect(json, name).not.toContain("clientId");
+      expect(json, name).not.toContain("categoryId");
+    },
+  );
 });

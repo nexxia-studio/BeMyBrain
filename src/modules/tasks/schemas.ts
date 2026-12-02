@@ -85,6 +85,18 @@ const refFilter = (what: "client" | "category") =>
       `Only tasks of this ${what} (UUID), or "none" for tasks without ${what}. An unknown, archived or other-space ${what} is ignored.`,
     );
 
+/** Nom de client ou de catégorie reçu d'une action : borne large, la résolution (nom exact) se fait dans l'action. */
+const REF_NAME_INPUT_MAX = 200;
+const refName = () => z.string().trim().min(1).max(REF_NAME_INPUT_MAX);
+
+/** Filtre d'action par NOM (ou `"none"`) ; `.describe()` en dernier sur le schéma externe (gotcha zod 4). */
+const refNameFilter = (what: "client" | "category", detail: string) =>
+  refName()
+    .optional()
+    .describe(
+      `Only tasks of this ${what}, by its exact name (case and accents ignored, never a prefix), or "none" for tasks without ${what}. ${detail} An unknown or archived ${what} is an error, never ignored.`,
+    );
+
 export const listTasksFilterSchema = z.strictObject({
   side: sideSchema
     .optional()
@@ -266,10 +278,22 @@ const createTaskRule = (v: { dueTime?: string; dueDate?: string }) =>
 
 export const createTaskInputSchema = createTaskObject.refine(createTaskRule);
 
-// raccourci: le registre n'expose pas clientId/categoryId (uuid) : la spec les désigne par NOM (tâche 10) —
-// retirer ce `.omit` et les remplacer par `client` et `category` à la tâche 10.
+// Le registre n'expose ni clientId ni categoryId (uuid) : un modèle désigne le client et la catégorie par leur
+// NOM, résolu dans l'action (spec todo-pro, « Registre d'actions »).
 export const createTaskActionSchema = createTaskObject
   .omit({ clientId: true, categoryId: true })
+  .extend({
+    client: refName()
+      .optional()
+      .describe(
+        "Client name, exactly as listed by clients.list (case and accents ignored, never a prefix). The task goes to the client's space, on the pro side; context must be omitted or be that space. Refused on a subtask (it follows its parent).",
+      ),
+    category: refName()
+      .optional()
+      .describe(
+        "Task category name, exactly as listed by tasks.listCategories, looked up in the space of the task (the client's space, the space named by context, or the parent's space). Never inherited by a subtask.",
+      ),
+  })
   .refine(createTaskRule);
 
 export type CreateTaskInput = z.input<typeof createTaskInputSchema>;
@@ -338,9 +362,23 @@ export const updateTaskInputSchema = updateTaskObject
   .refine(noTagInBoth)
   .refine(noTimeWithoutDate);
 
-// raccourci: voir createTaskActionSchema (clientId/categoryId par nom à la tâche 10).
+// Voir createTaskActionSchema : client et catégorie par nom, `null` pour les retirer.
 export const updateTaskActionSchema = updateTaskObject
   .omit({ clientId: true, categoryId: true })
+  .extend({
+    client: refName()
+      .nullable()
+      .optional()
+      .describe(
+        "Client name, exactly as listed by clients.list; null removes the client. A client of another space moves the task and its subtasks to that space and clears their categories (categoryCleared: true in the result). Refused on a subtask.",
+      ),
+    category: refName()
+      .nullable()
+      .optional()
+      .describe(
+        "Task category name, exactly as listed by tasks.listCategories, looked up in the space the task will have; null removes the category.",
+      ),
+  })
   .refine(noTagInBoth)
   .refine(noTimeWithoutDate);
 
@@ -452,3 +490,36 @@ export const moveTaskCategoryInputSchema = z.strictObject({
   direction: z.enum(["up", "down"]),
 });
 export type MoveTaskCategoryInput = z.input<typeof moveTaskCategoryInputSchema>;
+
+/** Filtre de tasks.list : espace, client et catégorie par leur nom (jamais d'uuid). */
+export const listTasksActionSchema = listTasksFilterSchema
+  .omit({ contextId: true, clientId: true, categoryId: true })
+  .extend({
+    context: contextNameSchema
+      .optional()
+      .describe(
+        "Only tasks of this space, by its name exactly as listed. Omit for all spaces.",
+      ),
+    client: refNameFilter(
+      "client",
+      "A parent client includes the tasks of its brands.",
+    ),
+    category: refNameFilter(
+      "category",
+      "Looked up in the space of the context or of the client; without them, in all Pro spaces (context_required when several spaces have this name).",
+    ),
+  });
+
+/** Filtre de tasks.listBoard : `contextId` (uuid de l'écran, voir actions.ts) et client, catégorie par nom. */
+export const boardActionSchema = boardFilterSchema
+  .omit({ clientId: true, categoryId: true })
+  .extend({
+    client: refNameFilter(
+      "client",
+      "A parent client includes the tasks of its brands.",
+    ),
+    category: refNameFilter(
+      "category",
+      "Looked up in the space of contextId or of the client; without them, in all Pro spaces (context_required when several spaces have this name).",
+    ),
+  });

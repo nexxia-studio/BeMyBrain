@@ -66,3 +66,19 @@ export function lookupKey(name: string): string {
       .trim(),
   );
 }
+
+// Résolution d'un nom par une action (assistant, filtres) : égalité à la casse, aux accents et à la forme
+// compacte près, JAMAIS un préfixe. Une clé exacte (espaces repliés) l'emporte ; sans elle, toutes les
+// formes compactes égales (« a-b » trouve « A B » et « AB » : l'appelant décide de l'ambiguïté).
+export function matchExactName<T extends { name: string }>(
+  query: string,
+  items: readonly T[],
+): T[] {
+  const key = lookupKey(query);
+  if (key === "") return [];
+  const exact = items.filter((item) => lookupKey(item.name) === key);
+  if (exact.length > 0) return exact;
+  const compact = compactKey(query);
+  if (compact === "") return [];
+  return items.filter((item) => compactKey(item.name) === compact);
+}

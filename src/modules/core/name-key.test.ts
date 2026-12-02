@@ -1,7 +1,13 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { compactKey, matchName, nameKey, rankMatches } from "./name-key";
+import {
+  compactKey,
+  matchExactName,
+  matchName,
+  nameKey,
+  rankMatches,
+} from "./name-key";
 
 // Clés obtenues en SQL sur la branche `test` (tâche 1, 2026-12-02) : la fonction JS doit donner les mêmes.
 const FIXED_KEYS: [string, string][] = [
@@ -70,16 +76,51 @@ describe("rankMatches", () => {
     { id: "e", name: "Ouaté Zèbre" },
   ];
   it("exacte, puis récents, puis ordre alphabétique", () => {
-    expect(rankMatches("ouate", items, ["e"]).map((i) => i.id)).toEqual(["b", "e", "c", "a"]);
+    expect(rankMatches("ouate", items, ["e"]).map((i) => i.id)).toEqual([
+      "b",
+      "e",
+      "c",
+      "a",
+    ]);
   });
   it("sans recherche utile, rien", () => {
     expect(rankMatches("zzz", items, [])).toEqual([]);
   });
 });
 
+describe("matchExactName", () => {
+  const items = [
+    { id: "a", name: "Ouate France" },
+    { id: "b", name: "Ouate" },
+    { id: "c", name: "Modifs site" },
+    { id: "d", name: "Gemology" },
+  ];
+  it("trouve un nom à la casse, aux accents et à la forme compacte près", () => {
+    expect(matchExactName("GÉMOLOGY", items).map((i) => i.id)).toEqual(["d"]);
+    expect(matchExactName("modifssite", items).map((i) => i.id)).toEqual(["c"]);
+    expect(matchExactName("ouate", items).map((i) => i.id)).toEqual(["b"]);
+  });
+  it("jamais un préfixe", () => {
+    expect(matchExactName("gemo", items)).toEqual([]);
+    expect(matchExactName("ouate fr", items)).toEqual([]);
+    expect(matchExactName("", items)).toEqual([]);
+  });
+  it("la clé exacte l'emporte sur la forme compacte ; sans clé exacte, toutes les formes compactes", () => {
+    const tied = [
+      { id: "x", name: "A B" },
+      { id: "y", name: "AB" },
+    ];
+    expect(matchExactName("ab", tied).map((i) => i.id)).toEqual(["y"]);
+    expect(matchExactName("a-b", tied).map((i) => i.id)).toEqual(["x", "y"]);
+  });
+});
+
 describe("module", () => {
   it("n'importe pas zod", () => {
-    const source = readFileSync(join(process.cwd(), "src/modules/core/name-key.ts"), "utf8");
+    const source = readFileSync(
+      join(process.cwd(), "src/modules/core/name-key.ts"),
+      "utf8",
+    );
     expect(source).not.toMatch(/from\s+["']zod/);
     expect(source).not.toMatch(/from\s+["']react/);
   });
