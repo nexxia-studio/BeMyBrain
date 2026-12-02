@@ -40,7 +40,9 @@ export function useTaskUpdate(taskId: string): TaskUpdate {
         runAppAction("tasks.update", { taskId, ...changes }),
       );
       if (outcome.ok && outcome.value.ok) {
-        onSaved?.(outcome.value.result);
+        // Après un `await`, un setState sort de la transition (gotcha) : remis dedans.
+        const result = outcome.value.result;
+        startTransition(() => onSaved?.(result));
         return;
       }
       setFailure({

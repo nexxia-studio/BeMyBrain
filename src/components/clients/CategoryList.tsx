@@ -20,6 +20,7 @@ import { hasStarterCategories } from "@/modules/tasks/starter-list";
 import type { TaskErrorCode } from "@/modules/tasks/errors";
 
 import type { ScreenActionResult } from "../../app/(app)/screen-action";
+import { ArchivedSwitch } from "./ArchivedSwitch";
 import { CategoryRowMenu, type RowCommand } from "./CategoryRowMenu";
 import { CategorySheet, type CategorySheetTarget } from "./CategorySheet";
 
@@ -127,7 +128,11 @@ export function CategoryList({ spaces, actions }: CategoryListProps) {
           }}
         />
       )}
-      <ArchivedSwitch checked={showArchived} onChange={setShowArchived} />
+      <ArchivedSwitch
+        label={t("archivedToggle")}
+        checked={showArchived}
+        onChange={setShowArchived}
+      />
       <SpaceTile
         space={space}
         visible={visible}
@@ -191,43 +196,6 @@ function SpaceSegments({
         ))}
       </div>
     </div>
-  );
-}
-
-function ArchivedSwitch({
-  checked,
-  onChange,
-}: {
-  checked: boolean;
-  onChange: (next: boolean) => void;
-}) {
-  const t = useTranslations("taskCategories");
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      onClick={() => onChange(!checked)}
-      className="glass flex min-h-11 cursor-pointer items-center gap-2.5 self-start rounded-full pr-3 pl-4 text-small font-semibold text-foreground outline-none focus-visible:outline-2 focus-visible:outline-ring"
-    >
-      {t("archivedToggle")}
-      <span
-        aria-hidden="true"
-        className={cn(
-          "flex h-5 w-9 shrink-0 items-center rounded-full",
-          checked
-            ? "bg-primary p-0.5"
-            : "border border-input bg-pill-track p-px",
-        )}
-      >
-        <span
-          className={cn(
-            "size-4 rounded-full bg-popover shadow-raised",
-            checked && "translate-x-4",
-          )}
-        />
-      </span>
-    </button>
   );
 }
 

@@ -374,7 +374,8 @@
         "createFailed": "Client non créé. Réessaie.",
         "loading": "Chargement des clients…",
         "loadFailed": "Clients non chargés. Tu peux en créer.",
-        "noMatch": "Aucun client « {name} »"
+        "noMatch": "Aucun client « {name} »",
+        "manage": "Gérer les clients"
       },
       "category": {
         "label": "Catégorie",
@@ -385,7 +386,8 @@
         "createFailed": "Catégorie non créée. Réessaie.",
         "loading": "Chargement des catégories…",
         "loadFailed": "Catégories non chargées. Tu peux en créer.",
-        "noMatch": "Aucune catégorie « {name} »"
+        "noMatch": "Aucune catégorie « {name} »",
+        "manage": "Gérer les catégories"
       },
       "notice": {
         "proSpace": "Tâche côté Pro · {space}",
@@ -458,13 +460,15 @@
         "label": "Client",
         "menuLabel": "Client : {current}",
         "all": "Tous",
-        "none": "Sans client"
+        "none": "Sans client",
+        "manage": "Gérer les clients"
       },
       "category": {
         "label": "Catégorie",
         "menuLabel": "Catégorie : {current}",
         "all": "Toutes",
-        "none": "Sans catégorie"
+        "none": "Sans catégorie",
+        "manage": "Gérer les catégories"
       },
       "active": "Filtres actifs",
       "remove": "Retirer le filtre {name}",
@@ -522,7 +526,7 @@
       },
       "category": {
         "label": "Catégorie",
-        "archived": "{name} (archivé)"
+        "archived": "{name} (archivée)"
       },
       "updateFailed": "Modification non enregistrée. Réessaie.",
       "subtasks": {

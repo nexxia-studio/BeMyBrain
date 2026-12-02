@@ -374,7 +374,8 @@
         "createFailed": "Client not created. Try again.",
         "loading": "Loading clients…",
         "loadFailed": "Clients not loaded. You can create one.",
-        "noMatch": "No client “{name}”"
+        "noMatch": "No client “{name}”",
+        "manage": "Manage clients"
       },
       "category": {
         "label": "Category",
@@ -385,7 +386,8 @@
         "createFailed": "Category not created. Try again.",
         "loading": "Loading categories…",
         "loadFailed": "Categories not loaded. You can create one.",
-        "noMatch": "No category “{name}”"
+        "noMatch": "No category “{name}”",
+        "manage": "Manage categories"
       },
       "notice": {
         "proSpace": "Task on the Pro side · {space}",
@@ -458,13 +460,15 @@
         "label": "Client",
         "menuLabel": "Client: {current}",
         "all": "All",
-        "none": "No client"
+        "none": "No client",
+        "manage": "Manage clients"
       },
       "category": {
         "label": "Category",
         "menuLabel": "Category: {current}",
         "all": "All",
-        "none": "No category"
+        "none": "No category",
+        "manage": "Manage categories"
       },
       "active": "Active filters",
       "remove": "Remove filter {name}",

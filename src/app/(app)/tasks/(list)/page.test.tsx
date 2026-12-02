@@ -13,6 +13,7 @@ const loadCurrentScope = vi.hoisted(() => vi.fn());
 const loadTaskList = vi.hoisted(() => vi.fn());
 const loadBoard = vi.hoisted(() => vi.fn());
 const loadFilterRefs = vi.hoisted(() => vi.fn());
+const routerReplace = vi.hoisted(() => vi.fn());
 const readTasksView = vi.hoisted(() => vi.fn());
 const readBoardOptions = vi.hoisted(() => vi.fn());
 const taskBoardProps = vi.hoisted(() => vi.fn());
@@ -42,7 +43,7 @@ vi.mock("@/components/tasks/BoardOptions", () => ({
   },
 }));
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ replace: vi.fn() }),
+  useRouter: () => ({ replace: routerReplace }),
   usePathname: () => "/tasks",
   useSearchParams: () => new URLSearchParams(),
 }));
@@ -175,6 +176,24 @@ describe("page /tasks, filtres client et catégorie", () => {
     expect(screen.queryByRole("button", { name: /^Client/ })).toBeNull();
     expect(loadFilterRefs).not.toHaveBeenCalled();
     expect(loadTaskList.mock.calls[0]![2]).not.toHaveProperty("clientId");
+  });
+
+  it("Pro → Privé → Pro : l'adresse n'est jamais réécrite, le filtre revient côté Pro", async () => {
+    loadCurrentScope.mockResolvedValue(PRO);
+    const first = await renderPage({ client: GEMOLOGY });
+    first.unmount();
+
+    loadCurrentScope.mockResolvedValue(PRIVATE_SCOPE);
+    const second = await renderPage({ client: GEMOLOGY });
+    second.unmount();
+
+    loadCurrentScope.mockResolvedValue(PRO);
+    await renderPage({ client: GEMOLOGY });
+
+    expect(routerReplace).not.toHaveBeenCalled();
+    expect(loadTaskList.mock.calls[2]![2]).toMatchObject({
+      clientId: GEMOLOGY,
+    });
   });
 
   it("« Sans client » : filtre « none » transmis à la lecture", async () => {
