@@ -57,6 +57,10 @@
       "part": 3,
       "seconds": 33
     },
+    "e2e/retour-apres-connexion.spec.ts": {
+      "part": 4,
+      "seconds": 60
+    },
     "e2e/session-expiree.spec.ts": {
       "part": 2,
       "seconds": 20

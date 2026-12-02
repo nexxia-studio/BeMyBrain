@@ -55,6 +55,12 @@ describe("chemin de retour après connexion", () => {
     ["/%5Cevil.test", "barre oblique inverse encodée (%5C)"],
     ["/%5cevil.test", "barre oblique inverse encodée en minuscules (%5c)"],
     [`${APP}/%2F%2Fevil.test`, "barres encodées dans une URL complète"],
+    ["https://app@evil.test/", "identifiants devant un hôte étranger"],
+    ["/./login", "page de connexion derrière un point"],
+    ["/../login", "page de connexion derrière un double point"],
+    ["%2F%2Fevil.com", "barres encodées sans barre en tête"],
+    ["/%2F%2Fevil", "barres encodées après la barre"],
+    ["https://evil.com", "URL d'une autre origine"],
   ])("refuse %j (%s)", (value) => {
     const path = returnPath(value, APP);
 

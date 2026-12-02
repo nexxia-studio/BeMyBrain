@@ -1,6 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 
-import { GUEST_LIST_PATH, LOGIN_PATH, PUBLIC_ROUTES } from "@/lib/auth/routes";
+import { appOrigin, returnPath } from "@/lib/auth/return-path";
+import {
+  GUEST_LIST_PATH,
+  HOME_PATH,
+  LOGIN_PATH,
+  PUBLIC_ROUTES,
+} from "@/lib/auth/routes";
 import { getAuth } from "@/lib/auth/server";
 import {
   contentSecurityPolicy,
@@ -66,6 +72,8 @@ export default async function proxy(request: NextRequest) {
       : await middleware(new NextRequest(request, { headers }));
   if (isServerActionCall(request) && isLoginRedirect(response)) {
     response = passThrough(response, headers);
+  } else if (isLoginRedirect(response)) {
+    response = withReturnPath(response, request);
   }
   response.headers.set("content-security-policy", policy);
   if (guestPage) {
@@ -92,6 +100,26 @@ function isLoginRedirect(response: Response) {
     location !== null &&
     new URL(location, "http://localhost").pathname === LOGIN_PATH
   );
+}
+
+/**
+ * Page sans session (BRAIN-48) : le SDK renvoie vers /login sans le chemin demandé. On reconstruit le
+ * `Location` : URL du SDK, paramètres vidés, puis `next` = chemin filtré par `returnPath` (seul filtre),
+ * sauf `/` et la page d'accueil, qui reviennent d'eux-mêmes. Statut et cookies du SDK conservés.
+ */
+function withReturnPath(redirect: Response, request: NextRequest) {
+  const url = new URL(redirect.headers.get("location")!, request.url);
+  url.search = "";
+  const next = returnPath(request.nextUrl.pathname, appOrigin(request.headers));
+  if (next !== null && next !== "/" && next !== HOME_PATH) {
+    url.searchParams.set("next", next);
+  }
+  const response = new NextResponse(null, {
+    status: redirect.status,
+    headers: redirect.headers,
+  });
+  response.headers.set("location", url.toString());
+  return response;
 }
 
 /**
