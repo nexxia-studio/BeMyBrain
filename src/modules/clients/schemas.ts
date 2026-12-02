@@ -28,6 +28,13 @@ export const renameClientInputSchema = z.strictObject({
 });
 export type RenameClientInput = z.input<typeof renameClientInputSchema>;
 
+export const setClientParentInputSchema = z.strictObject({
+  id: z.uuid(),
+  /** `null` : détacher la marque. */
+  parentId: z.uuid().nullable(),
+});
+export type SetClientParentInput = z.input<typeof setClientParentInputSchema>;
+
 export const listClientsOptionsSchema = z.strictObject({
   contextId: z.uuid().optional(),
   includeArchived: z.boolean().optional(),
