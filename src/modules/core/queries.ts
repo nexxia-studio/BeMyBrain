@@ -116,14 +116,20 @@ export async function listAllContexts(
 
 /**
  * Espace désigné par son nom comme le fait une action (casse et accents ignorés, forme compacte, jamais un
- * préfixe) ; null s'il n'existe pas ou si le nom en désigne plusieurs.
+ * préfixe) ; null s'il n'existe pas ou si le nom en désigne plusieurs. `side` borne la recherche à un côté :
+ * pour les clients et les catégories, `"pro"`, afin qu'un espace Privé du même nom ne rende pas le nom ambigu.
  */
 export async function findContextByLooseName(
   workspaceId: string,
   name: string,
   tx: UserTx,
+  side?: Side,
 ): Promise<Context | null> {
-  const found = matchExactName(name, await listAllContexts(workspaceId, tx));
+  const all = await listAllContexts(workspaceId, tx);
+  const found = matchExactName(
+    name,
+    side === undefined ? all : all.filter((c) => c.side === side),
+  );
   return found.length === 1 ? found[0]! : null;
 }
 

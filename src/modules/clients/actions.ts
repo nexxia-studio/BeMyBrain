@@ -15,7 +15,12 @@ import {
   setClientParent,
   unarchiveClient,
 } from "./mutations";
-import { findClientByName, listClients, listRecentClients } from "./queries";
+import {
+  findClientByName,
+  listClients,
+  listRecentClients,
+  type Client,
+} from "./queries";
 
 // Actions du module clients (ADR-009, spec todo-pro « Registre d'actions »). Lectures : web et assistant.
 // Toute écriture : web seulement (l'assistant crée des tâches avec un client existant, il n'en écrit pas, Q8).
@@ -40,7 +45,12 @@ const refName = () => z.string().trim().min(1).max(200);
 
 /** Espace par son nom ; `context_not_found` s'il n'existe pas. */
 async function requireContext(ctx: ActionContext, name: string) {
-  const found = await findContextByLooseName(ctx.workspaceId, name, ctx.tx);
+  const found = await findContextByLooseName(
+    ctx.workspaceId,
+    name,
+    ctx.tx,
+    "pro",
+  );
   if (!found) throw new ClientsError("context_not_found");
   return found;
 }
@@ -180,7 +190,7 @@ export const updateClientAction = defineAction({
   access: "write",
   channels: web,
   run: async (ctx, { id, name, parent }) => {
-    let result: unknown;
+    let result: Client | undefined;
     if (parent !== undefined) {
       result = await setClientParent(
         ctx.workspaceId,
@@ -195,7 +205,8 @@ export const updateClientAction = defineAction({
     if (name !== undefined) {
       result = await renameClient(ctx.workspaceId, { id, name }, ctx.tx);
     }
-    return result;
+    // Le schéma garantit au moins un des deux : `result` est posé.
+    return result!;
   },
 });
 

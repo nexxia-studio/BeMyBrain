@@ -229,6 +229,7 @@ describe("clients.* : noms résolus dans l'action", () => {
       WORKSPACE,
       "nexxia",
       tx,
+      "pro",
     );
     expect(listClients).toHaveBeenCalledWith(
       WORKSPACE,

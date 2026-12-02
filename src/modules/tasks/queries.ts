@@ -17,6 +17,7 @@ import { contexts } from "@/db/schema/core";
 import { clients, taskCategories } from "@/db/schema/clients";
 import { tags, taskRelations, tasks, taskTags } from "@/db/schema/tasks";
 import { lookupKey } from "@/modules/core/name-key";
+import { findContextByLooseName } from "@/modules/core/queries";
 import type { ContextColor } from "@/modules/core/context-colors";
 import {
   contextColorSchema,
@@ -719,7 +720,16 @@ export async function findContextByName(
     )
     .limit(1);
   const row = rows[0];
-  return row ? { id: row.id, side: sideSchema.parse(row.kind) } : null;
+  if (row) return { id: row.id, side: sideSchema.parse(row.kind) };
+  // Pas de nom exact : résolution souple (casse, accents, forme compacte, jamais un préfixe), comme tout nom
+  // d'espace désigné par un modèle (spec todo-pro, « Registre d'actions »). Le nom exact reste prioritaire.
+  const loose = await findContextByLooseName(
+    workspace,
+    contextName,
+    tx,
+    contextSide,
+  );
+  return loose ? { id: loose.id, side: loose.side } : null;
 }
 
 // Catégories de tâches (spec todo-pro, « task_categories »). Même contrat que le reste du module : workspaceId
