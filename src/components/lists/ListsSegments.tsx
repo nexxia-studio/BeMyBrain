@@ -5,9 +5,10 @@
 // ViewSwitch et la bascule Privé / Pro (DESIGN.md § 5) : verre, creux `pill-track`, segment actif `pill-active`.
 // Navigation, pas préférence : `nav` + liens, `aria-current="page"` sur la liste ouverte (route lue par
 // `usePathname`). Chaque segment fait au moins 44 px ; trois libellés tiennent à 390 px (`text-small`, `flex-1`).
-// Liens en `<a>` simples, jamais `next/link` : `/lists/wishlist` porte sa propre CSP (`img-src https:`), posée
-// par le document ; entrer ou sortir par navigation côté client garderait la CSP du document d'origine
-// (docs/gotchas.md, tâche 44). Le rechargement complet est voulu : aucune animation de glissement.
+// Liens `next/link` : toute la section `/lists/*` partage la même CSP (spec listes-navigation), la navigation
+// entre les trois listes se fait côté client, sans rechargement. Entrer dans la section ou en sortir passe par
+// un chargement complet ailleurs (NavLink, palette, tuiles).
+import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { usePathname } from "next/navigation";
 
@@ -25,13 +26,16 @@ export function ListsSegments() {
   const pathname = usePathname();
 
   return (
-    <nav aria-label={t("label")} className="glass w-full max-w-3xl rounded-full">
+    <nav
+      aria-label={t("label")}
+      className="glass w-full max-w-3xl rounded-full"
+    >
       <ul className="flex gap-1 rounded-full bg-pill-track p-1">
         {SEGMENTS.map(({ key, href }) => {
           const active = pathname === href || pathname.startsWith(`${href}/`);
           return (
             <li key={key} className="flex-1">
-              <a
+              <Link
                 href={href}
                 aria-current={active ? "page" : undefined}
                 className={cn(
@@ -42,7 +46,7 @@ export function ListsSegments() {
                 )}
               >
                 {t(key)}
-              </a>
+              </Link>
             </li>
           );
         })}

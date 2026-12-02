@@ -39,6 +39,12 @@ import { TASK_TITLE_MAX } from "@/modules/tasks/sides";
 import { CommandPaletteProvider } from "./CommandPaletteProvider";
 import { PaletteTrigger } from "./PaletteTrigger";
 
+const PRIVATE_SCOPE: CurrentScope = {
+  side: "private",
+  contexts: [],
+  contextId: null,
+};
+
 const SCOPE: CurrentScope = {
   side: "pro",
   contexts: [
@@ -49,10 +55,16 @@ const SCOPE: CurrentScope = {
 };
 
 // Coque de l'app : l'ajout rapide enveloppe la palette (« Nouvelle tâche » l'ouvre).
-function Shell({ children }: { children: React.ReactNode }) {
+function Shell({
+  children,
+  scope = SCOPE,
+}: {
+  children: React.ReactNode;
+  scope?: CurrentScope;
+}) {
   return (
     <OpenQuickAddContext value={openQuickAdd}>
-      <CommandPaletteProvider scope={SCOPE}>
+      <CommandPaletteProvider scope={scope}>
         <PaletteTrigger label="déclencheur" className="">
           +
         </PaletteTrigger>
@@ -62,13 +74,13 @@ function Shell({ children }: { children: React.ReactNode }) {
   );
 }
 
-function renderPalette(locale: "fr" | "en" = "fr") {
+function renderPalette(locale: "fr" | "en" = "fr", scope?: CurrentScope) {
   return render(
     <NextIntlClientProvider
       locale={locale}
       messages={locale === "fr" ? fr : en}
     >
-      <Shell>{null}</Shell>
+      <Shell scope={scope}>{null}</Shell>
     </NextIntlClientProvider>,
   );
 }
@@ -355,6 +367,67 @@ describe("palette de commandes", () => {
 
     expect(push).toHaveBeenCalledWith(href);
     await waitFor(() => expect(palette()).toBeNull());
+  });
+
+  describe("changement de section de CSP", () => {
+    const assign = vi.fn();
+    const realLocation = window.location;
+
+    beforeEach(() => {
+      assign.mockClear();
+      Object.defineProperty(window, "location", {
+        configurable: true,
+        value: { ...realLocation, assign },
+      });
+    });
+    afterEach(() => {
+      Object.defineProperty(window, "location", {
+        configurable: true,
+        value: realLocation,
+      });
+      pathname.current = "/dashboard";
+    });
+
+    it("entre dans /lists par un chargement complet", async () => {
+      pathname.current = "/dashboard";
+      renderPalette("fr", PRIVATE_SCOPE);
+      pressShortcut();
+
+      fireEvent.click(
+        await screen.findByRole("option", { name: fr.shell.lists }),
+      );
+
+      expect(assign).toHaveBeenCalledWith("/lists");
+      expect(push).not.toHaveBeenCalled();
+    });
+
+    it("sort de /lists par un chargement complet", async () => {
+      pathname.current = "/lists/wishlist";
+      renderPalette();
+      pressShortcut();
+
+      fireEvent.click(
+        await screen.findByRole("option", {
+          name: fr.palette.commands.openTodo,
+        }),
+      );
+
+      expect(assign).toHaveBeenCalledWith("/tasks");
+      expect(push).not.toHaveBeenCalled();
+    });
+
+    it("reste en navigation côté client dans /lists", async () => {
+      pathname.current = "/lists/wishlist";
+      renderPalette("fr", PRIVATE_SCOPE);
+      pressShortcut();
+
+      fireEvent.click(
+        await screen.findByRole("option", { name: fr.shell.lists }),
+      );
+
+      expect(push).toHaveBeenCalledWith("/lists");
+      expect(assign).not.toHaveBeenCalled();
+    });
   });
 
   it("l'aide clavier présente ↑↓, Entrée et Échap en touches <kbd>", async () => {
