@@ -169,6 +169,129 @@ describe("proxy d'authentification", () => {
   });
 });
 
+// BRAIN-48 : le renvoi vers /login porte `next` (chemin seul, filtré par returnPath).
+describe("retour sur la page demandée après connexion", () => {
+  function pageRequest(path: string, headers: Record<string, string> = {}) {
+    return new NextRequest(new URL(path, ORIGIN), {
+      headers: {
+        host: "localhost:3000",
+        "x-forwarded-proto": "http",
+        ...headers,
+      },
+    });
+  }
+
+  function locationOf(response: Response) {
+    const url = new URL(response.headers.get("location")!);
+    return url.pathname + url.search;
+  }
+
+  it("ajoute le chemin demandé à /login pour une page sans session", async () => {
+    const id = "dc42fa70-09a7-4038-a3bb-f61dda854910";
+
+    const response = await proxy(pageRequest(`/tasks/${id}`));
+
+    expect(response.status).toBe(307);
+    expect(locationOf(response)).toBe(`/login?next=%2Ftasks%2F${id}`);
+  });
+
+  it("jette les paramètres de la page, même un faux next", async () => {
+    const response = await proxy(pageRequest("/tasks?next=//evil.com&a=1"));
+
+    expect(locationOf(response)).toBe("/login?next=%2Ftasks");
+  });
+
+  it.each(["/", "/dashboard"])(
+    "renvoie %s vers /login sans paramètre",
+    async (path) => {
+      const response = await proxy(pageRequest(path));
+
+      expect(response.status).toBe(307);
+      expect(locationOf(response)).toBe("/login");
+    },
+  );
+
+  it("renvoie vers /login sans paramètre un chemin à barre encodée", async () => {
+    const response = await proxy(pageRequest("/tasks/a%2Fb"));
+
+    expect(locationOf(response)).toBe("/login");
+  });
+
+  it("renvoie vers /login sans paramètre quand l'origine est introuvable", async () => {
+    const response = await proxy(request("/tasks"));
+
+    expect(response.status).toBe(307);
+    expect(locationOf(response)).toBe("/login");
+  });
+
+  it("garde les cookies posés par le SDK sur le renvoi", async () => {
+    const stale = "__Secure-neon-auth.local.session_data";
+
+    const response = await proxy(
+      pageRequest("/tasks", { cookie: `${stale}=cache-perime` }),
+    );
+
+    expect(locationOf(response)).toBe("/login?next=%2Ftasks");
+    expect(
+      response.headers
+        .getSetCookie()
+        .some((cookie) => cookie.startsWith(`${stale}=;`)),
+    ).toBe(true);
+  });
+
+  it("laisse inchangée une Server Action sans session", async () => {
+    const response = await proxy(
+      new NextRequest(new URL("/tasks", ORIGIN), {
+        method: "POST",
+        headers: {
+          host: "localhost:3000",
+          "x-forwarded-proto": "http",
+          "next-action": "408598b1af6ee1d3946827f5f62fd65e1f908928e8",
+        },
+      }),
+    );
+
+    expect(isAllowed(response)).toBe(true);
+    expect(response.headers.get("location")).toBeNull();
+  });
+
+  it("ne touche pas à la page invitée /l/<jeton>", async () => {
+    const response = await proxy(pageRequest("/l/abc123"));
+
+    expect(isAllowed(response)).toBe(true);
+    expect(response.headers.get("location")).toBeNull();
+  });
+
+  it("ne redirige pas quand l'auth reconnaît la session", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json({
+          session: {
+            id: "s1",
+            token: "opaque",
+            userId: "dc42fa70-09a7-4038-a3bb-f61dda854910",
+            expiresAt: "2099-01-01T00:00:00.000Z",
+            createdAt: "2026-11-12T00:00:00.000Z",
+            updatedAt: "2026-11-12T00:00:00.000Z",
+          },
+          user: {
+            id: "dc42fa70-09a7-4038-a3bb-f61dda854910",
+            createdAt: "2026-11-12T00:00:00.000Z",
+            updatedAt: "2026-11-12T00:00:00.000Z",
+          },
+        }),
+      ),
+    );
+
+    const response = await proxy(
+      pageRequest("/tasks", { cookie: `${SESSION_COOKIE}=opaque` }),
+    );
+
+    expect(isAllowed(response)).toBe(true);
+  });
+});
+
 describe("politique de sécurité du contenu posée par le proxy", () => {
   function nonceOf(policy: string | null) {
     return policy?.match(/'nonce-([^']+)'/)?.[1];
