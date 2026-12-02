@@ -8,6 +8,7 @@
 import { Menu } from "@base-ui/react/menu";
 import { Check, ChevronDown } from "lucide-react";
 import { motion } from "motion/react";
+import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 import { cn } from "@/lib/utils";
@@ -41,6 +42,8 @@ type FilterMenuProps = {
   triggerLabel: (current: string) => string;
   allLabel: string;
   noneLabel: string;
+  /** Lien « Gérer … » en bas du menu, vers l'écran de Réglages. */
+  manage: { label: string; href: string };
   sections: FilterSection[];
   /** Filtre effectif : un id, `"none"`, ou `null`. */
   selected: string | null;
@@ -55,6 +58,7 @@ export function FilterMenu({
   triggerLabel,
   allLabel,
   noneLabel,
+  manage,
   sections,
   selected,
 }: FilterMenuProps) {
@@ -148,6 +152,12 @@ export function FilterMenu({
               ))}
               {item(NONE_FILTER, NONE_FILTER, noneLabel)}
             </Menu.RadioGroup>
+            <Menu.LinkItem
+              render={<Link href={manage.href} />}
+              className={cn(itemClass, "text-small text-link")}
+            >
+              {manage.label}
+            </Menu.LinkItem>
           </Menu.Popup>
         </Menu.Positioner>
       </Menu.Portal>

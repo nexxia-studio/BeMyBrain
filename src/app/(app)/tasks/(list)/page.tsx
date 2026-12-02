@@ -146,7 +146,8 @@ export default async function TasksPage({ searchParams }: TasksPageProps) {
       />
     </>
   ) : undefined;
-  const chips = (
+  // Côté Privé, rien ne monte : changer de côté ne touche pas l'adresse (le filtre revient côté Pro).
+  const chips = !pro ? null : (
     <>
       <FilterUrlSync filters={filters} />
       <ActiveFilterChips

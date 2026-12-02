@@ -14,7 +14,8 @@ import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 
 import { TASKS_PATH } from "@/components/shell/nav-items";
-import { CategoryLegend, ClientLegend } from "@/components/tasks/TaskRefLegend";
+import { CategoryLegend } from "@/components/tasks/CategoryLegend";
+import { ClientLegend } from "@/components/tasks/ClientLegend";
 import { useTaskToggle } from "@/components/tasks/use-task-toggle";
 import type { Task } from "@/modules/tasks/queries";
 import { dueDateInstant, isOverdue } from "@/modules/tasks/view";

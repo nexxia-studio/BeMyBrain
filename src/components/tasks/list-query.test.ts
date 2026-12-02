@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import {
   listQuery,
@@ -56,9 +56,7 @@ const refs = {
 };
 
 describe("filtres client et catégorie dans l'adresse", () => {
-  it("adresse → filtres, cookies non touchés", () => {
-    const cookie = vi.spyOn(document, "cookie", "get");
-    const setCookie = vi.spyOn(document, "cookie", "set");
+  it("adresse → filtres", () => {
     const filters = readFilters(
       { client: GEMOLOGY, category: SEO },
       { ...refs, contextId: null },
@@ -67,10 +65,6 @@ describe("filtres client et catégorie dans l'adresse", () => {
     expect(listQuery({ client: GEMOLOGY, category: SEO })).toBe(
       `?client=${GEMOLOGY}&category=${SEO}`,
     );
-    expect(cookie).not.toHaveBeenCalled();
-    expect(setCookie).not.toHaveBeenCalled();
-    cookie.mockRestore();
-    setCookie.mockRestore();
   });
 
   it("id inconnu, mal formé ou en double → aucun filtre", () => {

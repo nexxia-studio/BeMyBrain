@@ -79,7 +79,8 @@ describe("menu Client", () => {
   });
 
   it("choisir un client écrit l'adresse par le routeur, sans toucher aux cookies", async () => {
-    const cookie = vi.spyOn(document, "cookie", "set");
+    const cookieSet = vi.spyOn(document, "cookie", "set");
+    const cookieGet = vi.spyOn(document, "cookie", "get");
     currentSearch = "completed=1";
     renderMenu();
     await open();
@@ -89,8 +90,10 @@ describe("menu Client", () => {
     expect(replace).toHaveBeenCalledWith(
       "/tasks?completed=1&client=33333333-3333-4333-8333-333333333333",
     );
-    expect(cookie).not.toHaveBeenCalled();
-    cookie.mockRestore();
+    expect(cookieSet).not.toHaveBeenCalled();
+    expect(cookieGet).not.toHaveBeenCalled();
+    cookieSet.mockRestore();
+    cookieGet.mockRestore();
   });
 
   it("« Sans client » écrit « none », « Tous » retire le paramètre", async () => {
@@ -109,6 +112,17 @@ describe("menu Client", () => {
 
     fireEvent.click(screen.getByRole("menuitemradio", { name: "Tous" }));
     expect(replace).toHaveBeenLastCalledWith("/tasks");
+  });
+
+  it("« Gérer les clients » en bas du menu mène aux Réglages", async () => {
+    renderMenu();
+    await open();
+
+    expect(
+      screen
+        .getByRole("menuitem", { name: "Gérer les clients" })
+        .getAttribute("href"),
+    ).toBe("/settings/clients");
   });
 
   it("la pastille porte le nom du client filtré", () => {

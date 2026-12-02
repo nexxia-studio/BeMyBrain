@@ -77,6 +77,17 @@ describe("pastille Catégorie", () => {
     expect(screen.getByRole("button", { name: "Référencement" })).toBeTruthy();
   });
 
+  it("« Gérer les catégories » en bas du menu mène aux Réglages", async () => {
+    renderChip();
+    await open();
+
+    expect(
+      screen
+        .getByRole("link", { name: "Gérer les catégories" })
+        .getAttribute("href"),
+    ).toBe("/settings/categories");
+  });
+
   it("« Aucune » retire la catégorie", async () => {
     const { onChange } = renderChip({ value: CATEGORIES[0]! });
     await open();

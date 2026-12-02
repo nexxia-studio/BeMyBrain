@@ -13,6 +13,7 @@ import { useId, useRef, useState, useTransition } from "react";
 import type { ClientRow, ClientSpace } from "@/modules/clients/screen";
 import { cn } from "@/lib/utils";
 
+import { ArchivedSwitch } from "./ArchivedSwitch";
 import { ClientSheet, type SheetTarget } from "./ClientSheet";
 import type { ClientActions } from "./ClientForm";
 
@@ -71,7 +72,11 @@ export function ClientList({ spaces, actions }: ClientListProps) {
 
   return (
     <div className="flex w-full max-w-3xl flex-col gap-grid">
-      <ArchivedSwitch checked={showArchived} onChange={setShowArchived} />
+      <ArchivedSwitch
+        label={t("archivedToggle")}
+        checked={showArchived}
+        onChange={setShowArchived}
+      />
       {spaces.map((s) => (
         <SpaceSection
           key={s.id}
@@ -98,43 +103,6 @@ export function ClientList({ spaces, actions }: ClientListProps) {
         finalFocus={triggerRef}
       />
     </div>
-  );
-}
-
-function ArchivedSwitch({
-  checked,
-  onChange,
-}: {
-  checked: boolean;
-  onChange: (next: boolean) => void;
-}) {
-  const t = useTranslations("clients");
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      onClick={() => onChange(!checked)}
-      className="glass flex min-h-11 cursor-pointer items-center gap-2.5 self-start rounded-full pr-3 pl-4 text-small font-semibold text-foreground outline-none focus-visible:outline-2 focus-visible:outline-ring"
-    >
-      {t("archivedToggle")}
-      <span
-        aria-hidden="true"
-        className={cn(
-          "flex h-5 w-9 shrink-0 items-center rounded-full",
-          checked
-            ? "bg-primary p-0.5"
-            : "border border-input bg-pill-track p-px",
-        )}
-      >
-        <span
-          className={cn(
-            "size-4 rounded-full bg-popover shadow-raised",
-            checked && "translate-x-4",
-          )}
-        />
-      </span>
-    </button>
   );
 }
 
