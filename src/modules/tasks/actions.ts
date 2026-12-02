@@ -50,14 +50,17 @@ const channels = ["web", "assistant"] as const;
 const taskIdParams = z.strictObject({ taskId: taskIdSchema });
 const noParams = z.strictObject({});
 
-// Filtre de listTasks, avec l'espace par son nom à la place de contextId.
-const listTasksParams = listTasksFilterSchema.omit({ contextId: true }).extend({
-  context: contextNameSchema
-    .optional()
-    .describe(
-      "Only tasks of this space, by its name exactly as listed. Omit for all spaces.",
-    ),
-});
+// Filtre de listTasks, avec l'espace par son nom à la place de contextId. `clientId` et `categoryId` (uuid) ne
+// sont pas exposés : la tâche 10 les remplace par `client` et `category` (noms) et supprime ces `.omit`.
+const listTasksParams = listTasksFilterSchema
+  .omit({ contextId: true, clientId: true, categoryId: true })
+  .extend({
+    context: contextNameSchema
+      .optional()
+      .describe(
+        "Only tasks of this space, by its name exactly as listed. Omit for all spaces.",
+      ),
+  });
 
 export const listTasksAction = defineAction({
   name: "tasks.list",
@@ -177,7 +180,8 @@ export const restoreTaskAction = defineAction({
 export const listBoardAction = defineAction({
   name: "tasks.listBoard",
   description: "actions.tasks.listBoard",
-  params: boardFilterSchema,
+  // Tâche 10 : remplacer ces `.omit` par `client` et `category` (noms).
+  params: boardFilterSchema.omit({ clientId: true, categoryId: true }),
   access: "read",
   channels,
   run: (ctx, filter) => listBoard(ctx.workspaceId, filter, ctx.tx),
