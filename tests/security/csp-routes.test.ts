@@ -148,12 +148,6 @@ describe("CSP par route : origines Ably (section lists et page invitée)", () =>
   });
 });
 
-const WISHLIST_ROUTES = [
-  "/lists/wishlist",
-  "/lists/wishlist/",
-  "/lists/wishlist/x",
-  "/lists/wishlist/x/",
-];
 // Hors section lists (et hors page invitée, qui a son propre test) : jamais de https: dans img-src.
 const NO_HTTPS_ROUTES = [
   `/l/${TOKEN}`,
