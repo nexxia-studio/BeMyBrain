@@ -174,7 +174,7 @@ const NO_HTTPS_ROUTES = [
 const HTTPS_IMG = /(^|\s)https:(\s|$)/;
 const normalized = (policy: string) => policy.replace(/'nonce-[^']+'/g, "N");
 
-describe("CSP par route : images distantes de la Wishlist", () => {
+describe("CSP par route : images distantes de la section lists", () => {
   it.each(LISTS_ROUTES)(
     "%s : img-src ajoute https: aux sources de base",
     async (path) => {
@@ -210,7 +210,7 @@ describe("CSP par route : images distantes de la Wishlist", () => {
     },
   );
 
-  it("le nonce de /lists/wishlist est posé, différent à chaque requête, sans unsafe-inline", async () => {
+  it("le nonce de la section lists est posé, différent à chaque requête, sans unsafe-inline", async () => {
     const policy = await csp("/lists/wishlist");
     const map = directives(policy);
 
@@ -257,7 +257,7 @@ describe("isWishlistPath", () => {
   });
 });
 
-describe("Referrer-Policy de la Wishlist", () => {
+describe("Referrer-Policy de la section lists", () => {
   async function referrerPolicy(path: string) {
     const response = await proxy(new NextRequest(new URL(ORIGIN + path)));
     return response.headers.get("referrer-policy");

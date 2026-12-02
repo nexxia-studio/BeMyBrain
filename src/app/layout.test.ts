@@ -10,8 +10,15 @@ vi.mock("next/font/google", () => ({
 const cookieValue = vi.hoisted(() => ({
   value: undefined as string | undefined,
 }));
+const sectionHeader = vi.hoisted(() => ({
+  value: null as string | null,
+}));
 
 vi.mock("next/headers", () => ({
+  headers: async () => ({
+    get: (name: string) =>
+      name === "x-bmb-csp-section" ? sectionHeader.value : null,
+  }),
   cookies: async () => ({
     get: (name: string) =>
       name === "NEXT_THEME" && cookieValue.value !== undefined
@@ -76,4 +83,27 @@ describe("<html> du layout racine", () => {
     cookieValue.value = "violet";
     expect((await htmlProps())["data-theme"]).toBeUndefined();
   });
+});
+
+describe("marqueur de section sur <html>", () => {
+  async function htmlProps(): Promise<Record<string, unknown>> {
+    const tree = (await RootLayout({ children: null })) as ReactElement;
+    return tree.props as Record<string, unknown>;
+  }
+
+  it.each(["lists", "default"])(
+    "pose data-csp-section=%s quand le proxy l'a transmis",
+    async (value) => {
+      sectionHeader.value = value;
+      expect((await htmlProps())["data-csp-section"]).toBe(value);
+    },
+  );
+
+  it.each([null, "", "Lists", "autre"])(
+    "aucun attribut sans en-tête ou pour la valeur %s",
+    async (value) => {
+      sectionHeader.value = value;
+      expect((await htmlProps())["data-csp-section"]).toBeUndefined();
+    },
+  );
 });

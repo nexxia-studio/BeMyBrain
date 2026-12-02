@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { cspSection } from "./csp-section";
+import {
+  CSP_SECTION_HEADER,
+  cspSection,
+  parseCspSection,
+} from "./csp-section";
 
 describe("cspSection", () => {
   it.each([
@@ -10,6 +14,8 @@ describe("cspSection", () => {
     "/lists/shopping/",
     "/lists/wishlist/x",
     "/lists/bucket",
+    // La casse des sous-segments n'est pas distinguée, voulu : ces chemins rendent la 404.
+    "/lists/WISHLIST",
   ])("%s : section lists", (path) => {
     expect(cspSection(path)).toBe("lists");
   });
@@ -41,5 +47,22 @@ describe("cspSection", () => {
     "/lists\\x",
   ])("%s : section default (chemin non canonique)", (path) => {
     expect(cspSection(path)).toBe("default");
+  });
+});
+
+describe("parseCspSection", () => {
+  it.each(["lists", "default"] as const)("%s : valeur reconnue", (value) => {
+    expect(parseCspSection(value)).toBe(value);
+  });
+
+  it.each([null, undefined, "", "Lists", " lists", "lists,default", "autre"])(
+    "%s : valeur absente ou inconnue",
+    (value) => {
+      expect(parseCspSection(value)).toBeUndefined();
+    },
+  );
+
+  it("l'en-tête interne a un nom fixe", () => {
+    expect(CSP_SECTION_HEADER).toBe("x-bmb-csp-section");
   });
 });

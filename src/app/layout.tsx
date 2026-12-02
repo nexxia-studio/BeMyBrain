@@ -2,9 +2,10 @@ import type { Metadata, Viewport } from "next";
 import { Inter, Space_Grotesk } from "next/font/google";
 import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getTranslations } from "next-intl/server";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 
 import { SignaturePrehideScript } from "@/components/signature/SignaturePrehideScript";
+import { CSP_SECTION_HEADER, parseCspSection } from "@/lib/csp-section";
 import {
   dataThemeFor,
   parseThemePreference,
@@ -71,10 +72,13 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
-  const [locale, pref] = await Promise.all([
+  const [locale, pref, requestHeaders] = await Promise.all([
     getLocale(),
     readThemePreference(),
+    headers(),
   ]);
+  // Section de CSP posée par le proxy (jamais par le client) ; absente ou inconnue : aucun attribut.
+  const cspSection = parseCspSection(requestHeaders.get(CSP_SECTION_HEADER));
 
   return (
     // suppressHydrationWarning : le script de masquage pose data-signature-pending sur <html> avant
@@ -83,6 +87,7 @@ export default async function RootLayout({
       suppressHydrationWarning
       lang={locale}
       data-theme={dataThemeFor(pref)}
+      data-csp-section={cspSection}
       className={`${inter.variable} ${spaceGrotesk.variable} h-full antialiased`}
     >
       <head>

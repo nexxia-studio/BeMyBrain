@@ -11,3 +11,14 @@ const LISTS_PATH = /^\/lists(?:\/[A-Za-z0-9_-]+)*\/?$/;
 export function cspSection(pathname: string): CspSection {
   return LISTS_PATH.test(pathname) ? "lists" : "default";
 }
+
+// En-tête de requête interne : le proxy y pose la section de chaque requête non invitée, toujours écrasée
+// (comme le marqueur de nonce), et la retire sur la page invitée. Le layout racine le lit.
+export const CSP_SECTION_HEADER = "x-bmb-csp-section";
+
+// Valeur reconnue ou undefined (absente, inconnue) : le layout n'écrit rien dans ce cas.
+export function parseCspSection(
+  value: string | null | undefined,
+): CspSection | undefined {
+  return value === "lists" || value === "default" ? value : undefined;
+}

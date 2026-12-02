@@ -8,7 +8,7 @@ import {
   PUBLIC_ROUTES,
 } from "@/lib/auth/routes";
 import { getAuth } from "@/lib/auth/server";
-import { cspSection } from "@/lib/csp-section";
+import { CSP_SECTION_HEADER, cspSection } from "@/lib/csp-section";
 import {
   contentSecurityPolicy,
   createNonce,
@@ -67,6 +67,10 @@ export default async function proxy(request: NextRequest) {
   headers.set("content-security-policy", policy);
   // Marqueur interne, toujours écrasé : readCspNonce ne lit le nonce que s'il vient d'ici.
   headers.set(CSP_NONCE_MARKER_HEADER, nonce);
+  // Section de la requête pour le layout racine : toujours posée par ici, jamais celle du client. Absente
+  // sur la page invitée (aucun marqueur, aucun garde-fou), où une valeur envoyée par le client est retirée.
+  if (guestPage) headers.delete(CSP_SECTION_HEADER);
+  else headers.set(CSP_SECTION_HEADER, cspSection(request.nextUrl.pathname));
   // Le SDK transmet au rendu les en-têtes de la requête qu'il reçoit (NextResponse.next({ request })).
   let response =
     guestPage || FILE_LIKE_PATH.test(request.nextUrl.pathname)
