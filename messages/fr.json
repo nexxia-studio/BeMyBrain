@@ -289,7 +289,12 @@
       "category_private_context": "Les catégories n'existent que dans un espace Pro.",
       "category_name_too_long": "Le nom d'une catégorie tient en 40 caractères au plus.",
       "no_starter_categories": "Cet espace n'a pas de liste de départ. Ajoute tes catégories une par une.",
-      "category_busy": "Une autre modification touchait ces catégories en même temps. Réessaie."
+      "category_busy": "Une autre modification touchait ces catégories en même temps. Réessaie.",
+      "client_not_found": "Ce client n'existe plus. Recharge la page.",
+      "client_archived": "Ce client est archivé. Désarchive-le ou choisis-en un autre.",
+      "client_context_mismatch": "Ce client n'est pas dans l'espace demandé. Un client place la tâche côté Pro, dans son espace.",
+      "category_archived": "Cette catégorie est archivée. Désarchive-la ou choisis-en une autre.",
+      "category_context_mismatch": "Cette catégorie n'est pas dans l'espace de la tâche. Choisis une catégorie de cet espace."
     },
     "picker": {
       "label": "Chercher une tâche",

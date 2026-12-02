@@ -42,7 +42,17 @@ export type TaskErrorCode =
   /** Espace Pro sans liste de départ (ni Nexxia ni Trustup). */
   | "no_starter_categories"
   /** Écriture concurrente sur les mêmes catégories (interblocage 40P01) : réessayer. */
-  | "category_busy";
+  | "category_busy"
+  /** Client absent du workspace. */
+  | "client_not_found"
+  /** Client archivé : refusé sur une tâche (celui d'une tâche déjà liée reste). */
+  | "client_archived"
+  /** Client d'un autre espace que celui demandé (`context`), ou côté Privé demandé avec un client. */
+  | "client_context_mismatch"
+  /** Catégorie archivée : refusée sur une tâche. */
+  | "category_archived"
+  /** Catégorie d'un autre espace que celui de la tâche, ou tâche sans espace. */
+  | "category_context_mismatch";
 
 /** Détail d'un `category_name_taken` : jamais le nom, seulement l'identifiant d'une catégorie archivée. */
 export type CategoryNameTakenDetail = { archived: boolean; id?: string };
@@ -84,6 +94,16 @@ export const TASK_ERROR_MESSAGES = {
     "This space has no default category list (only the Nexxia and Trustup spaces have one). Create the categories one by one with tasks.saveCategory.",
   category_busy:
     "Another change touched these categories at the same time. Try again.",
+  client_not_found:
+    "This client does not exist. List the clients to check its id.",
+  client_archived:
+    "This client is archived. Unarchive it with clients.unarchive, or choose another client.",
+  client_context_mismatch:
+    "The client belongs to another space than the requested one, and a client always puts the task on the pro side. Omit the space, or choose a client of that space.",
+  category_archived:
+    "This category is archived. Unarchive it with tasks.unarchiveCategory, or choose another category.",
+  category_context_mismatch:
+    "The category belongs to another space than the task, or the task has no space. Choose a category of the space of the task.",
 } as const satisfies Record<TaskErrorCode, string>;
 
 export class TaskError extends DomainError {

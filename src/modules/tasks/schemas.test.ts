@@ -232,6 +232,17 @@ describe("erreurs tasks", () => {
       "cross_side_parent",
       "cross_side_relation",
       "relation_conflict",
+      "category_not_found",
+      "category_name_taken",
+      "category_private_context",
+      "category_name_too_long",
+      "no_starter_categories",
+      "category_busy",
+      "client_not_found",
+      "client_archived",
+      "client_context_mismatch",
+      "category_archived",
+      "category_context_mismatch",
     ];
 
     expect(Object.keys(TASK_ERROR_MESSAGES).sort()).toEqual([...codes].sort());
