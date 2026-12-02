@@ -1,4 +1,14 @@
-import { and, asc, desc, eq, isNull, max } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  max,
+} from "drizzle-orm";
 
 import type { UserTx } from "@/db/client";
 import { clients } from "@/db/schema/clients";
@@ -10,6 +20,7 @@ import {
   matchName,
 } from "@/modules/core/name-key";
 import { uuidSchema } from "@/modules/core/schemas";
+import { openStatusCategories } from "@/modules/tasks/sides";
 
 import { ClientsError } from "./errors";
 import {
@@ -261,4 +272,28 @@ export async function findClientByName(
   const all = await listClients(workspaceId, { includeArchived: true }, tx);
   const found = matchExactName(name, all);
   return found.length === 1 ? found[0]! : null;
+}
+
+/**
+ * Tâches ouvertes (hors corbeille, catégorie de statut ouverte) par client du workspace : une seule requête
+ * groupée. Un client sans tâche ouverte n'a pas d'entrée (l'appelant lit 0).
+ */
+export async function countOpenTasksByClient(
+  workspaceId: string,
+  tx: UserTx,
+): Promise<Map<string, number>> {
+  const workspace = parseWorkspace(workspaceId);
+  const rows = await tx
+    .select({ clientId: tasks.clientId, open: count() })
+    .from(tasks)
+    .where(
+      and(
+        eq(tasks.workspaceId, workspace),
+        isNotNull(tasks.clientId),
+        isNull(tasks.deletedAt),
+        inArray(tasks.statusCategory, [...openStatusCategories]),
+      ),
+    )
+    .groupBy(tasks.clientId);
+  return new Map(rows.map((r) => [r.clientId!, r.open]));
 }
