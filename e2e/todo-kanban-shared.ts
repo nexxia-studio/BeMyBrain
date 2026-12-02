@@ -50,7 +50,7 @@ export const created: string[] = [];
 /** Restes du préfixe balayés une fois par lancement. */
 let swept = false;
 /**
- * Marque du test en cours (début de son identifiant + horodatage) : tous ses titres la portent, aucun autre test ne
+ * Marque du test en cours (fin de son identifiant, propre au test, + horodatage) : tous ses titres la portent, aucun autre test ne
  * la porte. Elle est en FIN de titre : une marque en tête allongeait les titres « courts » au point de passer à deux
  * lignes (le test « priorité seule » mesure des retours à la ligne). `KBe2e` reste en tête pour le balayage.
  */
@@ -79,7 +79,7 @@ export function titleOf(name: string): string {
  * ne dérive pas n'a pas besoin de cet appel.
  */
 export function budget(localSeconds: number): void {
-  test.setTimeout(Math.max(60_000, localSeconds * 5_000));
+  test.setTimeout(Math.max(test.info().timeout, localSeconds * 5_000));
 }
 
 /** Remise à zéro avant chaque test : plus aucune tâche ni marque du test précédent. */
@@ -95,6 +95,8 @@ export function beginTest(): void {
  * que le test a créé (identifiants notés ET créés par l'ajout rapide sans avoir été notés). Un test en échec balaye
  * en plus tout ce qui porte sa marque : un identifiant jamais rendu à `created` (échec en plein ajout) ne reste pas
  * dans le compte e2e. Le ménage qui échoue lève, après avoir tenté le balayage.
+ * Limite connue : le balayage lit la vue Liste, qui cache les sous-tâches sans échéance ; une sous-tâche créée mais
+ * jamais notée (échec de `addSubtask` après la création) n'y est pas rattrapée.
  */
 export async function cleanUp(
   page: Page,
@@ -142,7 +144,7 @@ export async function start(
   page: Page,
   preferences: BoardPreferences = {},
 ): Promise<string[]> {
-  tag = `${test.info().testId.slice(0, 4)}${Date.now().toString(36).slice(-5)}-`;
+  tag = `${test.info().testId.slice(-4)}${Date.now().toString(36).slice(-5)}-`;
   await signIn(page);
   await page.context().clearCookies({ name: /^bmb_contexts_/ });
   if (!swept) {
