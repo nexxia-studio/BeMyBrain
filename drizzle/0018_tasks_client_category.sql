@@ -4,8 +4,9 @@
 -- fichier) pour ce que Drizzle n'exprime pas : GRANT par colonne d'app_backend. Suppose 0017.
 -- FK composites sur (workspace_id, …, context_id) : la base refuse un client ou une catégorie d'un autre espace
 -- ou d'un autre workspace. Le MATCH SIMPLE ne vérifie rien si context_id est NULL : les deux CHECK ferment ce trou.
--- Effet voulu : supprimer un espace (tasks_context_fk, SET NULL de context_id) est refusé tant qu'une de ses
--- tâches porte un client ou une catégorie (CHECK), en plus du NO ACTION de 0017 sur clients et task_categories.
+-- Effet voulu : supprimer un espace qui a des clients ou des catégories est refusé par le NO ACTION de 0017 ;
+-- les deux CHECK sont une seconde barrière (le SET NULL de context_id de tasks_context_fk les violerait pour
+-- une tâche liée). Le SQLSTATE exact du refus n'est pas garanti.
 
 ALTER TABLE "tasks" ADD COLUMN "client_id" uuid;--> statement-breakpoint
 ALTER TABLE "tasks" ADD COLUMN "category_id" uuid;--> statement-breakpoint
