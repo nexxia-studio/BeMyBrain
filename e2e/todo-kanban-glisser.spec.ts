@@ -1,16 +1,10 @@
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 import fr from "../messages/fr.json";
-import {
-  boardCard,
-  boardColumn,
-  detailDialog,
-  openBoard,
-  trashTasks,
-} from "./todo";
+import { boardCard, boardColumn, detailDialog, openBoard } from "./todo";
 import {
   type Category,
-  created,
+  test,
   start,
   make,
   overlay,
@@ -39,17 +33,6 @@ test.use({ locale: "fr-FR" });
 // plus long (sous-tâches, options, rechargements), au-delà du délai par défaut de 30 s ; 60 s laissent de la marge
 // sans masquer un test qui dérive.
 test.describe.configure({ timeout: 60_000 });
-
-test.beforeEach(async () => {
-  created.length = 0;
-});
-
-test.afterEach(async ({ page, context }) => {
-  // Geste interrompu par un échec : bouton relâché, réseau rétabli, avant le ménage.
-  await page.mouse.up().catch(() => {});
-  await context.setOffline(false);
-  if (created.length > 0) await trashTasks(page, created);
-});
 
 // ---------- Intentions reprises de la démo (D4, D5, D6, onglet visé)
 
