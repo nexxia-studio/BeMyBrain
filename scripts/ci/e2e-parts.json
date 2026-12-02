@@ -43,7 +43,7 @@
     },
     "e2e/listes-navigation.spec.ts": {
       "part": 3,
-      "seconds": 120
+      "seconds": 200
     },
     "e2e/listes-partage.spec.ts": {
       "part": 4,
