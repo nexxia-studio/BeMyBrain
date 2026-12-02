@@ -181,12 +181,12 @@
       "setLocale": "Changer la langue de l'interface"
     },
     "clients": {
-        "list": "Lister les clients, les marques rangées sous leur client parent, avec leur espace et leur nombre de marques",
-        "listRecent": "Lister les cinq clients dont une tâche active a été créée le plus récemment",
-        "create": "Créer un client dans un espace Pro, ou une marque sous un client parent",
-        "update": "Modifier un client : le renommer, lui donner un autre parent ou le détacher de son parent",
-        "archive": "Archiver un client, avec ses marques actives",
-        "unarchive": "Désarchiver un client, avec les marques archivées en même temps que lui"
+      "list": "Lister les clients, les marques rangées sous leur client parent, avec leur espace et leur nombre de marques",
+      "listRecent": "Lister les cinq clients dont une tâche active a été créée le plus récemment",
+      "create": "Créer un client dans un espace Pro, ou une marque sous un client parent",
+      "update": "Modifier un client : le renommer, lui donner un autre parent ou le détacher de son parent",
+      "archive": "Archiver un client, avec ses marques actives",
+      "unarchive": "Désarchiver un client, avec les marques archivées en même temps que lui"
     },
     "tasks": {
       "list": "Lister les tâches actives, sous-tâches comprises, filtrées par côté, espace, client, catégorie, statut, tag, échéance ou texte du titre",
@@ -204,12 +204,12 @@
       "addRelation": "Relier deux tâches du même côté : bloque, bloquée par ou liée à",
       "removeRelation": "Retirer une relation entre deux tâches",
       "listBoard": "Afficher le tableau d'un côté : les tâches par statut, colonne par colonne, filtrables par client et catégorie",
-        "listCategories": "Lister les catégories de tâches d'un espace Pro, ou de tous les espaces Pro, dans leur ordre",
-        "saveCategory": "Créer une catégorie de tâches en fin de liste d'un espace Pro, ou la renommer",
-        "moveCategory": "Monter ou descendre une catégorie de tâches dans la liste de son espace",
-        "archiveCategory": "Archiver une catégorie de tâches : elle reste sur ses tâches mais n'est plus proposée",
-        "unarchiveCategory": "Désarchiver une catégorie de tâches, qui reprend sa place",
-        "createStarterCategories": "Créer les catégories de départ d'un espace Pro qui n'en a pas encore"
+      "listCategories": "Lister les catégories de tâches d'un espace Pro, ou de tous les espaces Pro, dans leur ordre",
+      "saveCategory": "Créer une catégorie de tâches en fin de liste d'un espace Pro, ou la renommer",
+      "moveCategory": "Monter ou descendre une catégorie de tâches dans la liste de son espace",
+      "archiveCategory": "Archiver une catégorie de tâches : elle reste sur ses tâches mais n'est plus proposée",
+      "unarchiveCategory": "Désarchiver une catégorie de tâches, qui reprend sa place",
+      "createStarterCategories": "Créer les catégories de départ d'un espace Pro qui n'en a pas encore"
     },
     "shopping": {
       "listItems": "Afficher la liste de courses, rangée par rayon, avec les articles cochés en bas de chaque rayon",
@@ -437,6 +437,8 @@
       "subtasks": "{done, plural, one {# sous-tâche terminée} other {# sous-tâches terminées}} sur {total}",
       "parent": "Sous-tâche de",
       "tags": "Tags",
+      "client": "Client",
+      "category": "Catégorie",
       "empty": "Rien à faire de ce côté. Note ici ce qui te passe par la tête, pour ne plus y penser.",
       "add": "Ajouter une tâche",
       "emptyFiltered": "Rien dans cet espace",
