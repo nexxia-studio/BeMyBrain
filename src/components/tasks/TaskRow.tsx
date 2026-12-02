@@ -3,7 +3,7 @@
 // Curseurs nexxia-design (spec todo-unifiee, UI) : VARIANCE 3 · MOTION 4 · DENSITY 6.
 // Ligne de la liste (spec todo-unifiee, « Liste ») : case à cocher (zone 44 px, libellé sur la case seule),
 // puis un lien vers le détail qui couvre le reste de la ligne : titre (deux lignes au plus), puis légende
-// (parente, espace, échéance, heure, tags, priorité, compteur de sous-tâches). Une seule colonne à toutes les
+// (parente, espace, client, catégorie, échéance, heure, tags, priorité, compteur de sous-tâches). Une seule colonne à toutes les
 // largeurs : la légende passe à la ligne sous 390 px, le badge de priorité jamais seul (accroché à l'information
 // qui le précède). Variante `tile` (tuiles To-do du tableau de bord, hauteur
 // fixe, DESIGN.md § 6) : titre tronqué sur une ligne, légende sur une ligne coupée au bord ; la liste et le détail
@@ -36,6 +36,7 @@ import {
   TASK_ROW_TITLE_TEXT,
 } from "./task-list-layout";
 import { TaskLegendItems } from "./TaskLegendItems";
+import { CategoryLegend, ClientLegend } from "./TaskRefLegend";
 import { useTaskToggle } from "./use-task-toggle";
 
 const MotionLink = motion.create(Link);
@@ -88,6 +89,8 @@ export function TaskRow({
     showBlocked ||
     hasParent ||
     showChip ||
+    task.client !== null ||
+    task.category !== null ||
     shownDueDate !== null ||
     hasTime ||
     hasTags ||
@@ -193,6 +196,12 @@ export function TaskRow({
                     >
                       {task.contextName}
                     </span>
+                  )}
+                  {task.client !== null && (
+                    <ClientLegend client={task.client} />
+                  )}
+                  {task.category !== null && (
+                    <CategoryLegend category={task.category} />
                   )}
                   {shownDueDate !== null && (
                     <span className={cn(overdue && "text-destructive")}>

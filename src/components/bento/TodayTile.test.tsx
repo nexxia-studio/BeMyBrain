@@ -124,6 +124,38 @@ describe("tuile « Aujourd'hui »", () => {
     expect(within(link).getByText("Préparer le salon")).toBeTruthy();
   });
 
+  it("Gemology · SEO en légende, en blanc plein comme le reste de la tuile", () => {
+    const task = buildTask({
+      side: "pro",
+      title: "Corriger les balises",
+      dueDate: TODAY,
+      client: {
+        id: "c1",
+        name: "Gemology",
+        parentName: "HElo Cosmetics",
+        archived: false,
+      },
+      category: { id: "k1", name: "SEO", archived: false },
+    });
+
+    renderTile({ due: todayTileItems([task], TODAY) });
+
+    const link = within(tile()).getByRole("link", {
+      name: /Corriger les balises/,
+    });
+    const brand = within(link).getByText("Gemology");
+    const category = within(link).getByText("SEO");
+    for (const element of [brand, category]) {
+      expect(element.parentElement!.className).toContain("truncate");
+      expect(element.parentElement!.className).not.toContain("text-foreground");
+      expect(element.parentElement!.className).not.toContain(
+        "text-muted-foreground",
+      );
+    }
+    expect(link.textContent).toContain("Client HElo Cosmetics › Gemology");
+    expect(link.textContent).toContain("Catégorie SEO");
+  });
+
   it("cocher une ligne la termine : case désactivée pendant l'appel, erreur dans la ligne", async () => {
     let resolve!: (value: unknown) => void;
     runAppAction.mockReturnValue(new Promise((r) => (resolve = r)));
