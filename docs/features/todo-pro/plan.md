@@ -244,7 +244,7 @@
   - Fini quand : tests verts sur la CI.
   - Notes pour la suite : champ `archived` ajouté à `client` (hors spec : c'est l'affichage « (archivé) » de la spec, l. 187, à exposer à la tâche 10) ; `view.ts` non touché. Filtres `clientId`/`categoryId` retirés du registre par `.omit` (`tasks.list`, `tasks.listBoard`) jusqu'à la tâche 10.
 
-- [ ] **10. Registre : actions `clients.*`, catégories, `tasks.*` étendues** [security]
+- [x] **10. Registre : actions `clients.*`, catégories, `tasks.*` étendues** [security]
   - Fichiers : `src/modules/clients/actions.ts`, `src/modules/tasks/actions.ts`, `src/modules/actions/registry.ts`, `messages/{fr,en}.json` (`actions.clients.*`, `actions.tasks.*Category*`, codes d'erreur).
   - Actions et canaux de la spec :
     - `clients.list`, `clients.listRecent` et `tasks.listCategories` : canaux `web` et `assistant` ;
@@ -263,6 +263,15 @@
     - « chaque nouveau code a un message anglais et une traduction FR/EN » ;
     - « session A n'atteint rien de B par aucune action nouvelle ».
   - Fini quand : tests verts sur la CI ; `tests/i18n/` vert.
+  - **Fait (2026-12-02)**. Notes pour la suite :
+    - Noms d'actions de la spec : `clients.update` (`id`, `name?`, `parent?` nom ou `null`), pas `clients.rename` / `clients.setParent`. Il range le parent AVANT le renommage (ordre des verrous parent puis marque) ; au moins un des deux, sinon `invalid_params`.
+    - Catégories : `taskCategoryActions` (tableau à part dans `src/modules/tasks/actions.ts`, enregistré dans `registry.ts`), pour que `tasksActions` reste les 15 actions des deux canaux. Clients : `clientsActions` dans `src/modules/clients/actions.ts`.
+    - Résolution par nom : `src/modules/tasks/resolve-refs.ts` (`resolveClient`, `resolveCategory`, filtres), `matchExactName` (`core/name-key.ts`) : clé exacte puis forme compacte, jamais un préfixe. Nom introuvable ou archivé en filtre = erreur (`client_not_found`, `client_archived`, `category_not_found`, `category_archived`), jamais ignoré. Un client d'un autre espace que le filtre d'espace → `client_context_mismatch`.
+    - Nouveau code `context_required` (`TaskErrorCode`, `tasks.errors.context_required` FR/EN) : catégorie à chercher sans espace connu (tâche sans espace, ou même nom dans plusieurs espaces Pro).
+    - Traductions d'erreurs des clients : `clients.errors.*` (messages FR/EN), clés = `ClientsErrorCode`. La Server Action `runAppAction` (`src/app/(app)/tasks/actions.ts`) ne renvoie que les codes de `TaskError` : la tâche 11 doit ajouter ceux de `ClientsError` pour les écrans.
+    - Sorties : `clients.list` et `clients.listRecent` ajoutent `context` (nom d'espace) ; `tasks.listCategories` aussi ; `TaskCategoryRef` porte `archived`.
+    - Espaces des nouvelles actions résolus par `findContextByLooseName` (casse, accents, forme compacte, `core/queries.ts`) ; `context` de `tasks.create/update/list` reste `findContextByName` (nom exact), inchangé.
+    - Tests de base rouges en local (42P01) : `src/modules/actions/isolation.test.ts` (nouveaux cas), seule la CI les exécute.
 
 - [ ] **11. Aucun nom dans les traces, et Server Actions web** [security]
   - Fichiers :
