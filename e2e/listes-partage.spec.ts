@@ -160,8 +160,19 @@ const isActionWrite = (r: Response) =>
   r.request().headers()["next-action"] !== undefined;
 
 // Joue `act` puis attend la réponse de l'écriture qu'il déclenche.
-async function afterWrite(page: Page, act: () => Promise<void>) {
-  const done = page.waitForResponse(isActionWrite);
+// `bodyHas` : ne retenir que l'écriture dont la requête contient ce texte (le temps réel dégradé de l'invité en
+// émet d'autres, qui ne prouvent rien).
+async function afterWrite(
+  page: Page,
+  act: () => Promise<void>,
+  bodyHas?: string,
+) {
+  const done = page.waitForResponse(
+    (r) =>
+      isActionWrite(r) &&
+      (bodyHas === undefined ||
+        (r.request().postData() ?? "").includes(bodyHas)),
+  );
   await act();
   await done;
 }
@@ -527,17 +538,22 @@ test.describe("page invitée", () => {
     await confirmAction(dialog, "regenerate");
     await expect(dialog.getByText(/\/l\//).first()).toBeVisible();
     const newPath = await linkPath(dialog);
-    expect(newPath).not.toBe(oldPath);
+    // Sans afficher les chemins : en cas d'échec, l'ancien jeton serait encore valide.
+    expect(newPath === oldPath, "jeton régénéré").toBe(false);
     await page.keyboard.press("Escape");
 
     const refused = uniqueTitle("Interdit");
     // Marqué pour le nettoyage même si, par erreur, il était écrit.
     ownerLabels.push(refused);
-    await afterWrite(guest, async () => {
-      await focusQuickField(guest);
-      await guest.keyboard.type(refused);
-      await guest.keyboard.press("Enter");
-    });
+    await afterWrite(
+      guest,
+      async () => {
+        await focusQuickField(guest);
+        await guest.keyboard.type(refused);
+        await guest.keyboard.press("Enter");
+      },
+      refused,
+    );
     // Refus : message « lien plus valide », ou page « lien invalide » après la relecture.
     await expect(
       guest

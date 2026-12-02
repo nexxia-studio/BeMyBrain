@@ -21,3 +21,6 @@ L'ancien jeton : le test manquant (« régénérer, puis ajouter avec l'ancien j
 6. Nouveau test « ancien jeton » : la page de l'invité reste ouverte pendant la régénération, il tente d'ajouter un article : refus (message « lien plus valide » ou page « lien invalide »), et l'article n'est jamais dans la liste du propriétaire. Le nouveau lien, lui, fonctionne.
 7. Aucune hausse du délai par défaut.
 8. Audit : `security-auditor` sur le diff (tâche `[security]` : test d'une garantie de sécurité, aucune écriture applicative).
+
+## Audit `security-auditor` : SÛR
+Aucun bloquant. Deux points mineurs repris : l'attente d'écriture du nouveau test ne retient que la requête qui contient le libellé (le temps réel dégradé de l'invité en émet d'autres) ; la comparaison des chemins ne les affiche plus en cas d'échec.
