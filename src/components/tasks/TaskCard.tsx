@@ -2,7 +2,7 @@
 
 // Curseurs nexxia-design (spec todo-kanban, UI) : VARIANCE 3 · MOTION 4 · DENSITY 6.
 // Carte d'une tâche du tableau (spec todo-kanban, « Tableau »), purement d'affichage : titre (deux lignes au
-// plus), puis légende dans l'ordre parente (sous-tâche), « Bloquée », pastille d'espace, échéance (braise en
+// plus), puis légende dans l'ordre parente (sous-tâche), « Bloquée », pastille d'espace, client (marque seule, à l'encre), catégorie, échéance (braise en
 // retard), tags, compteur de sous-tâches, badge de priorité (accroché à l'information qui le précède, jamais seul
 // sur une ligne : `TaskLegendItems`). Priorité seule : pas de légende, le badge se pose à droite du titre, sur sa
 // première ligne (la carte garde la hauteur d'une carte sans légende). Sans information, pas de légende.
@@ -38,6 +38,7 @@ import {
   TASK_CARD_TITLE_TEXT,
 } from "./task-board-layout";
 import { TaskLegendItems } from "./TaskLegendItems";
+import { CategoryLegend, ClientLegend } from "./TaskRefLegend";
 
 type TaskCardProps = {
   task: Task;
@@ -65,6 +66,8 @@ export function TaskCard({ task, today, showContext, state }: TaskCardProps) {
     hasParent ||
     task.blocked ||
     showChip ||
+    task.client !== null ||
+    task.category !== null ||
     task.dueDate !== null ||
     hasTags ||
     counter !== null;
@@ -144,6 +147,10 @@ export function TaskCard({ task, today, showContext, state }: TaskCardProps) {
               >
                 {task.contextName}
               </span>
+            )}
+            {task.client !== null && <ClientLegend client={task.client} />}
+            {task.category !== null && (
+              <CategoryLegend category={task.category} />
             )}
             {task.dueDate !== null &&
               (task.dueDate === today ? (
