@@ -77,7 +77,7 @@ async function seed(
   return rows[0]!.id;
 }
 
-import { listRecentClients } from "./queries";
+import { countOpenTasksByClient, listRecentClients } from "./queries";
 
 const at = (minutes: number) => new Date(Date.UTC(2026, 0, 1, 10, minutes, 0));
 
@@ -195,5 +195,41 @@ describe("listRecentClients", () => {
 
     expect(own.map((x) => x.name)).toEqual(["Beta"]);
     expect(foreign).toEqual([]);
+  });
+});
+
+describe("countOpenTasksByClient", () => {
+  it("compte les tâches ouvertes par client, sans la corbeille ni les tâches terminées, et jamais celles d'un autre workspace", async () => {
+    const a = await seed(f.workspaceA, proA1, "Alpha");
+    const b = await seed(f.workspaceA, proA1, "Beta");
+    const make = (clientId: string, trashed = false) =>
+      insertClientTask(owner, {
+        workspaceId: f.workspaceA,
+        userId: f.userA,
+        contextId: proA1,
+        clientId,
+        createdAt: at(1),
+        trashed,
+      });
+    await make(a);
+    await make(a);
+    await make(a, true);
+    const done = await make(a);
+    await owner.query(
+      "update tasks set status_category = 'completed' where id = $1",
+      [done],
+    );
+    await make(b);
+
+    const counts = await db.asUser(f.userA, (tx) =>
+      countOpenTasksByClient(f.workspaceA, tx),
+    );
+    const other = await db.asUser(f.userB, (tx) =>
+      countOpenTasksByClient(f.workspaceB, tx),
+    );
+
+    expect(counts.get(a)).toBe(2);
+    expect(counts.get(b)).toBe(1);
+    expect(other.size).toBe(0);
   });
 });
