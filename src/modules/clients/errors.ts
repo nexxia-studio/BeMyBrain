@@ -59,19 +59,4 @@ export const CLIENTS_ERROR_MESSAGES: Record<ClientsErrorCode, string> = {
     "No space has this id. List the spaces and use one of their ids.",
 };
 
-const SQLSTATE = /^[0-9A-Z]{5}$/;
-
-/**
- * SQLSTATE d'une erreur du pilote ou de sa cause (Drizzle enveloppe l'erreur). Le `detail` d'une 23505
- * porte le nom du client : on ne lit que le code, l'erreur brute n'est jamais propagée ni journalisée.
- */
-export function pgCodeOf(error: unknown): string | undefined {
-  for (const candidate of [
-    error,
-    (error as { cause?: unknown } | null)?.cause,
-  ]) {
-    const code = (candidate as { code?: unknown } | null)?.code;
-    if (typeof code === "string" && SQLSTATE.test(code)) return code;
-  }
-  return undefined;
-}
+export { pgCodeOf } from "@/modules/categories/errors";

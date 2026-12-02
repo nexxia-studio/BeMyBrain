@@ -130,7 +130,7 @@ describe("isolation des clients entre deux workspaces", () => {
     );
 
     expect(list).toEqual([]);
-    expect(created).not.toBe("ok");
+    expect(created).toBe("context_not_found");
     expect(renamed).toBe("client_not_found");
     const { rows } = await owner.query(
       "select name from clients where id = $1",

@@ -138,6 +138,23 @@ describe("listClients", () => {
   });
 });
 
+describe("listClients : recherche vide", () => {
+  it("query vide ou d'espaces seuls : liste complète", async () => {
+    await seed(f.workspaceA, proA1, "Alpha");
+    await seed(f.workspaceA, proA1, "Beta");
+
+    const empty = await db.asUser(f.userA, (tx) =>
+      listClients(f.workspaceA, { query: "" }, tx),
+    );
+    const blank = await db.asUser(f.userA, (tx) =>
+      listClients(f.workspaceA, { query: "   " }, tx),
+    );
+
+    expect(empty.map((c) => c.name)).toEqual(["Alpha", "Beta"]);
+    expect(blank.map((c) => c.name)).toEqual(["Alpha", "Beta"]);
+  });
+});
+
 describe("getClient et getClientByName", () => {
   it("retrouve un client par nom (casse, accents), archivé compris, sinon null", async () => {
     const id = await seed(f.workspaceA, proA1, "Gémology", { archived: true });

@@ -13,7 +13,6 @@ export const CLIENT_NAME_MAX = 80;
 const NAME_INPUT_MAX = 400;
 
 export const clientIdSchema = z.uuid();
-export const workspaceIdSchema = z.uuid();
 
 export const createClientInputSchema = z.strictObject({
   name: z.string().min(1).max(NAME_INPUT_MAX),

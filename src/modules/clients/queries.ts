@@ -4,6 +4,7 @@ import type { UserTx } from "@/db/client";
 import { clients } from "@/db/schema/clients";
 import { contexts } from "@/db/schema/core";
 import { matchName, nameKey } from "@/modules/core/name-key";
+import { uuidSchema } from "@/modules/core/schemas";
 
 import { ClientsError } from "./errors";
 import {
@@ -11,7 +12,6 @@ import {
   type ListClientsOptions,
   listClientsOptionsSchema,
   parseClientsInput,
-  workspaceIdSchema,
 } from "./schemas";
 
 // Lectures du module clients (ADR-004). workspaceId en premier, transaction de withUserDb (RLS active) en
@@ -35,13 +35,19 @@ export type ClientListItem = Client & {
 export type ClientRecord = Client & { archivedAt: Date | null };
 
 export function parseWorkspace(workspaceId: unknown): string {
-  return parseClientsInput(workspaceIdSchema, workspaceId);
+  return parseClientsInput(uuidSchema, workspaceId);
 }
 
 /** Clé de recherche d'un nom saisi : mêmes espaces repliés et même NFC que le nom stocké, puis `nameKey`. */
 export function lookupKey(name: unknown): string {
   if (typeof name !== "string") throw new ClientsError("invalid_params");
-  return nameKey(name.normalize("NFC").replace(/\s+/gu, " ").trim());
+  return nameKey(
+    name
+      .normalize("NFC")
+      .replace(/\u00AD/gu, "")
+      .replace(/\s+/gu, " ")
+      .trim(),
+  );
 }
 
 const columns = {
@@ -74,6 +80,27 @@ export async function getClient(
     .select(columns)
     .from(clients)
     .where(and(eq(clients.workspaceId, workspace), eq(clients.id, clientId)));
+  return row ? toRecord(row) : null;
+}
+
+/**
+ * Client du workspace lu avec un verrou de ligne (`share` : bloque archivage et déplacement concurrents le
+ * temps de la transaction ; `update` avant de le modifier). Modèle : lockTask (tasks). À utiliser par toute
+ * écriture qui pose ou lit un parent (createClient, setClientParent, archiveClient, unarchiveClient).
+ */
+export async function lockClient(
+  workspaceId: string,
+  id: string,
+  mode: "share" | "update",
+  tx: UserTx,
+): Promise<ClientRecord | null> {
+  const workspace = parseWorkspace(workspaceId);
+  const clientId = parseClientsInput(clientIdSchema, id);
+  const [row] = await tx
+    .select(columns)
+    .from(clients)
+    .where(and(eq(clients.workspaceId, workspace), eq(clients.id, clientId)))
+    .for(mode);
   return row ? toRecord(row) : null;
 }
 
@@ -138,6 +165,8 @@ export async function listClients(
     )
     .orderBy(asc(clients.nameKey), asc(clients.id));
 
+  // Requête vide ou d'espaces seuls : pas de recherche.
+  const search = query?.trim() ? query : undefined;
   const byId = new Map(rows.map((r) => [r.id, r]));
   const brandCount = new Map<string, number>();
   for (const r of rows) {
@@ -159,7 +188,7 @@ export async function listClients(
 
   return ordered
     .filter((r) => includeArchived === true || r.archivedAt === null)
-    .filter((r) => query === undefined || matchName(query, r.name) !== null)
+    .filter((r) => search === undefined || matchName(search, r.name) !== null)
     .map((r) => ({
       id: r.id,
       name: r.name,
