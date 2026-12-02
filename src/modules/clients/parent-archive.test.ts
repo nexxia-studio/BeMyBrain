@@ -123,6 +123,20 @@ describe("setClientParent", () => {
     expect(code).toBe("client_depth");
   });
 
+  it("refuse un client qui n'a que des marques archivées : client_depth", async () => {
+    const helo = await seed(f.workspaceA, proA1, "HElo Cosmetics");
+    await seed(f.workspaceA, proA1, "Ouate", { parent: helo, archivedAt: T1 });
+    const other = await seed(f.workspaceA, proA1, "Alpha");
+
+    const code = await codeOf(
+      db.asUser(f.userA, (tx) =>
+        setClientParent(f.workspaceA, { id: helo, parentId: other }, tx),
+      ),
+    );
+
+    expect(code).toBe("client_depth");
+  });
+
   it("refuse un parent qui est lui-même une marque : client_depth", async () => {
     const helo = await seed(f.workspaceA, proA1, "HElo Cosmetics");
     const gem = await seed(f.workspaceA, proA1, "Gemology", { parent: helo });
