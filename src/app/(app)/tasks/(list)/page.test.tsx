@@ -12,6 +12,7 @@ const requireSessionWithToken = vi.hoisted(() => vi.fn());
 const loadCurrentScope = vi.hoisted(() => vi.fn());
 const loadTaskList = vi.hoisted(() => vi.fn());
 const loadBoard = vi.hoisted(() => vi.fn());
+const loadFilterRefs = vi.hoisted(() => vi.fn());
 const readTasksView = vi.hoisted(() => vi.fn());
 const readBoardOptions = vi.hoisted(() => vi.fn());
 const taskBoardProps = vi.hoisted(() => vi.fn());
@@ -20,6 +21,7 @@ const boardOptionsProps = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/session", () => ({ requireSessionWithToken }));
 vi.mock("@/lib/context-filter", () => ({ loadCurrentScope }));
 vi.mock("@/modules/tasks/load", () => ({ loadTaskList, loadBoard }));
+vi.mock("@/modules/tasks/filter-load", () => ({ loadFilterRefs }));
 vi.mock("@/lib/preferences", () => ({ readTasksView, readBoardOptions }));
 vi.mock("@/app/(app)/tasks/actions", () => ({ runAppAction: vi.fn() }));
 vi.mock("@/lib/preferences-actions", () => ({
@@ -39,7 +41,11 @@ vi.mock("@/components/tasks/BoardOptions", () => ({
     return <div data-testid="board-options" />;
   },
 }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }) }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: vi.fn() }),
+  usePathname: () => "/tasks",
+  useSearchParams: () => new URLSearchParams(),
+}));
 vi.mock("next-intl/server", () => ({
   getTranslations: async (namespace: "tasks.list") =>
     createTranslator({ locale: "fr", messages, namespace }),
@@ -50,12 +56,15 @@ vi.mock("@/components/shell/PageHeader", () => ({
   PageHeader: ({
     title,
     actions,
+    filters,
   }: {
     title: string;
     actions?: React.ReactNode;
+    filters?: React.ReactNode;
   }) => (
     <header>
       <h1>{title}</h1>
+      {filters}
       {actions}
     </header>
   ),
@@ -84,6 +93,8 @@ const BOARD_COLUMNS = (
   ["backlog", "unstarted", "started", "completed", "canceled"] as const
 ).map((category) => ({ category, tasks: [], total: 0, truncated: false }));
 
+const GEMOLOGY = "1b2c3d4e-5f60-4a71-8b92-a3b4c5d6e7f8";
+
 const PRIVATE_SCOPE = { side: "private", contexts: [], contextId: null };
 
 async function renderPage(search: Record<string, string> = {}) {
@@ -109,9 +120,80 @@ beforeEach(() => {
     canceledOpen: false,
   });
   loadBoard.mockResolvedValue({ columns: BOARD_COLUMNS });
+  loadFilterRefs.mockResolvedValue({
+    clients: [
+      {
+        id: GEMOLOGY,
+        name: "Gemology",
+        contextId: NEXXIA.id,
+        context: "Nexxia",
+        parentId: null,
+      },
+    ],
+    categories: [],
+  });
 });
 
 afterEach(() => vi.clearAllMocks());
+
+describe("page /tasks, filtres client et catégorie", () => {
+  const PRO = { side: "pro", contexts: [TRUSTUP, NEXXIA], contextId: null };
+
+  it("côté Pro : le client de l'adresse filtre la lecture, les deux menus sont là", async () => {
+    loadCurrentScope.mockResolvedValue(PRO);
+
+    await renderPage({ client: GEMOLOGY });
+
+    expect(loadTaskList).toHaveBeenCalledWith(
+      TOKEN,
+      SESSION.workspaceId,
+      expect.objectContaining({ clientId: GEMOLOGY }),
+    );
+    expect(
+      screen.getByRole("button", { name: "Client : Gemology" }),
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Catégorie/ })).toBeTruthy();
+    expect(screen.getByText("Rien pour Gemology")).toBeTruthy();
+    expect(screen.getByText("Voir tous les clients")).toBeTruthy();
+  });
+
+  it("id inconnu ou incompatible avec l'espace filtré : aucun filtre, sans erreur", async () => {
+    loadCurrentScope.mockResolvedValue({ ...PRO, contextId: TRUSTUP.id });
+
+    await renderPage({ client: GEMOLOGY, category: "pas-un-uuid" });
+
+    const filter = loadTaskList.mock.calls[0]![2];
+    expect(filter).not.toHaveProperty("clientId");
+    expect(filter).not.toHaveProperty("categoryId");
+  });
+
+  it("côté Privé : menus absents, filtres de l'adresse ignorés, aucune lecture de clients", async () => {
+    loadCurrentScope.mockResolvedValue(PRIVATE_SCOPE);
+
+    await renderPage({ client: GEMOLOGY });
+
+    expect(screen.queryByRole("button", { name: /^Client/ })).toBeNull();
+    expect(loadFilterRefs).not.toHaveBeenCalled();
+    expect(loadTaskList.mock.calls[0]![2]).not.toHaveProperty("clientId");
+  });
+
+  it("« Sans client » : filtre « none » transmis à la lecture", async () => {
+    loadCurrentScope.mockResolvedValue(PRO);
+
+    await renderPage({ client: "none" });
+
+    expect(loadTaskList.mock.calls[0]![2]).toMatchObject({ clientId: "none" });
+  });
+
+  it("vue Tableau : mêmes filtres", async () => {
+    readTasksView.mockResolvedValue("board");
+    loadCurrentScope.mockResolvedValue(PRO);
+
+    await renderPage({ client: GEMOLOGY });
+
+    expect(loadBoard.mock.calls[0]![2]).toMatchObject({ clientId: GEMOLOGY });
+  });
+});
 
 describe("page /tasks", () => {
   it("lit les tâches ouvertes du côté actif et de l'espace filtré, dans le workspace de la session", async () => {
