@@ -21,16 +21,18 @@ export function resetCspSectionGuardForTests() {
 // recharger. Pas de boucle : le document rechargé porte la section de son chemin.
 export function CspSectionGuard() {
   const pathname = usePathname();
-  const reloading = useRef(false);
+  // Chemin pour lequel un rechargement a été demandé : un rechargement annulé (beforeunload) est relancé
+  // au prochain changement de chemin, sans boucle sur un même chemin.
+  const reloadedFor = useRef<string | null>(null);
 
   useEffect(() => {
     documentSection ??= {
       value: document.documentElement.dataset.cspSection,
     };
-    if (reloading.current) return;
+    if (reloadedFor.current === pathname) return;
     // Chemin brut de usePathname(), jamais décodé.
     if (documentSectionMismatch(documentSection.value, pathname)) {
-      reloading.current = true;
+      reloadedFor.current = pathname;
       window.location.reload();
     }
   }, [pathname]);

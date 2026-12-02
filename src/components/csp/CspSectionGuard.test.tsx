@@ -1,4 +1,5 @@
 import { cleanup, render } from "@testing-library/react";
+import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const pathname = vi.hoisted(() => ({ value: "/dashboard" }));
@@ -88,6 +89,27 @@ describe("<CspSectionGuard />", () => {
 
     rerender(<CspSectionGuard />);
     rerender(<CspSectionGuard />);
+
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("relance un rechargement annulé quand le chemin change à nouveau", () => {
+    setDocumentSection("default");
+    const { rerender } = render(<CspSectionGuard />);
+
+    pathname.value = "/lists/shopping";
+    rerender(<CspSectionGuard />);
+    pathname.value = "/lists/bucket";
+    rerender(<CspSectionGuard />);
+
+    expect(reload).toHaveBeenCalledTimes(2);
+  });
+
+  it("ne recharge qu'une fois sous StrictMode pour un même chemin", () => {
+    setDocumentSection("default");
+    pathname.value = "/lists/shopping";
+
+    render(<CspSectionGuard />, { wrapper: StrictMode });
 
     expect(reload).toHaveBeenCalledTimes(1);
   });
