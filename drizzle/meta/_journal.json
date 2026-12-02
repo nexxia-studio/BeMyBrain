@@ -127,6 +127,13 @@
       "when": 1797285765094,
       "tag": "0017_wishlist_brand",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796228901086,
+      "tag": "0018_tasks_client_category",
+      "breakpoints": true
     }
   ]
 }
