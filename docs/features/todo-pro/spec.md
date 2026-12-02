@@ -1,6 +1,6 @@
 # Spec — To-do Pro, tranche 1 : clients, catégories par espace et saisie rapide (BRAIN-109)
 
-**Créée le** : 2026-12-02 · **Statut** : brouillon, à relire par Antoine et le CTO avant le plan · **Plan** : à écrire après validation
+**Créée le** : 2026-12-02 · **Statut** : relue par le CTO (2026-12-02), corrections intégrées ; en attente de validation d'Antoine avant le plan · **Plan** : à écrire après validation
 
 Références : BRAIN-109 (décisions du 2026-12-02), `docs/features/todo-unifiee/spec.md` (modèle `tasks`, ajout rapide, palette, registre), `docs/features/todo-kanban/spec.md` (tableau, filtres), `docs/features/listes/spec.md` (catégories de la Wishlist), ADR-002, ADR-007, ADR-008, ADR-009, DESIGN.md.
 Ces deux specs restent la référence de tout ce que celle-ci ne change pas.
@@ -45,6 +45,7 @@ Conséquences, voulues :
 - Un espace qui a des clients ou des catégories ne peut plus être supprimé : la FK est en NO ACTION. Le `ON DELETE SET NULL (context_id)` de `tasks` ne peut donc jamais violer le CHECK du point 3. Les espaces ne se suppriment de toute façon pas dans l'app (BRAIN-30).
 - Un espace pro qui a des clients ne peut plus passer en Privé : le CASCADE de `kind` vers `clients` est refusé (voir `clients.context_kind`).
 - Changer l'espace d'une tâche qui a un client ou une catégorie : la mutation vide client et catégorie dans la même instruction, sauf s'ils sont fournis pour le nouvel espace. Sinon la FK refuse.
+- Poser un client d'un autre espace sur une tâche (`tasks.update` avec `client`, sans `context`) : **l'espace suit le client**. La tâche passe dans l'espace du client, côté pro, ses sous-tâches suivent (espace et client), et la catégorie est vidée sur la parente et sur les sous-tâches. Tout se fait dans la même instruction. L'action renvoie `categoryCleared: true` et l'écran l'annonce. Si `context` est fourni et diffère de l'espace du client : `client_context_mismatch`.
 
 ### `clients` (nouvelle)
 | Colonne | Type | Règle |
@@ -54,7 +55,7 @@ Conséquences, voulues :
 | `context_kind` | text NOT NULL DEFAULT `'pro'` | CHECK `context_kind = 'pro'`, aucun droit d'écriture (même schéma que `kind` des listes, 0016). Sert seulement la FK : la base refuse un client dans un espace Privé. |
 | `parent_id` | uuid NULL | FK `(workspace_id, parent_id, context_id)` → `clients(workspace_id, id, context_id)` : une marque est dans l'espace de son parent. CHECK `parent_id <> id`. |
 | `name` | text NOT NULL | CHECK longueur 1 à 80 après `btrim`. Nettoyé par la mutation (espaces repliés, caractères de contrôle et invisibles refusés, comme `cleanLabel`). |
-| `name_key` | text NOT NULL, colonne générée | `lower(regexp_replace(normalize(name, NFD), '[̀-ͯ]', '', 'g'))` : minuscules sans accents. Unique `(workspace_id, name_key)`. À prouver au plan : `normalize` accepté dans une colonne générée (fonction IMMUTABLE), forme sans préfixe `pg_catalog.` (gotcha 0015). Repli si refusé : colonne écrite par la mutation et contrôlée par un test. |
+| `name_key` | text NOT NULL, colonne générée | `lower(regexp_replace(normalize(name, NFD), '[\u0300-\u036f]', '', 'g'))` (marques diacritiques U+0300 à U+036F retirées) : minuscules sans accents. Unique `(workspace_id, name_key)`. À prouver au plan : `normalize` accepté dans une colonne générée (fonction IMMUTABLE), forme sans préfixe `pg_catalog.` (gotcha 0015). Repli si refusé : colonne écrite par la mutation et contrôlée par un test. **Même résultat que la fonction JS de comparaison** (`quick-syntax.ts`) : un test compare les deux sur une liste fixe (voir « Comparaison SQL et JS »). |
 | `archived_at` | timestamptz NULL | Archivage, pas de suppression. |
 
 - Unique `(workspace_id, id)` et `(workspace_id, id, context_id)` : cibles des FK.
@@ -76,7 +77,7 @@ Conséquences, voulues :
 
 - Unique `(workspace_id, id, context_id)` : cible de la FK de `tasks`. Index `(workspace_id, context_id, position)`.
 - Pas de colonne `key` traduite, contrairement aux listes : les catégories de départ sont du contenu d'Antoine, pas des libellés de l'app. Elles ne sont pas traduites (ADR-007 : le contenu saisi ne se traduit jamais).
-- La base n'impose pas d'espace pro : une catégorie d'espace Privé reste possible plus tard sans migration. En tranche 1, l'interface et les actions ne gèrent que les catégories des espaces pro (`category_private_context` sinon). Voir Q2.
+- La base n'impose pas d'espace pro : une catégorie d'espace Privé reste possible plus tard sans migration. En tranche 1, l'interface et les actions ne gèrent que les catégories des espaces pro (`category_private_context` sinon). Décision Q2.
 - RLS : SELECT, INSERT, UPDATE ; pas de DELETE. GRANT INSERT `(workspace_id, context_id, name, position)`, UPDATE `(name, position, archived_at)`.
 
 ### `tasks` (colonnes ajoutées)
@@ -91,14 +92,18 @@ Conséquences, voulues :
 
 ### Sous-tâches
 - Le client d'une sous-tâche suit sa parente, comme son espace. Il est hérité à la création et recopié quand la parente change, dans la même instruction `UPDATE … WHERE id = $1 OR parent_id = $1`. Sur une sous-tâche, `tasks.update` refuse `client` (`subtask_follows_parent`).
-- La catégorie est propre à chaque tâche, sous-tâches comprises : une sous-tâche « Support » sous une parente « Développement » est permise. Quand l'espace change, la mutation vide les catégories de la parente et des sous-tâches. À la création, une sous-tâche sans catégorie n'hérite pas de celle de sa parente (Q5).
+- La catégorie est propre à chaque tâche, sous-tâches comprises : une sous-tâche « Support » sous une parente « Développement » est permise. Quand l'espace change, la mutation vide les catégories de la parente et des sous-tâches. À la création, une sous-tâche sans catégorie n'hérite pas de celle de sa parente (décision Q5).
 - Rattacher une tâche à une parente (`tasks.setParent`) lui donne le client de la parente. Si cela fait changer son espace, sa catégorie est vidée.
 
 ### Clients récents
 Aucune colonne : `listRecentClients` lit les tâches actives et non archivées, groupe par `client_id` et trie par `max(created_at)` décroissant. Elle garde au plus 5 clients non archivés, tous espaces pro confondus.
 
 ### Catégories de départ
-Insérées par `scripts/seed.ts`, de façon idempotente : pour chaque espace pro nommé Nexxia ou Trustup, l'insertion ne se fait que si l'espace n'a encore aucune catégorie. Pas dans la migration : les espaces sont des données, propres à chaque branche. Pour la production, voir Q1.
+- Une seule fonction, `createStarterCategories(workspaceId, contextId, tx)` dans `src/modules/tasks/`. Elle ne fait rien si l'espace a déjà une catégorie, archivée comprise : ni doublon, ni retour d'une catégorie renommée ou archivée.
+- Elle choisit la liste d'après le nom de l'espace, comparé comme `name_key` : « nexxia » donne la liste Nexxia, « trustup » la liste Trustup. Un autre espace pro n'a pas de liste de départ (`no_starter_categories`), et son écran vide ne montre que « Ajouter une catégorie ».
+- Elle est appelée par le bouton « Créer les catégories de départ » de l'écran vide de Réglages > Catégories (action `tasks.createStarterCategories`) et par `scripts/seed.ts`, pour chaque espace pro.
+- Elle ne doit importer ni `server-only` ni rien qui en dépende : le seed passe par `tsx`, qui ne fournit pas ce paquet (gotcha `server-only` dans un module chargé par le seed). Verrou : la frontière eslint `privilegedDbImports`.
+- Pas dans la migration : les espaces sont des données propres à chaque branche, et une migration qui les chercherait par nom serait fragile.
 
 ### Nettoyage des tests
 `clients` et `task_categories` entrent dans `DELETE_ORDER` (`tests/factories/sweep-fixtures.ts`) dans la même PR, après `tasks` (gotcha du 2026-11-30). Les marques passent avant leurs parents : `parent_id IS NOT NULL` d'abord.
@@ -116,7 +121,10 @@ Une seule fonction pure, sans zod ni React, partagée par l'ajout rapide et la p
 - Les noms à plusieurs mots se trouvent par leur début : « @helo » trouve « HElo Cosmetics ». La forme compacte, sans espaces ni ponctuation, marche aussi : « @helocosm » trouve « HElo Cosmetics », « @modifssite » trouve « Modifs site ». Après l'espace, le reste de la saisie revient au titre.
 - **Comparaison** : minuscules, sans accents (NFD puis retrait des diacritiques, la même règle que `name_key`). « @Gémology », « @GEMOLOGY » et « @gemo » trouvent tous « Gemology ». La recherche de préfixe se fait sur le nom entier et sur chacun de ses mots : « @cosm » trouve « HElo Cosmetics ».
 - Le curseur dans un jeton ouvre le menu de suggestions (voir plus bas). Un jeton ne compte que s'il est **résolu**, c'est-à-dire choisi dans le menu ou trouvé par correspondance exacte unique. Il quitte alors le titre et devient une puce (« Gemology », « SEO ») qu'on retire en la touchant (×) ou avec Retour arrière en tête de champ.
-- **Correspondance exacte** : le jeton compacté est égal au nom compacté d'un seul client, ou d'une seule catégorie de l'espace visé. Il se résout à l'espace qui suit, sans passer par le menu. Exemple : « @gemology » suivi d'une espace donne la puce Gemology.
+- **Correspondance exacte** : le jeton compacté est égal au nom compacté d'un seul client, ou d'une seule catégorie de l'espace visé, **et n'est le préfixe d'aucun autre nom**. Il se résout alors à l'espace qui suit, sans passer par le menu. Exemple : « @gemology » suivi d'une espace donne la puce Gemology. Contre-exemple : avec « Ouate » et « Ouate France », « @ouate » suivi d'une espace ne se résout pas, le menu reste ouvert sur « Ouate » en surbrillance, et Entrée le choisit.
+
+### Comparaison SQL et JS
+La fonction JS de comparaison (`quick-syntax.ts`, minuscules et accents retirés) et l'expression SQL de `name_key` doivent donner le même résultat, sinon la syntaxe trouverait un client que l'unicité ignore, ou l'inverse. Un test de base les compare sur une liste fixe : accents (« Éléonore », « Gémology »), « ç » (« Façade »), « ß » (« Straße »), « æ » et « œ » (« Ægir », « Œuvre »), émoji (« Café ☕ »), espaces multiples et en bord. Il vérifie l'égalité entre JS et SQL, pas une forme attendue : « ß », « æ » et « œ » n'ont pas de décomposition NFD, ils restent tels quels des deux côtés.
 - Un seul client et une seule catégorie par tâche. Un second jeton `@` résolu remplace le client, un second `#` la catégorie.
 
 ### Plusieurs correspondances
@@ -143,11 +151,11 @@ Curseurs nexxia-design de la to-do : VARIANCE 3 · MOTION 4 · DENSITY 6. Compos
 
 ### Ajout rapide (`src/components/quick-add/`)
 - Champ titre inchangé (relais de focus iOS compris, gotcha du clavier). Il accepte la syntaxe ci-dessus, et les puces résolues se placent en tête du champ.
-- **Puces des derniers clients** : une rangée défilante sous le titre, au plus 5 clients récents, une puce d'un tap (`min-h-11`). Un tap pose le client avec les effets décrits plus haut, un second tap le retire. Visible seulement quand le côté de la tâche est Pro ou qu'aucun client n'est posé (voir Q3). Absente s'il n'y a encore aucun client.
+- **Puces des derniers clients** : une rangée défilante sous le titre, au plus 5 clients récents, une puce d'un tap (`min-h-11`). Un tap pose le client avec les effets décrits plus haut, un second tap le retire. Visible seulement quand le côté de la tâche est Pro (décision Q3) ; côté Privé, la pastille Client reste disponible. Absente s'il n'y a encore aucun client.
 - **Rangée de pastilles** : Espace, **Client**, **Catégorie**, Date, Tags, dans cet ordre. Même menu flottant ancré que les menus actuels : au-dessus du tiroir, jamais de panneau qui monte du bas.
   - **Client** : champ de recherche (mêmes règles de comparaison que la syntaxe), récents en tête, puis tous les clients groupés par espace, marques en retrait sous leur parent. « Aucun » en tête pour retirer. « Créer le client « … » » en bas quand la recherche ne trouve rien.
   - **Catégorie** : catégories de l'espace de la tâche, dans leur ordre. Sans espace fixé : toutes les catégories des espaces pro, groupées par espace. « Aucune » pour retirer, « Créer la catégorie « … » » en bas.
-- Après une création réussie : titre, date, tags et catégorie vidés ; **espace et client gardés**. La rafale de tâches pour un même client est le cas courant (voir Q4).
+- Après une création réussie : titre, date, tags et catégorie vidés ; **espace et client gardés**. La rafale de tâches pour un même client est le cas courant (décision Q4).
 - Le message « Tâche ajoutée » existant reste ; il ne cite pas le client.
 
 ### Palette
@@ -163,7 +171,7 @@ Curseurs nexxia-design de la to-do : VARIANCE 3 · MOTION 4 · DENSITY 6. Compos
   - **Catégorie** : « Toutes », catégories de l'espace filtré (de tous les espaces pro, groupées, sans filtre d'espace), puis « Sans catégorie ».
   - Un client d'un autre espace que celui du filtre n'est pas proposé. Changer le filtre d'espace retire un filtre client ou catégorie devenu incompatible.
   - Le tableau a les mêmes filtres.
-  - Les filtres sont gardés dans l'adresse (`?client=<id>&category=<id>`), pour qu'on puisse partager ou garder un lien vers « tâches Gemology ». Voir Q6.
+  - Les filtres sont gardés dans l'adresse (`?client=<id>&category=<id>`), pour qu'on puisse partager ou garder un lien vers « tâches Gemology » (décision Q6). **L'adresse ne lit ni n'écrit les cookies de côté et d'espace**, et ces cookies ne lisent ni n'écrivent l'adresse : deux mécanismes séparés. Un identifiant d'adresse introuvable, archivé ou incompatible avec l'espace filtré est ignoré : la liste s'affiche sans ce filtre, sans erreur.
   - Sur mobile, les filtres actifs s'affichent en puces sous l'en-tête, avec × pour les retirer.
 - **Grouper par client** (vue liste seulement, côté Pro) : un interrupteur « Par client » dans l'en-tête, mémorisé dans un cookie comme les options du tableau.
   - Allumé, les sections par échéance laissent place à une section par client parent ou client sans marque. Elles sont triées par ordre alphabétique, « Sans client » en dernier.
@@ -189,8 +197,9 @@ Curseurs nexxia-design de la to-do : VARIANCE 3 · MOTION 4 · DENSITY 6. Compos
 
 ### Gestion des catégories `/settings/categories`
 - Même accès. Segments par espace pro (Nexxia, Trustup), puis la liste ordonnée.
+- Espace sans aucune catégorie : écran vide avec « Créer les catégories de départ » (Nexxia et Trustup seulement, voir « Catégories de départ ») et « Ajouter une catégorie ».
 - Ajouter, renommer (tap sur la ligne), archiver.
-- **Ordonner** par « Monter » / « Descendre » dans le menu de la ligne : boutons accessibles, pas de glisser sur mobile (voir Q7).
+- **Ordonner** par « Monter » / « Descendre » dans le menu de la ligne : boutons accessibles, pas de glisser sur mobile (décision Q7).
 - Les catégories archivées sont en bas, derrière un interrupteur, et se désarchivent.
 
 ### Mouvement et livraison
@@ -214,12 +223,17 @@ Toute écriture passe par le registre, y compris depuis les écrans. Description
 | `tasks.moveCategory` | write | web | `id`, `direction` `up` ou `down`. |
 | `tasks.archiveCategory` / `tasks.unarchiveCategory` | write | web | |
 | `tasks.create` (étendue) | write | inchangés | Paramètres ajoutés : `client` (nom) et `category` (nom). `client` fixe le côté pro et l'espace du client. `context` fourni et différent → `client_context_mismatch`. `category` se cherche dans l'espace de la tâche. Sans espace, il faut le nom de l'espace (`context_required`). |
-| `tasks.update` (étendue) | write | inchangés | `client` et `category` : nom, ou `null` pour retirer. Changer `context` sans les fournir les vide. |
+| `tasks.update` (étendue) | write | inchangés | `client` et `category` : nom, ou `null` pour retirer. Changer `context` sans les fournir les vide. Un `client` d'un autre espace, sans `context` : l'espace suit le client, les sous-tâches suivent, la catégorie est vidée, réponse `categoryCleared: true`. |
+| `tasks.createStarterCategories` | write | web | `context` (nom). Crée la liste de départ de l'espace s'il n'a aucune catégorie. Sinon ne fait rien, sans erreur. |
 | `tasks.list`, `tasks.listBoard` (étendues) | read | inchangés | Filtres `client` (nom ; un parent inclut ses marques ; `"none"` = sans client) et `category` (nom ; `"none"`). Chaque tâche lue porte `client` (`id`, `name`, `parentName`) et `category` (`id`, `name`). |
 
-Codes d'erreur nouveaux : `client_not_found`, `client_archived`, `client_name_taken`, `client_depth`, `client_context_mismatch`, `client_parent_archived`, `category_not_found`, `category_archived`, `category_name_taken`, `category_private_context`, `context_required`. Le `subtask_follows_parent` existant s'étend à `client`.
+Codes d'erreur nouveaux : `client_not_found`, `client_archived`, `client_name_taken`, `client_depth`, `client_context_mismatch`, `client_parent_archived`, `category_not_found`, `category_archived`, `category_name_taken`, `category_private_context`, `context_required`. Le `subtask_follows_parent` existant s'étend à `client`. Ajout : `no_starter_categories`.
 
-`toToolDefinitions("assistant")` ajoute `clients.list`, `clients.listRecent` et `tasks.listCategories`. L'assistant n'écrit pas de client en tranche 1 : il crée des tâches avec un client existant (Q8).
+**Nom pris par un élément archivé.** `client_name_taken` et `category_name_taken` portent `archived: true` et l'`id` de l'élément archivé quand le nom appartient à un client ou à une catégorie archivés. L'écran propose alors « Désarchiver Gemology » : il prend le nom dans ses propres listes, pas dans l'erreur. Message anglais pour un modèle : « An archived client already uses this name. Unarchive it with clients.unarchive and the returned id. » (de même pour une catégorie).
+
+**Aucun nom dans les traces.** Aucun nom de client ni de catégorie ne figure dans les messages d'erreur serveur, les journaux (`console.*`, journaux structurés) ni Sentry. Les erreurs ne portent que des codes et des identifiants, jamais la valeur reçue (règle déjà posée par `todo-unifiee/spec.md` pour les tâches). Les jetons saisis (« @gemolgy ») n'entrent pas dans les miettes de pain de Sentry. Verrou par test : une action en échec avec un nom repère ne laisse ce nom ni dans le message renvoyé ni dans ce qui part vers Sentry (transport factice, voir `src/lib/sentry-client-envelope.test.ts`).
+
+`toToolDefinitions("assistant")` ajoute `clients.list`, `clients.listRecent` et `tasks.listCategories`. L'assistant n'écrit pas de client en tranche 1 : il crée des tâches avec un client existant (décision Q8).
 
 Touchent au registre et écrivent : tâches `[security]` au plan.
 
@@ -242,11 +256,15 @@ Données et sécurité
 Règles métier
 - [ ] Créer une tâche avec un client depuis le côté Privé la place côté pro, dans l'espace du client.
 - [ ] Changer l'espace d'une tâche qui a client et catégorie les vide, sur la parente et ses sous-tâches. La tâche reste lisible et l'écran l'annonce.
+- [ ] `tasks.update` qui pose un client d'un autre espace (tâche Nexxia « SEO », avec deux sous-tâches catégorisées, et client Trustup) : la tâche et ses sous-tâches passent dans Trustup avec ce client, leurs catégories sont vidées, la réponse porte `categoryCleared: true` et l'écran affiche « Catégorie retirée : elle appartient à Nexxia ». Avec `context: "Nexxia"` en plus : `client_context_mismatch`, rien ne change.
+- [ ] Créer « Gemology » alors qu'un « Gemology » archivé existe : `client_name_taken` avec `archived: true` et son id ; l'écran propose « Désarchiver Gemology », qui le désarchive. Même chose pour une catégorie.
+- [ ] Aucun nom de client ni de catégorie dans un message d'erreur serveur, un journal ou un envoi Sentry (test avec nom repère).
+- [ ] « Créer les catégories de départ » sur Nexxia vide crée SEO, Modifs site, Développement, Support, Admin dans cet ordre. Un second appel ne crée rien. Sur un espace pro d'un autre nom, le bouton n'existe pas et l'action renvoie `no_starter_categories`.
 - [ ] Une sous-tâche prend le client de sa parente à la création, et le suit quand la parente change de client ; `tasks.update` d'une sous-tâche avec `client` renvoie `subtask_follows_parent`.
 - [ ] Un client ou une catégorie archivés restent affichés sur leurs tâches, mais ne se posent plus sur une tâche (`client_archived`, `category_archived`) et disparaissent des menus et de la syntaxe.
 - [ ] Archiver HElo Cosmetics archive Gemology, Origine et Ouate. Le désarchiver les désarchive, sauf une marque archivée avant lui.
 - [ ] `clients.listRecent` renvoie au plus 5 clients, du plus récent au plus ancien selon leur dernière tâche active, sans client archivé.
-- [ ] Le seed crée les 5 catégories de Nexxia et les 3 de Trustup dans l'ordre du ticket. Relancé, il ne crée aucun doublon et ne remet pas une catégorie renommée ou archivée.
+- [ ] Le seed crée les 5 catégories de Nexxia et les 3 de Trustup dans l'ordre du ticket, par la même fonction que le bouton. Relancé, il ne crée aucun doublon et ne remet pas une catégorie renommée ou archivée.
 
 Syntaxe (tests unitaires de `quick-syntax.ts`)
 - [ ] « @gemology #seo Corriger les balises » donne le client Gemology, la catégorie SEO de Nexxia et le titre « Corriger les balises ».
@@ -257,6 +275,8 @@ Syntaxe (tests unitaires de `quick-syntax.ts`)
 - [ ] « #seo » sans espace fixé propose « SEO · Nexxia » et « SEO · Trustup ». Choisir le premier fixe l'espace Nexxia.
 - [ ] « @gemology #ticketing » (catégorie de Trustup) : la catégorie n'est pas proposée dans Nexxia. Posée avant le client, elle est retirée avec le message.
 - [ ] Un second `@` résolu remplace le premier client.
+- [ ] Avec « Ouate » et « Ouate France », « @ouate » suivi d'une espace ne se résout pas automatiquement : le menu reste ouvert, « Ouate » en surbrillance. Avec « Gemology » seul, « @gemology » suivi d'une espace se résout.
+- [ ] Test de base : l'expression SQL de `name_key` et la fonction JS de comparaison donnent le même résultat sur la liste fixe (accents, ç, ß, æ, œ, émoji, espaces multiples).
 
 Écrans
 - [ ] Ajout rapide en 390 px : les puces des 5 derniers clients posent le client d'un tap. Les pastilles Client et Catégorie ouvrent leur menu ancré au-dessus du tiroir, clavier ouvert.
@@ -265,6 +285,8 @@ Syntaxe (tests unitaires de `quick-syntax.ts`)
 - [ ] Le filtre client sur HElo Cosmetics montre les tâches du parent et des trois marques. Le filtre sur Gemology ne montre que Gemology. « Sans client » ne montre que les tâches sans client. Les filtres valent pour la liste et le tableau, survivent au rechargement (adresse) et sont absents côté Privé.
 - [ ] « Par client » regroupe les tâches : une section par parent ou client sans marque, « Sans client » en dernier, ordre interne de la liste. L'état est mémorisé.
 - [ ] `/settings/clients` et `/settings/categories` : ajouter, renommer, rattacher (clients), ordonner (catégories), archiver, désarchiver ; états vide, chargement et erreur.
+- [ ] Tuiles « To-do pro » et « Aujourd'hui » : client et catégorie en légende, comme dans la liste (décision Q10).
+- [ ] Une adresse `?client=` d'un client archivé ou inconnu affiche la liste sans filtre, sans erreur ; changer de côté ou d'espace ne touche pas l'adresse, et ouvrir une adresse filtrée ne change pas les cookies.
 - [ ] Tous les textes en FR et EN ; noms de clients et de catégories jamais traduits.
 
 Registre
@@ -273,7 +295,12 @@ Registre
 - [ ] Chaque nouveau code d'erreur a un message anglais et une traduction FR/EN.
 
 ## Scénarios utilisateur (joués par /qa)
-Compte e2e : clients et catégories créés par le test dans les espaces Nexxia et Trustup, nettoyés en `afterEach`. L'espace Trustup du compte e2e doit rester vide de tâches à la fin (gotcha `todo-parente`, `effets-de-verre`).
+Compte e2e :
+- Chaque nom de client et de catégorie créé par un test porte un **suffixe unique par exécution** (ex. « Gemology e2e-<id d'exécution>-<n> »). Les parts e2e tournent en parallèle sur le même compte, et le nom est unique dans le workspace.
+- Chaque test crée ses propres clients, catégories et tâches et les nettoie en `afterEach` : tâches à la corbeille, clients et catégories archivés (pas de DELETE). Aucun test ne dépend des données d'un autre, ni des catégories de départ du compte. Le scénario 8 travaille sur des catégories créées par le test.
+- L'espace Trustup du compte e2e doit rester vide de tâches à la fin (gotcha `todo-parente`, `effets-de-verre`).
+- Les noms archivés s'accumulent sur le compte e2e : sans DELETE, ils restent, mais leurs suffixes uniques empêchent tout conflit.
+- Dans les scénarios ci-dessous, les noms sont écrits sans suffixe pour la lecture.
 
 1. **Clients et marques** (mobile 390 px) : Antoine ouvre Réglages > Clients, crée « HElo Cosmetics » dans Nexxia, puis « Gemology », « Origine » et « Ouate » avec HElo Cosmetics pour parent. La liste les montre en retrait sous le parent.
 2. **Saisie par syntaxe** (mobile) : côté Privé, il touche le « + », tape « @gem ». Le menu propose « Gemology · HElo Cosmetics », il le choisit, puis tape « #se », choisit « SEO » et termine par « Corriger les balises ». Les puces Gemology et SEO s'affichent, la pastille d'espace passe à Nexxia avec le message « Tâche côté Pro · Nexxia ». Il valide. La tâche apparaît dans la liste Pro filtrée Nexxia avec « Gemology · SEO » en légende. Le champ garde Gemology pour la tâche suivante.
@@ -293,16 +320,38 @@ Compte e2e : clients et catégories créés par le test dans les espaces Nexxia 
 - Règle « même espace » tenue en base (FK composites + CHECK), « un seul niveau » et « non archivé » par les mutations.
 - Accès uniquement par `src/modules/clients/` et `src/modules/tasks/`, `workspaceId` de la session.
 - `[security]` au plan : la migration, chaque tâche qui touche le registre ou une action serveur qui écrit.
+- Aucun nom de client ni de catégorie dans les erreurs serveur, les journaux et Sentry (voir « Registre d'actions »).
 - Argent : non. Module sensible au sens de BRAIN-34 : non en tranche 1 (noms de clients seulement). Il le deviendra avec les factures (BRAIN-114).
 
-## Questions ouvertes
-- [ ] **Q1 — Catégories de départ en production.** Le seed est-il joué en production, ou faut-il une migration de données qui cherche les espaces par nom (fragile), ou une action « Créer les catégories de départ » dans l'écran vide de Réglages > Catégories ? Avis : l'action de l'écran vide, sans dépendance aux noms d'espaces.
-- [ ] **Q2 — Catégories côté Privé.** La base les permet, l'app les refuse en tranche 1 (`category_private_context`). On garde ce refus ? Avis : oui, à rouvrir si le besoin vient.
-- [ ] **Q3 — Puces récentes et pastille Client côté Privé.** Proposé : la pastille Client est toujours visible (elle fait passer la tâche en Pro), les puces récentes seulement côté Pro, pour ne pas encombrer l'ajout rapide perso. D'accord ?
-- [ ] **Q4 — Client gardé après l'ajout.** Proposé : le client et l'espace restent, la catégorie se vide. Faut-il garder aussi la catégorie ?
-- [ ] **Q5 — Catégorie d'une sous-tâche.** Proposé : pas d'héritage à la création (une sous-tâche « Support » sous « Développement » est fréquente). Ou héritage par défaut, modifiable ?
-- [ ] **Q6 — Filtres client et catégorie dans l'adresse.** Le côté et l'espace sont en cookie aujourd'hui. Mettre client et catégorie dans l'adresse (partageables, Retour du navigateur) crée deux mécanismes. On l'accepte, ou tout en cookie ?
-- [ ] **Q7 — Ordre des catégories.** Monter / Descendre (proposé, simple et accessible), ou glisser comme les rayons des Courses ?
-- [ ] **Q8 — Écriture de clients par l'assistant.** Proposé : l'assistant lit les clients et crée des tâches pour un client existant, mais ne crée pas de client en tranche 1. D'accord ?
-- [ ] **Q9 — Nom de client unique dans tout le workspace.** Proposé pour que « @nom » soit sans ambiguïté. Un même nom de client chez Nexxia et chez Trustup est-il un cas réel ?
-- [ ] **Q10 — Tâches avec client dans le tableau de bord.** La tuile « To-do pro » et la tuile « Aujourd'hui » affichent-elles le client en légende ? Proposé : oui, même légende que la liste, sans autre changement.
+## Livraison
+Deux PR dans cette feature, sur la même spec. Chacune est validée sur iPhone par Antoine avant sa fusion.
+
+**PR A — modèle, gestion, sélecteurs.**
+- Migration (`clients`, `task_categories`, colonnes de `tasks`, unique de `contexts`), `DELETE_ORDER`.
+- Module `src/modules/clients/`, catégories dans `src/modules/tasks/`, registre (toutes les actions ci-dessus), `createStarterCategories` et seed.
+- Réglages > Clients et Réglages > Catégories.
+- Pastilles Client et Catégorie dans l'ajout rapide et dans le détail.
+- Filtres client et catégorie (liste et tableau, adresse).
+- Légendes : ligne, carte, tuiles.
+
+**PR B — saisie rapide.**
+- `quick-syntax.ts` et son test de comparaison avec `name_key`.
+- Syntaxe dans l'ajout rapide et dans la palette (menus, création depuis la saisie, jeton non résolu).
+- Puces des clients récents (`clients.listRecent` est livrée en PR A).
+- Regroupement « Par client ».
+
+La PR B part de `main` après la fusion de la PR A. Ses scénarios QA : 2, 4, 5, 6 et la partie « Par client » du 7. Les autres scénarios sont ceux de la PR A.
+
+## Décisions de relecture, 02/12
+- **Q1 — Catégories de départ.** Bouton « Créer les catégories de départ » dans l'écran vide de Réglages > Catégories ; le seed appelle la même fonction (voir « Catégories de départ »).
+- **Q2 — Catégories côté Privé.** Refus gardé (`category_private_context`).
+- **Q3 — Puces et pastille Client côté Privé.** Pastille Client toujours visible, puces récentes côté Pro seulement.
+- **Q4 — Après l'ajout.** Client et espace gardés, catégorie vidée.
+- **Q5 — Catégorie d'une sous-tâche.** Pas d'héritage.
+- **Q6 — Filtres dans l'adresse.** Client et catégorie dans l'adresse. L'adresse ne lit ni n'écrit les cookies de côté et d'espace.
+- **Q7 — Ordre des catégories.** Monter / Descendre.
+- **Q8 — Assistant.** Il lit les clients et crée des tâches pour un client existant ; pas de création de client en tranche 1.
+- **Q9 — Nom de client.** Unique dans le workspace, tous espaces confondus.
+- **Q10 — Tableau de bord.** Client et catégorie en légende des tuiles « To-do pro » et « Aujourd'hui », même légende que la liste.
+
+Corrections du CTO intégrées : correspondance exacte qui est aussi un préfixe (« Syntaxe »), espace qui suit le client dans `tasks.update` (« Modèle de données »), nom pris par un élément archivé et aucun nom dans les traces (« Registre d'actions »), comparaison SQL et JS (« Syntaxe »), noms e2e à suffixe unique (« Scénarios »), livraison en deux PR.
