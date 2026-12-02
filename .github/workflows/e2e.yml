@@ -1,5 +1,9 @@
 # E2E sur une branche Neon éphémère (BRAIN-75). Workflow réutilisable, appelé par ci.yml (suite `smoke`, à chaque
 # PR) et par e2e-complet.yml (suite `full`, nocturne ou sur demande). Les actions tierces sont épinglées par SHA.
+# BRAIN-103 : e2e-complet.yml l'appelle une fois par part (matrice, `shard` / `shard_count`) : chaque appel a SA
+# branche Neon (`ci_branch`), SON compte e2e (`--part`, courriel distinct) et joue les fichiers de sa part (`scripts/ci/e2e-parts.json`, répartition fixe par durée) avec
+# le reporter blob, déposé en artefact `blob-report-<i>` ; le job `merge-reports` d'e2e-complet.yml les fusionne.
+# `shard: 0` (défaut : smoke de ci.yml) = comportement d'avant, sans découpage ni artefact.
 # Mêmes règles que le job `tests` de ci.yml : les secrets d'API (NEON_API_KEY, NEON_PROJECT_ID) n'existent que dans
 # l'étape de création de la branche, AVANT `pnpm install` (une dépendance compromise pourrait écrire NODE_OPTIONS,
 # BASH_ENV ou PATH dans $GITHUB_ENV / $GITHUB_PATH et se faire charger par une étape suivante).
@@ -25,6 +29,16 @@ on:
         required: false
         default: ""
         type: string
+      shard:
+        description: "Numéro de la part (1 à shard_count) d'un e2e complet découpé en parties ; 0 = pas de découpage (smoke)."
+        required: false
+        default: 0
+        type: number
+      shard_count:
+        description: "Nombre total de parties (1 = suite entière sur cette part : run ciblé par fichiers)."
+        required: false
+        default: 1
+        type: number
     secrets:
       NEON_API_KEY:
         required: true
@@ -38,7 +52,7 @@ jobs:
   e2e:
     name: E2E (branche Neon éphémère)
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ inputs.suite == 'full' && 60 || 15 }}
+    timeout-minutes: ${{ inputs.suite == 'full' && (inputs.shard > 0 && 45 || 60) || 15 }}
     steps:
       - name: Refuser une PR de fork
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
@@ -51,10 +65,21 @@ jobs:
       - name: Vérifier la suite demandée
         env:
           SUITE: ${{ inputs.suite }}
+          SHARD: ${{ inputs.shard }}
+          SHARD_COUNT: ${{ inputs.shard_count }}
           NODE_OPTIONS: ""
           BASH_ENV: ""
         run: |
           case "$SUITE" in smoke|full) ;; *) echo "::error::suite inconnue (smoke ou full)."; exit 1 ;; esac
+          # Part : entiers bornés (0 = pas de découpage), et seulement avec la suite full.
+          if ! printf '%s' "$SHARD" | grep -Eq '^[0-9]$' || ! printf '%s' "$SHARD_COUNT" | grep -Eq '^[1-8]$' || [ "$SHARD" -gt "$SHARD_COUNT" ]; then
+            echo "::error::Part ou nombre de parties hors bornes."
+            exit 1
+          fi
+          if [ "$SHARD" -gt 0 ] && [ "$SUITE" != full ]; then
+            echo "::error::Le découpage en parties n'existe qu'avec la suite full."
+            exit 1
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -113,15 +138,84 @@ jobs:
             fi
             grep -qxF "$f" "$target" || echo "$f" >> "$target"
           done
+      # Suite complète en parts (BRAIN-103) : répartition FIXE par fichier (`scripts/ci/e2e-parts.json`, méthode de mise
+      # à jour dans `scripts/ci/e2e-parts.mjs`), car `--shard` de Playwright 1.65 découpe par nombre de tests et non par
+      # durée (10,7 min contre 33 min et plus au run 46713265671). Même sortie que les fichiers demandés à la main :
+      # les deux listes ci-dessus, mode `files`. Un fichier absent du JSON ne tourne nulle part : test vitest.
+      - name: Choisir les fichiers de la part
+        if: inputs.suite == 'full' && inputs.shard > 0 && inputs.shard_count > 1
+        env:
+          SHARD: ${{ inputs.shard }}
+          SHARD_COUNT: ${{ inputs.shard_count }}
+          NODE_OPTIONS: ""
+          BASH_ENV: ""
+        run: |
+          set -eu
+          if [ "$(cat "$RUNNER_TEMP/e2e-mode.txt")" != all ]; then
+            echo "::error::Fichiers demandés à la main et découpage en parts ne se combinent pas."
+            exit 1
+          fi
+          if [ "$(jq -r .parts scripts/ci/e2e-parts.json)" != "$SHARD_COUNT" ]; then
+            echo "::error::scripts/ci/e2e-parts.json prévoit un autre nombre de parts que le workflow."
+            exit 1
+          fi
+          jq -r --argjson p "$SHARD" '.files | to_entries[] | select(.value.part == $p) | .key' scripts/ci/e2e-parts.json | sort > "$RUNNER_TEMP/part-files.txt"
+          if [ ! -s "$RUNNER_TEMP/part-files.txt" ]; then
+            echo "::error::Aucun fichier dans la part $SHARD."
+            exit 1
+          fi
+          echo files > "$RUNNER_TEMP/e2e-mode.txt"
+          while IFS= read -r f; do
+            if ! printf '%s' "$f" | LC_ALL=C grep -Eq '^e2e/[a-z0-9-]+\.spec\.ts$' || [ ! -f "$f" ] || [ -L "$f" ]; then
+              echo "::error::Entrée de la répartition invalide ou introuvable."
+              exit 1
+            fi
+            if printf '%s' "$f" | grep -Eq '(changer-de-langue|palette|todo-langue|listes-langue)\.spec\.ts$'; then
+              echo "$f" >> "$RUNNER_TEMP/e2e-langue.txt"
+            else
+              echo "$f" >> "$RUNNER_TEMP/e2e-main.txt"
+            fi
+          done < "$RUNNER_TEMP/part-files.txt"
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
           cache: pnpm
+      # Navigateur gardé entre deux runs, clé sur la version de Playwright (le téléchargement a pris 310 s, puis 398 s,
+      # sur une part ; 17 s ailleurs). RESTAURÉ ICI, avant la branche Neon, `pnpm install` et tout secret : seule
+      # l'extraction de l'archive est ainsi hors de portée des secrets : le Chromium restauré tourne ensuite avec eux ;
+      # la vraie barrière est la portée des caches GitHub (un cache créé par une PR n'est lisible que par cette PR ;
+      # seuls ceux de `main` sont partagés). La version vient du verrou pnpm (grep, aucun code de dépendance lancé).
+      # Cache trouvé : seules les dépendances système (apt) sont réinstallées ; sinon sauvegarde juste après
+      # l'installation de Chromium. Le cache ne contient que le dossier des navigateurs.
+      - name: Version de Playwright
+        id: playwright_version
+        env:
+          NODE_OPTIONS: ""
+          BASH_ENV: ""
+        run: |
+          version=$(grep -oE '^  playwright-core@[0-9]+\.[0-9]+\.[0-9]+' pnpm-lock.yaml | sed 's/.*@//' | sort -u)
+          if [ -z "$version" ] || [ "$(printf '%s\n' "$version" | wc -l)" -ne 1 ]; then echo "::error::Version de Playwright introuvable, ou plusieurs, dans pnpm-lock.yaml."; exit 1; fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Restaurer le navigateur Playwright
+        id: playwright_cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright_version.outputs.version }}
       # URL propriétaire (DATABASE_URL : seed et compte e2e), app_backend (DATABASE_AUTHENTICATED_URL : l'app)
       # et NEON_AUTH_* de la branche. `create` crée la branche, ou la retrouve et réinitialise ses mots de passe
       # (branche du job `tests`, éventuellement recréée sans les migrations de la PR : `pnpm db:migrate` les rejoue).
       # Pas de domaine de confiance : `neon-branch.mjs trust` refuse une origine http.
+      # Parts parallèles : créations de branches décalées de 15 s (part 1 tout de suite) : 4 créations simultanées
+      # depuis la même branche parente ont donné HTTP 422 (run 46533385613). Étape sans secret.
+      - name: Échelonner la création des branches
+        if: inputs.shard > 1
+        env:
+          SHARD: ${{ inputs.shard }}
+          NODE_OPTIONS: ""
+          BASH_ENV: ""
+        run: sleep $(( (SHARD - 1) * 15 ))
       - name: Créer ou retrouver la branche Neon du run
         env:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
@@ -130,7 +224,7 @@ jobs:
           NEON_DATABASE: ${{ vars.NEON_DATABASE }}
           NEON_OWNER_ROLE: ${{ vars.NEON_OWNER_ROLE }}
           CI_BRANCH: ${{ inputs.ci_branch }}
-          TTL_HOURS: ${{ inputs.create_branch && 3 || 2 }}
+          TTL_HOURS: ${{ inputs.create_branch && inputs.shard == 0 && 3 || 2 }}
           NODE_OPTIONS: ""
           BASH_ENV: ""
         run: |
@@ -155,12 +249,28 @@ jobs:
           node scripts/ci/guest-password.mjs
           --owner-env DATABASE_URL
           --guest-env DATABASE_GUEST_URL
-      # Compte e2e (E2E_USER_EMAIL, E2E_USER_PASSWORD, SEED_OWNER_USER_ID masqués), puis son workspace.
-      - name: Créer le compte e2e
+      # Parts parallèles : départs échelonnés de 20 s (part 1 tout de suite) pour que les inscriptions et les
+      # premières connexions ne tombent pas ensemble sur la limite de débit de Neon Auth (429, docs/gotchas.md).
+      # raccourci: écart de 20 s jamais mesuré ; à 4 parts, 16 à 28 min la part (run 46533385613).
+      - name: Échelonner le départ des parts
+        if: inputs.shard > 1
         env:
+          SHARD: ${{ inputs.shard }}
           NODE_OPTIONS: ""
           BASH_ENV: ""
-        run: node scripts/ci/e2e-account.mjs --owner-env DATABASE_URL --origin http://localhost:3100
+        run: sleep $(( (SHARD - 1) * 20 ))
+      # Compte e2e (E2E_USER_EMAIL, E2E_USER_PASSWORD, SEED_OWNER_USER_ID masqués), puis son workspace.
+      # Une part de la matrice reçoit son propre courriel (`--part`) ; mot de passe aléatoire par appel.
+      - name: Créer le compte e2e
+        id: account
+        env:
+          SHARD: ${{ inputs.shard }}
+          NODE_OPTIONS: ""
+          BASH_ENV: ""
+        run: |
+          args=(--owner-env DATABASE_URL --origin http://localhost:3100)
+          if [ "$SHARD" -gt 0 ]; then args+=(--part "$SHARD"); fi
+          node scripts/ci/e2e-account.mjs "${args[@]}"
       - name: Créer le workspace du compte e2e
         env:
           NODE_OPTIONS: ""
@@ -192,9 +302,24 @@ jobs:
       # WebKit inutile : en http local, le projet mobile tourne sous Chromium (playwright.config.ts).
       - name: Installer Chromium
         env:
+          CACHE_HIT: ${{ steps.playwright_cache.outputs.cache-hit }}
           NODE_OPTIONS: ""
           BASH_ENV: ""
-        run: pnpm exec playwright install --with-deps chromium
+        run: |
+          if [ "$CACHE_HIT" = true ]; then
+            pnpm exec playwright install-deps chromium
+          else
+            pnpm exec playwright install --with-deps chromium
+          fi
+      # Sauvegarde juste après l'installation (pas en fin de job), donc avant le démarrage du serveur et des tests.
+      # Risque résiduel accepté : `pnpm install`, la migration, le seed et le build ont tourné avant, avec accès en
+      # écriture à $HOME ; sur `main`, une dépendance compromise pourrait y déposer un binaire (elle a déjà les secrets).
+      - name: Enregistrer le navigateur Playwright en cache
+        if: steps.playwright_cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright_version.outputs.version }}
       # Binaire lancé directement (pas par pnpm) pour que le PID noté soit celui du serveur. Journal hors
       # artefacts. Attente bornée : 60 essais d'une seconde.
       - name: Démarrer le serveur de production
@@ -214,18 +339,28 @@ jobs:
           exit 1
       # Deux passes (docs/gotchas.md) : langue seule après les autres, sans refaire ses dépendances.
       # smoke : scénarios @smoke seulement, sans nouvelle tentative. full : tout sauf @ably.
-      # Reporters `github` et `json` (durées seules lues par e2e-durations.mjs), sans toucher à playwright.config.ts.
+      # Reporters `github`, `json` (durées seules lues par e2e-durations.mjs) et, seulement si SHARD > 0, `blob`
+      # (fusionné par le job `merge-reports` d'e2e-complet.yml), sans toucher à playwright.config.ts. Un dossier
+      # et un nom de blob par passe : le reporter vide son dossier de sortie au départ. Part i/n : fichiers choisis par
+      # l'étape « Choisir les fichiers de la part » (une passe sans fichier s'arrête sans rien jouer). Les dépendances
+      # (connexion) sont rejouées sur chaque part.
       # Bloquant : le smoke a été vu vert deux fois de suite (BRAIN-75, 2026-11-30), l'échec ne passe plus en silence.
       - name: E2E ordinateur et mobile
         id: e2e_desktop
         env:
           E2E_BASE_URL: http://localhost:3100
           PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/e2e-desktop-mobile.json
+          PLAYWRIGHT_BLOB_OUTPUT_DIR: ${{ runner.temp }}/blob-desktop-mobile
+          PLAYWRIGHT_BLOB_OUTPUT_NAME: report-${{ inputs.shard }}-desktop-mobile.zip
           SUITE: ${{ inputs.suite }}
+          SHARD: ${{ inputs.shard }}
+          SHARD_COUNT: ${{ inputs.shard_count }}
           NODE_OPTIONS: ""
           BASH_ENV: ""
         run: |
-          args=(--workers=1 --reporter=github,json --output="$RUNNER_TEMP/pw-desktop-mobile" --project=desktop --project=mobile --grep-invert @ably)
+          reporters=github,json
+          if [ "$SHARD" -gt 0 ]; then reporters+=,blob; fi
+          args=(--workers=1 --reporter="$reporters" --output="$RUNNER_TEMP/pw-desktop-mobile" --project=desktop --project=mobile --grep-invert @ably)
           if [ "$SUITE" = smoke ]; then args+=(--retries=0 --grep @smoke); fi
           if [ "$(cat "$RUNNER_TEMP/e2e-mode.txt")" = files ]; then
             if [ ! -s "$RUNNER_TEMP/e2e-main.txt" ]; then echo "Aucun fichier pour cette passe."; exit 0; fi
@@ -239,11 +374,17 @@ jobs:
         env:
           E2E_BASE_URL: http://localhost:3100
           PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/e2e-langue.json
+          PLAYWRIGHT_BLOB_OUTPUT_DIR: ${{ runner.temp }}/blob-langue
+          PLAYWRIGHT_BLOB_OUTPUT_NAME: report-${{ inputs.shard }}-langue.zip
           SUITE: ${{ inputs.suite }}
+          SHARD: ${{ inputs.shard }}
+          SHARD_COUNT: ${{ inputs.shard_count }}
           NODE_OPTIONS: ""
           BASH_ENV: ""
         run: |
-          args=(--workers=1 --reporter=github,json --output="$RUNNER_TEMP/pw-langue" --project=langue --no-deps --grep-invert @ably)
+          reporters=github,json
+          if [ "$SHARD" -gt 0 ]; then reporters+=,blob; fi
+          args=(--workers=1 --reporter="$reporters" --output="$RUNNER_TEMP/pw-langue" --project=langue --no-deps --grep-invert @ably)
           if [ "$SUITE" = smoke ]; then args+=(--retries=0 --grep @smoke); fi
           if [ "$(cat "$RUNNER_TEMP/e2e-mode.txt")" = files ]; then
             if [ ! -s "$RUNNER_TEMP/e2e-langue.txt" ]; then echo "Aucun fichier pour cette passe."; exit 0; fi
@@ -253,12 +394,47 @@ jobs:
           fi
           pnpm e2e "${args[@]}"
       # Durées : titres et temps seulement (jamais erreurs, sorties ni pièces jointes), dans le résumé du run.
+      # Suite full : les durées de toutes les parts sont lues, fusionnées, par le job `merge-reports`.
       - name: Durées des e2e
-        if: always()
+        if: always() && inputs.suite == 'smoke'
         env:
           NODE_OPTIONS: ""
           BASH_ENV: ""
         run: node scripts/ci/e2e-durations.mjs "$RUNNER_TEMP/e2e-desktop-mobile.json" "$RUNNER_TEMP/e2e-langue.json"
+      # Les trois étapes de blobs ne tournent que si le compte e2e a été créé (les variables que lit le nettoyage
+      # existent alors) : sinon la part est tombée avant les tests, il n'y a aucun blob, et un nettoyage en échec
+      # « Variables obligatoires absentes » masquerait la vraie cause. L'envoi exige toujours un nettoyage réussi.
+      # Blobs de la part (les deux passes) dans un seul dossier, nettoyés puis vérifiés, puis artefact
+      # `blob-report-<i>` (1 jour). Dépôt public : un artefact est lisible par quiconque ouvre le run, et
+      # `::add-mask::` ne le protège pas ; Playwright journalise les valeurs des `fill` (courriel et mot de passe
+      # du compte e2e) et les captures ARIA des échecs (courriel, URL /l/<jeton>). `scrub-blob.mjs` les remplace
+      # par `***` puis vérifie : s'il échoue, l'envoi est sauté (échec fermé) et le job est rouge.
+      - name: Rassembler les rapports blob de la part
+        if: always() && inputs.shard > 0 && steps.account.outcome == 'success'
+        env:
+          NODE_OPTIONS: ""
+          BASH_ENV: ""
+        run: |
+          mkdir -p "$RUNNER_TEMP/blob-report"
+          for f in "$RUNNER_TEMP"/blob-desktop-mobile/*.zip "$RUNNER_TEMP"/blob-langue/*.zip; do
+            [ -f "$f" ] && cp "$f" "$RUNNER_TEMP/blob-report/"
+          done
+          ls "$RUNNER_TEMP/blob-report" | wc -l
+      - name: Nettoyer les rapports blob de la part
+        id: scrub
+        if: always() && inputs.shard > 0 && steps.account.outcome == 'success'
+        env:
+          NODE_OPTIONS: ""
+          BASH_ENV: ""
+        run: node scripts/ci/scrub-blob.mjs "$RUNNER_TEMP/blob-report"
+      - name: Envoyer les rapports blob de la part
+        if: always() && inputs.shard > 0 && steps.scrub.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: blob-report-${{ inputs.shard }}
+          path: ${{ runner.temp }}/blob-report
+          retention-days: 1
+          if-no-files-found: ignore
       # État de la page à l'échec (capture ARIA de Playwright, texte seulement, aucune image ni trace) : 60 lignes
       # par test en échec, URL, hôtes et mots de passe masqués par sed. Le compte e2e est jetable.
       - name: Contexte des échecs e2e
@@ -291,4 +467,4 @@ jobs:
           BASH_ENV: ""
         run: |
           if [ -f "$RUNNER_TEMP/next.pid" ]; then kill "$(cat "$RUNNER_TEMP/next.pid")" || true; fi
-      # Aucun rapport ni artefact envoyé : journaux et captures peuvent porter des données de la branche.
+      # Hors suite full découpée (smoke, run ciblé historique), aucun rapport ni artefact envoyé.

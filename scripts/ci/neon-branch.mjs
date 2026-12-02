@@ -33,9 +33,16 @@ const FAILED = new Set(["failed", "error", "cancelled"]);
 const POLL_MS = 2_000;
 const POLL_LIMIT = 90; // 3 min
 const LOCKED_RETRIES = 5;
+// 422 sur POST /branches : plafond de 10 branches du plan gratuit (docs/gotchas.md), vu quand une suite à 4 parts et
+// le job « Tests » tournent ensemble. Les branches se libèrent à la fin des autres jobs : réessai pendant 10 min au
+// plus (attente 5 s doublée à chaque essai, plafonnée à 60 s, plus un jitter pour que les parts ne repartent pas
+// ensemble), puis échec. Le temps est compté sur les attentes planifiées, pas sur l'horloge.
+const CREATE_BACKOFF_MS = 5_000;
+const CREATE_BACKOFF_MAX_MS = 60_000;
+const CREATE_BUDGET_MS = 10 * 60_000;
 
 /**
- * @typedef {{ apiKey: string, projectId: string, fetch: typeof fetch, sleep?: (ms: number) => Promise<void>, randomPassword?: () => string }} Api
+ * @typedef {{ apiKey: string, projectId: string, fetch: typeof fetch, sleep?: (ms: number) => Promise<void>, random?: () => number, randomPassword?: () => string, log?: (line: string) => void }} Api
  * @typedef {{ id: string, name: string, default?: boolean, protected?: boolean }} Branch
  * @typedef {{ id: string, status: string }} Operation
  */
@@ -76,10 +83,13 @@ export function redactPath(path) {
 
 /**
  * @param {Api} api @param {string} path @param {RequestInit} [init]
- * @param {{ allowNotFound?: boolean }} [options] 404 → null au lieu d'une erreur.
+ * @param {{ allowNotFound?: boolean, retryUnprocessable?: boolean }} [options] 404 → null au lieu d'une erreur ;
+ * retryUnprocessable : 422 réessayé pendant 10 min au plus (attente croissante avec jitter), corps jamais lu.
  */
 async function call(api, path, init = {}, options = {}) {
   const sleep = api.sleep ?? defaultSleep;
+  let unprocessable = 0;
+  let waitedMs = 0;
   for (let attempt = 0; ; attempt++) {
     const response = await api.fetch(
       `${API}/projects/${api.projectId}${path}`,
@@ -96,6 +106,27 @@ async function call(api, path, init = {}, options = {}) {
     if (response.status === 423 && attempt < LOCKED_RETRIES) {
       await sleep(POLL_MS * 2 ** attempt);
       continue;
+    }
+    if (response.status === 422 && options.retryUnprocessable) {
+      const jitter = (api.random ?? Math.random)() * CREATE_BACKOFF_MS;
+      const delay =
+        Math.min(
+          CREATE_BACKOFF_MS * 2 ** unprocessable,
+          CREATE_BACKOFF_MAX_MS,
+        ) + jitter;
+      if (waitedMs + delay <= CREATE_BUDGET_MS) {
+        // Message fixe : ni le corps de la réponse, ni un identifiant.
+        api.log?.(
+          `Création de branche refusée (HTTP 422, plafond de branches Neon probable) : nouvel essai dans ${Math.round(delay / 1000)} s.`,
+        );
+        await sleep(delay);
+        waitedMs += delay;
+        unprocessable++;
+        continue;
+      }
+      throw new Error(
+        `Création de branche refusée par Neon (HTTP 422, plafond de branches atteint ?) : toujours refusée au bout de 10 min d'attente. Libérer des branches (docs/gotchas.md, « limite de 10 branches »), puis relancer le job.`,
+      );
     }
     if (response.status === 404 && options.allowNotFound) return null;
     if (!response.ok) {
@@ -211,17 +242,22 @@ export async function createBranch(api, options) {
   } else {
     const parent = await findBranch(api, options.parent);
     if (!parent) throw new Error("Branche parente introuvable.");
-    const { branch, operations } = await call(api, "/branches", {
-      method: "POST",
-      body: JSON.stringify({
-        branch: {
-          name: options.name,
-          parent_id: parent.id,
-          ...(options.expiresAt ? { expires_at: options.expiresAt } : {}),
-        },
-        endpoints: [{ type: "read_write" }],
-      }),
-    });
+    const { branch, operations } = await call(
+      api,
+      "/branches",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          branch: {
+            name: options.name,
+            parent_id: parent.id,
+            ...(options.expiresAt ? { expires_at: options.expiresAt } : {}),
+          },
+          endpoints: [{ type: "read_write" }],
+        }),
+      },
+      { retryUnprocessable: true },
+    );
     branchId = branch.id;
     await waitForOperations(api, operations);
   }
@@ -442,7 +478,7 @@ function line(/** @type {string} */ key, /** @type {string} */ value) {
 /**
  * @param {string[]} argv
  * @param {Record<string, string | undefined>} env
- * @param {{ fetch: typeof fetch, log: (line: string) => void, sleep?: (ms: number) => Promise<void> }} io
+ * @param {{ fetch: typeof fetch, log: (line: string) => void, warn?: (line: string) => void, sleep?: (ms: number) => Promise<void> }} io
  */
 export async function run(argv, env, io) {
   const [command, name = "", ...args] = argv;
@@ -463,6 +499,8 @@ export async function run(argv, env, io) {
     fetch: io.fetch,
     sleep: io.sleep,
     randomPassword: io.randomPassword,
+    // Sur stderr : la sortie standard est lue par le workflow.
+    log: io.warn,
   };
 
   if (command === "trust") {
@@ -493,7 +531,9 @@ export async function run(argv, env, io) {
     return;
   }
   if (command !== "create")
-    throw new Error("Commande inconnue : create, trust, allow-sign-up ou delete.");
+    throw new Error(
+      "Commande inconnue : create, trust, allow-sign-up ou delete.",
+    );
 
   const ownerEnv = option(args, "--owner-env");
   const appEnv = option(args, "--app-env");
@@ -556,6 +596,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   run(process.argv.slice(2), process.env, {
     fetch,
     log: (l) => console.log(l),
+    warn: (l) => console.error(l),
   }).catch((/** @type {unknown} */ error) => {
     console.error(
       error instanceof Error ? error.message : "neon-branch en échec.",

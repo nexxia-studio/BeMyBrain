@@ -115,11 +115,37 @@ describe("job e2e de la CI (BRAIN-75)", () => {
 describe.each(["e2e.yml", "e2e-complet.yml"])("conventions de %s", (name) => {
   const source = workflow(name);
 
-  it("permissions contents: read seules, jamais pull_request_target ni artefact", () => {
+  it("permissions contents: read seules, jamais pull_request_target ; artefacts : blobs nettoyés seulement (aucun HTML), courte durée", () => {
     expect(source).toMatch(/\npermissions:\n {2}contents: read\n/);
     const code = source.replace(/^\s*#.*$/gm, "");
     expect(code).not.toMatch(/pull_request_target|workflow_run/);
-    expect(code).not.toMatch(/upload-artifact|download-artifact/);
+    const uploads = [
+      ...code.matchAll(
+        /uses: actions\/upload-artifact@[0-9a-f]{40}[^\n]*\n {8}with:\n((?: {10}[^\n]*\n)+)/g,
+      ),
+    ];
+    expect(uploads.length).toBe((code.match(/upload-artifact/g) ?? []).length);
+    for (const [, withBlock] of uploads) {
+      expect(withBlock).toMatch(
+        /name: blob-report-\$\{\{ inputs\.shard \}\}\n/,
+      );
+      expect(withBlock).toMatch(/retention-days: 1\n/);
+    }
+    // Aucun rapport HTML (erreurs et captures ARIA lisibles par tous), nulle part.
+    expect(code).not.toMatch(
+      /playwright-report|PLAYWRIGHT_HTML|reporter=html|,html/,
+    );
+    // Le nettoyage précède CHAQUE envoi, et l'envoi n'a lieu que s'il a réussi.
+    let from = 0;
+    for (const m of code.matchAll(/uses: actions\/upload-artifact@/g)) {
+      const before = code.slice(from, m.index);
+      expect(before).toContain("node scripts/ci/scrub-blob.mjs");
+      from = m.index + 1;
+    }
+    if (uploads.length > 0) {
+      expect(code).toMatch(/id: scrub\n/);
+      expect(code).toContain("steps.scrub.outcome == 'success'");
+    }
     expect(source).not.toMatch(/write-all|: write/);
   });
 
@@ -166,9 +192,9 @@ describe("workflow réutilisable e2e.yml", () => {
     );
   });
 
-  it("délai de 15 min en smoke, 60 min en full", () => {
+  it("délai de 15 min en smoke, 60 min en full entier (45 min par part)", () => {
     expect(e2e).toMatch(
-      /\n {4}timeout-minutes: \$\{\{ inputs\.suite == 'full' && 60 \|\| 15 \}\}\n/,
+      /\n {4}timeout-minutes: \$\{\{ inputs\.suite == 'full' && \(inputs\.shard > 0 && 45 \|\| 60\) \|\| 15 \}\}\n/,
     );
   });
 
@@ -242,6 +268,173 @@ describe("workflow réutilisable e2e.yml", () => {
     expect(e2e).toContain("E2E_BASE_URL: http://localhost:3100");
   });
 
+  it("déclare shard et shard_count (nombres, défaut : pas de découpage) et les borne avant toute branche", () => {
+    const head = source.slice(0, source.indexOf("\njobs:\n"));
+
+    expect(head).toMatch(/\n {6}shard:\n[\s\S]*?default: 0\n {8}type: number/);
+    expect(head).toMatch(
+      /\n {6}shard_count:\n[\s\S]*?default: 1\n {8}type: number/,
+    );
+    const check = e2e.slice(
+      at("- name: Vérifier la suite demandée"),
+      at("- uses: actions/checkout"),
+    );
+    expect(check).toContain("SHARD: ${{ inputs.shard }}");
+    expect(check).toContain("^[0-9]$");
+    expect(check).toContain("^[1-8]$");
+    expect(check).toContain('SUITE" != full');
+  });
+
+  it("chaque part a son compte e2e (--part), départs échelonnés, avant la création du compte", () => {
+    const account = e2e.slice(
+      at("- name: Créer le compte e2e"),
+      at("- name: Créer le workspace"),
+    );
+    expect(account).toContain('args+=(--part "$SHARD")');
+    expect(account).toContain("SHARD: ${{ inputs.shard }}");
+    const stagger = e2e.slice(
+      at("- name: Échelonner le départ des parts"),
+      at("- name: Créer le compte e2e"),
+    );
+    expect(stagger).toContain("if: inputs.shard > 1");
+    expect(stagger).toContain("sleep $(( (SHARD - 1) * 20 ))");
+    expect(stagger).toContain('NODE_OPTIONS: ""');
+    expect(account).toContain("id: account");
+  });
+
+  it("échelonne la création des branches (15 s par part) avant l'étape qui porte les secrets d'API", () => {
+    const step = e2e.slice(
+      at("- name: Échelonner la création des branches"),
+      at("- name: Créer ou retrouver la branche Neon du run"),
+    );
+    expect(step).toContain("if: inputs.shard > 1");
+    expect(step).toContain("sleep $(( (SHARD - 1) * 15 ))");
+    expect(step).not.toMatch(/secrets\./);
+  });
+
+  it("branche de part : TTL court (2 h) et délai de 45 min quand la suite est découpée", () => {
+    expect(e2e).toContain(
+      "TTL_HOURS: ${{ inputs.create_branch && inputs.shard == 0 && 3 || 2 }}",
+    );
+    expect(e2e).toContain(
+      "timeout-minutes: ${{ inputs.suite == 'full' && (inputs.shard > 0 && 45 || 60) || 15 }}",
+    );
+  });
+
+  it("restaure le navigateur Playwright AVANT la branche Neon, l'install et tout secret, clé sur sa version", () => {
+    const restore = e2e
+      .slice(at("- name: Restaurer le navigateur Playwright"))
+      .split("\n      # ")[0];
+    expect(restore).toMatch(
+      /uses: actions\/cache\/restore@[0-9a-f]{40} # v[\d.]+\n/,
+    );
+    expect(restore).toContain("path: ~/.cache/ms-playwright");
+    expect(restore).toContain(
+      "key: playwright-${{ runner.os }}-${{ steps.playwright_version.outputs.version }}",
+    );
+    expect(at("- name: Version de Playwright")).toBeLessThan(
+      at("- name: Restaurer le navigateur Playwright"),
+    );
+    for (const later of [
+      "- name: Créer ou retrouver la branche Neon du run",
+      "- run: pnpm install --frozen-lockfile",
+      "- name: Générer le secret de cookie Neon Auth",
+    ])
+      expect(at("- name: Restaurer le navigateur Playwright")).toBeLessThan(
+        at(later),
+      );
+    // La version vient du verrou, sans lancer de code de dépendance.
+    expect(e2e).toContain("pnpm-lock.yaml | sed");
+    expect(e2e).not.toContain("playwright --version");
+  });
+
+  it("sauvegarde le cache juste après l'installation de Chromium, seulement sur un cache manquant", () => {
+    const save = e2e
+      .slice(at("- name: Enregistrer le navigateur Playwright en cache"))
+      .split("\n      - ")[0];
+    expect(save).toContain(
+      "if: steps.playwright_cache.outputs.cache-hit != 'true'",
+    );
+    expect(save).toContain("path: ~/.cache/ms-playwright");
+    expect(save).toContain(
+      "key: playwright-${{ runner.os }}-${{ steps.playwright_version.outputs.version }}",
+    );
+    expect(save).toMatch(/uses: actions\/cache\/save@[0-9a-f]{40} # v[\d.]+\n/);
+    expect(at("- name: Installer Chromium")).toBeLessThan(
+      at("- name: Enregistrer le navigateur Playwright en cache"),
+    );
+    expect(e2e).toContain("playwright install-deps chromium");
+    expect(e2e).not.toMatch(/uses: actions\/cache@/);
+  });
+
+  it("répartit par fichiers (jamais --shard), blob seulement si SHARD > 0", () => {
+    const sharding = (pass: string) =>
+      e2e.slice(at(`- name: ${pass}`)).split("pnpm e2e")[0];
+    const desktop = sharding("E2E ordinateur et mobile");
+    const langue = sharding("E2E langue");
+    expect(e2e).not.toMatch(/args\+=\("--shard/);
+    expect(e2e).not.toContain("--pass-with-no-tests");
+    const choose = e2e
+      .slice(at("- name: Choisir les fichiers de la part"))
+      .split("\n      - ")[0];
+    expect(choose).toContain(
+      "if: inputs.suite == 'full' && inputs.shard > 0 && inputs.shard_count > 1",
+    );
+    expect(choose).toContain("scripts/ci/e2e-parts.json");
+    expect(choose).toContain('echo files > "$RUNNER_TEMP/e2e-mode.txt"');
+    for (const pass of [desktop, langue]) {
+      expect(pass).toContain("reporters=github,json");
+      expect(pass).toContain(
+        'if [ "$SHARD" -gt 0 ]; then reporters+=,blob; fi',
+      );
+      expect(pass).toContain('--reporter="$reporters"');
+    }
+    expect(e2e).not.toContain("--reporter=github,json,blob");
+    expect(e2e).toContain(
+      "PLAYWRIGHT_BLOB_OUTPUT_DIR: ${{ runner.temp }}/blob-desktop-mobile",
+    );
+    expect(e2e).toContain(
+      "PLAYWRIGHT_BLOB_OUTPUT_DIR: ${{ runner.temp }}/blob-langue",
+    );
+    expect(e2e).toContain(
+      "PLAYWRIGHT_BLOB_OUTPUT_NAME: report-${{ inputs.shard }}-desktop-mobile.zip",
+    );
+    expect(e2e).toContain(
+      "PLAYWRIGHT_BLOB_OUTPUT_NAME: report-${{ inputs.shard }}-langue.zip",
+    );
+    expect(e2e).toContain("--workers=1");
+  });
+
+  it("dépose les blobs de la part en artefact blob-report-<i>, même en échec, hors smoke", () => {
+    const from = at("- name: Rassembler les rapports blob de la part");
+    const step = e2e.slice(from, at("- name: Contexte des échecs e2e"));
+
+    // Rassembler et nettoyer : seulement si le compte e2e a été créé (sinon pas de blob, et le nettoyage échouerait
+    // sur des variables absentes en masquant la vraie cause) ; envoyer : seulement après un nettoyage réussi.
+    const started =
+      "if: always() && inputs.shard > 0 && steps.account.outcome == 'success'";
+    expect(step.split(started)).toHaveLength(3);
+    expect(step).toContain(
+      "if: always() && inputs.shard > 0 && steps.scrub.outcome == 'success'",
+    );
+    // Ordre : rassembler, nettoyer (script vérifié), envoyer.
+    const order = [
+      "Rassembler les rapports blob",
+      "Nettoyer les rapports blob",
+      "Envoyer les rapports blob",
+    ].map((n) => step.indexOf(`- name: ${n}`));
+    expect(order.every((i) => i >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(step).toContain(
+      'node scripts/ci/scrub-blob.mjs "$RUNNER_TEMP/blob-report"',
+    );
+    expect(step).toContain("name: blob-report-${{ inputs.shard }}");
+    expect(step).toContain("retention-days: 1");
+    expect(step).not.toMatch(/secrets\./);
+    // Durées par part : smoke seulement (la suite full est résumée une fois, fusionnée).
+    expect(e2e).toContain("if: always() && inputs.suite == 'smoke'");
+  });
+
   it("lance next start sans l'URL propriétaire et masque la clé de partage et le secret de cookie", () => {
     expect(e2e).toMatch(
       /env -u DATABASE_URL \.\/node_modules\/\.bin\/next start/,
@@ -273,7 +466,7 @@ describe("workflow réutilisable e2e.yml", () => {
   });
 
   it("écrit les durées par le reporter json en ligne de commande, lues en always()", () => {
-    expect(e2e.match(/--reporter=github,json/g)).toHaveLength(2);
+    expect(e2e.match(/reporters=github,json\n/g)).toHaveLength(2);
     expect(
       e2e.match(/PLAYWRIGHT_JSON_OUTPUT_NAME: \$\{\{ runner\.temp \}\}\//g),
     ).toHaveLength(2);
@@ -332,7 +525,7 @@ describe("workflow e2e-complet.yml", () => {
   it("appelle e2e.yml en full, sur sa propre branche créée avec un TTL, secrets nommés", () => {
     expect(call).toMatch(/\n {4}uses: \.\/\.github\/workflows\/e2e\.yml\n/);
     expect(call).toMatch(
-      /\n {6}ci_branch: ci\/e2e-\$\{\{ github\.run_id \}\}\n/,
+      /\n {6}ci_branch: ci\/e2e-\$\{\{ github\.run_id \}\}-\$\{\{ matrix\.shard \}\}\n/,
     );
     expect(call).toMatch(/\n {6}suite: full\n/);
     expect(call).toMatch(/\n {6}create_branch: true\n/);
@@ -343,23 +536,90 @@ describe("workflow e2e-complet.yml", () => {
     ]);
   });
 
-  it("supprime la branche en always(), sans installation, hors PR de fork", () => {
+  it("découpe en 4 parts : matrice, plan par la saisie « fichiers » lue par env, fail-fast désactivé", () => {
+    const plan = job(source, "plan");
+
+    expect(call).toMatch(/\n {4}needs: plan\n/);
+    expect(call).toMatch(/\n {6}fail-fast: false\n/);
+    expect(call).toContain("shard: ${{ fromJSON(needs.plan.outputs.shards) }}");
+    expect(call).toContain("shard: ${{ matrix.shard }}");
+    expect(call).toContain(
+      "shard_count: ${{ fromJSON(needs.plan.outputs.count) }}",
+    );
+    expect(plan).toContain("echo 'shards=[1,2,3,4]'");
+    expect(plan).toContain("echo 'count=4'");
+    // Run ciblé : une seule part, pas de découpage.
+    expect(plan).toContain("echo 'shards=[1]'");
+    expect(plan).toContain("echo 'count=1'");
+    expect(plan).toContain("FILES: ${{ inputs.fichiers }}");
+    expect(plan).not.toMatch(/secrets\./);
+    expect(plan).toContain('NODE_OPTIONS: ""');
+    expect(plan).toContain('BASH_ENV: ""');
+  });
+
+  it("supprime les 4 branches en always(), sans installation, hors PR de fork, sans arrêter la boucle", () => {
     expect(cleanup).toMatch(/\n {4}needs: e2e\n/);
     expect(cleanup).toContain("always()");
     expect(cleanup).toContain(
       "github.event.pull_request.head.repo.full_name == github.repository",
     );
-    expect(cleanup).toContain('neon-branch.mjs delete "$CI_BRANCH"');
-    expect(cleanup).toContain("CI_BRANCH: ci/e2e-${{ github.run_id }}");
+    expect(cleanup).toContain("for part in 1 2 3 4; do");
+    expect(cleanup).toContain(
+      'node scripts/ci/neon-branch.mjs delete "ci/e2e-$RUN_ID-$part" || status=1',
+    );
+    expect(cleanup).toContain('exit "$status"');
+    expect(cleanup).toContain("RUN_ID: ${{ github.run_id }}");
     expect(cleanup).not.toMatch(/pnpm|npm |npx|corepack|cache:/);
     expect(cleanup).toContain('NODE_OPTIONS: ""');
     expect(cleanup).toContain('BASH_ENV: ""');
   });
 
-  it("annule un run seulement sur une PR, groupé par PR ou par ref", () => {
-    expect(source).toMatch(
-      /\nconcurrency:\n(?: {2}#.*\n)* {2}group: e2e-complet-\$\{\{ github\.event\.pull_request\.number \|\| github\.ref \}\}-\$\{\{ contains\(github\.event\.pull_request\.labels\.\*\.name, 'e2e-complet'\) \}\}\n(?: {2}#.*\n)* {2}cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}\n/,
+  it("fusionne les blobs : durées publiées, aucun rapport HTML, échec si une part n'est pas verte, aucun secret d'API", () => {
+    const merge = job(source, "merge-reports");
+
+    expect(merge).toMatch(/\n {4}needs: e2e\n/);
+    expect(merge).toContain("!cancelled() && needs.e2e.result != 'skipped'");
+    expect(merge).toContain("pattern: blob-report-*");
+    expect(merge).toContain("merge-multiple: true");
+    expect(merge).toContain("playwright merge-reports --reporter=json");
+    expect(merge).not.toMatch(/upload-artifact|playwright-report|html/i);
+    expect(merge).toContain("node scripts/ci/e2e-durations.mjs");
+    expect(merge).toContain("PARTS_RESULT: ${{ needs.e2e.result }}");
+    expect(merge).toMatch(/PARTS_RESULT" != success/);
+    expect(merge).not.toMatch(/secrets\.|NEON_/);
+    const steps = merge
+      .split("\n      - ")
+      .filter((step) => /\n {8}run:/.test(step) && !/pnpm install/.test(step));
+    expect(steps.length).toBeGreaterThanOrEqual(3);
+    for (const step of steps) {
+      expect(step).toContain('NODE_OPTIONS: ""');
+      expect(step).toContain('BASH_ENV: ""');
+    }
+  });
+
+  it("aucun secret en clair ni en vars.* : seuls les deux secrets Neon, dans l'appel et la suppression", () => {
+    const used = [...source.matchAll(/secrets\.(\w+)/g)].map((m) => m[1]);
+
+    expect(new Set(used)).toEqual(new Set(["NEON_API_KEY", "NEON_PROJECT_ID"]));
+    expect(source).not.toMatch(/\bvars\./);
+    expect(job(source, "merge-reports")).not.toContain("secrets.");
+  });
+
+  it("une seule suite complète à la fois : groupe commun, sans annulation ; groupe à part pour une PR sans étiquette", () => {
+    const concurrency = source.slice(
+      source.indexOf("\nconcurrency:\n"),
+      source.indexOf("\njobs:\n"),
     );
+
+    expect(concurrency).toContain(
+      "group: ${{ (github.event_name == 'pull_request' && (!contains(github.event.pull_request.labels.*.name, 'e2e-complet') || github.event.pull_request.head.repo.full_name != github.repository)) && format('e2e-complet-sautee-{0}', github.event.pull_request.number) || 'e2e-complet-suite' }}",
+    );
+    expect(concurrency).toContain(
+      "!contains(github.event.pull_request.labels.*.name, 'e2e-complet')",
+    );
+    expect(concurrency).toContain("e2e-complet-sautee-{0}");
+    expect(concurrency).toMatch(/\n {2}cancel-in-progress: false\n/);
+    expect(concurrency).not.toContain("cancel-in-progress: true");
   });
 });
 
@@ -636,7 +896,12 @@ describe("run ciblé des e2e (champ « fichiers »)", () => {
     const start = e2e.indexOf("- name: Valider les fichiers e2e demandés");
     const run =
       e2e.indexOf("        run: |\n", start) + "        run: |\n".length;
-    const end = e2e.indexOf("\n      - ", run);
+    const end = Math.min(
+      ...[
+        e2e.indexOf("\n      - ", run),
+        e2e.indexOf("\n      # ", run),
+      ].filter((i) => i >= 0),
+    );
     return e2e
       .slice(run, end)
       .split("\n")
@@ -700,6 +965,11 @@ describe("run ciblé des e2e (champ « fichiers »)", () => {
 
     expect(fromConfig).toBeDefined();
     expect(fromWorkflow).toBe(fromConfig);
+    // Même regex dans l'étape « Choisir les fichiers de la part ».
+    const choose = e2e.slice(
+      e2e.indexOf("- name: Choisir les fichiers de la part"),
+    );
+    expect(/grep -Eq '\(([^)]+)\)\\\.spec/.exec(choose)?.[1]).toBe(fromConfig);
   });
 
   it("vide : suite complète", () => {

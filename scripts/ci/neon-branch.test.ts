@@ -278,6 +278,78 @@ describe("création d'une branche", () => {
     expect(result.branchId).toBe("br-new");
   });
 
+  it("réessaie la création refusée par 422 (parts simultanées) avec une attente croissante, sans afficher le corps", async () => {
+    const { api } = newBranchApi();
+    const original = api.fetch.getMockImplementation()!;
+    let refused = 2;
+    const sleeps: number[] = [];
+    const logs: string[] = [];
+    api.fetch.mockImplementation(async (input, init) => {
+      if (
+        init?.method === "POST" &&
+        String(input).endsWith("/branches") &&
+        refused > 0
+      ) {
+        refused--;
+        return Response.json({ message: "ep-secret.host" }, { status: 422 });
+      }
+      return original(input, init);
+    });
+
+    const result = await createBranch(
+      {
+        ...api,
+        random: () => 0.5,
+        sleep: async (ms: number) => void sleeps.push(ms),
+        log: (l: string) => void logs.push(l),
+      },
+      { ...OPTIONS, name: "ci/run-1-1" },
+    );
+
+    expect(result.branchId).toBe("br-new");
+    expect(sleeps.slice(0, 2)).toEqual([7_500, 12_500]);
+    expect(logs).toEqual([
+      "Création de branche refusée (HTTP 422, plafond de branches Neon probable) : nouvel essai dans 8 s.",
+      "Création de branche refusée (HTTP 422, plafond de branches Neon probable) : nouvel essai dans 13 s.",
+    ]);
+  });
+
+  it("abandonne après 10 min d'attente cumulée en 422, message clair sans corps de réponse ni secret", async () => {
+    const { api } = newBranchApi();
+    const original = api.fetch.getMockImplementation()!;
+    let posts = 0;
+    const sleeps: number[] = [];
+    const logs: string[] = [];
+    api.fetch.mockImplementation(async (input, init) => {
+      if (init?.method === "POST" && String(input).endsWith("/branches")) {
+        posts++;
+        return Response.json({ message: "ep-secret.host" }, { status: 422 });
+      }
+      return original(input, init);
+    });
+
+    const error = await createBranch(
+      {
+        ...api,
+        random: () => 0,
+        sleep: async (ms: number) => void sleeps.push(ms),
+        log: (l: string) => void logs.push(l),
+      },
+      { ...OPTIONS, name: "ci/run-1-1" },
+    ).catch((e: Error) => e);
+
+    // 5, 10, 20, 40 s puis 60 s plafonné : 600 s au plus, jamais au-delà.
+    expect(sleeps.slice(0, 5)).toEqual([5_000, 10_000, 20_000, 40_000, 60_000]);
+    expect(sleeps.reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(600_000);
+    expect(sleeps.reduce((a, b) => a + b, 0)).toBeGreaterThan(540_000);
+    expect(posts).toBe(sleeps.length + 1);
+    expect((error as Error).message).toContain("HTTP 422");
+    expect((error as Error).message).toContain("au bout de 10 min d'attente");
+    expect(`${(error as Error).message}\n${logs.join("\n")}`).not.toMatch(
+      /ep-secret|br-/,
+    );
+  });
+
   it("réutilise une branche existante du même nom et repousse son expiration", async () => {
     const { api, calls } = fakeNeonApi([
       listing([{ id: "br-preview", name: "preview/feat/x" }]),
@@ -1017,11 +1089,11 @@ describe("allowSignUp (inscription Neon Auth d'une branche éphémère)", () => 
     const { fetch, calls } = fakeNeonApi([ciListing, patchRoute]);
     const out: string[] = [];
 
-    await run(
-      ["allow-sign-up", "ci/run-1"],
-      BASE_ENV,
-      { fetch, log: (l) => out.push(l), sleep: async () => {} },
-    );
+    await run(["allow-sign-up", "ci/run-1"], BASE_ENV, {
+      fetch,
+      log: (l) => out.push(l),
+      sleep: async () => {},
+    });
 
     expect(calls.some((c) => c.method === "PATCH")).toBe(true);
     expect(out.join("\n")).not.toContain("ne-jamais-citer");

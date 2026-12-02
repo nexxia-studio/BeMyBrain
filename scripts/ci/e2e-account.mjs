@@ -5,7 +5,7 @@
 // SEED_OWNER_USER_ID et DATABASE_URL, l'URL propriétaire de la branche), c'est le plus simple et la logique reste unique.
 // Refuse de tourner hors GitHub Actions (les lignes ::add-mask:: imprimeraient le secret en clair).
 //
-// Usage : node scripts/ci/e2e-account.mjs --owner-env <VAR> [--origin <origine>] [--email-domain <domaine>]
+// Usage : node scripts/ci/e2e-account.mjs --owner-env <VAR> [--origin <origine>] [--email-domain <domaine>] [--part <n>]
 // Variables : GITHUB_ACTIONS, GITHUB_ENV, GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT, NEON_AUTH_BASE_URL, et la variable nommée par --owner-env.
 // Messages : jamais d'hôte, d'URL, de mot de passe, de corps de réponse ni d'erreur brute.
 import { randomBytes } from "node:crypto";
@@ -16,14 +16,21 @@ const ENV_NAME = /^[A-Z][A-Z0-9_]{0,63}$/;
 const RUN_ID = /^[A-Za-z0-9-]{1,40}$/;
 const DOMAIN = /^[a-z0-9]([a-z0-9.-]{0,60}[a-z0-9])?$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const PART = /^[0-9]{1,2}$/;
 const ORIGIN = /^https?:\/\/[A-Za-z0-9.:-]+$/;
 
-/** @param {string} runId @param {string} domain @param {string} [attempt] tentative du job (relance : même run, autre e-mail) */
-export function buildEmail(runId, domain, attempt = "1") {
+/**
+ * @param {string} runId @param {string} domain
+ * @param {string} [attempt] tentative du job (relance : même run, autre e-mail)
+ * @param {string} [part] part de la matrice e2e (un courriel distinct par part)
+ */
+export function buildEmail(runId, domain, attempt = "1", part = undefined) {
   if (!RUN_ID.test(runId)) throw new Error("Identifiant de run refusé.");
   if (!RUN_ID.test(attempt)) throw new Error("Tentative de run refusée.");
   if (!DOMAIN.test(domain)) throw new Error("Domaine d'e-mail refusé.");
-  return `e2e-${runId}-${attempt}@${domain}`;
+  if (part !== undefined && !PART.test(part))
+    throw new Error("Part de la matrice refusée.");
+  return `e2e-${runId}-${attempt}${part === undefined ? "" : `-p${part}`}@${domain}`;
 }
 
 /**
@@ -153,6 +160,9 @@ export async function run(argv, env, io) {
   if (!ENV_NAME.test(ownerEnv)) throw new Error("Nom de variable refusé.");
   const origin = option(argv, "--origin");
   if (origin && !ORIGIN.test(origin)) throw new Error("--origin refusée.");
+  const part = option(argv, "--part");
+  if (part !== undefined && !PART.test(part))
+    throw new Error("--part refusée.");
   const ownerUrl = env[ownerEnv];
   if (!ownerUrl) throw new Error(`${ownerEnv} manquante.`);
   const baseUrl = env.NEON_AUTH_BASE_URL;
@@ -163,6 +173,7 @@ export async function run(argv, env, io) {
     env.GITHUB_RUN_ID ?? randomBytes(6).toString("hex"),
     option(argv, "--email-domain") ?? "example.test",
     env.GITHUB_RUN_ATTEMPT || "1",
+    part,
   );
   const password = (
     io.randomPassword ?? (() => randomBytes(32).toString("hex"))

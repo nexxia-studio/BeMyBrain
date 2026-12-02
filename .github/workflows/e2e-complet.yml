@@ -1,4 +1,9 @@
-# E2E complets (BRAIN-75) : toute la suite sauf @ably, sur sa propre branche Neon éphémère (fille de `test`, TTL 3 h).
+# E2E complets (BRAIN-75, BRAIN-103) : toute la suite sauf @ably, découpée en 4 parts parallèles (matrice ; fichiers répartis
+# par durée dans `scripts/ci/e2e-parts.json`, méthode dans `scripts/ci/e2e-parts.mjs`). Chaque part a SA branche Neon éphémère `ci/e2e-<run_id>-<i>` (fille de `test`, TTL 2 h) et SON compte e2e.
+# `--workers=1` reste dans e2e.yml (limite de débit Neon Auth). Reporter blob par part, fusionné par `merge-reports`
+# (durées dans le résumé du run, échec si une part a échoué ; aucun rapport HTML en artefact : il embarquerait
+# erreurs et captures ARIA, lisibles par tous sur un dépôt public).
+# Champ « fichiers » renseigné = UNE seule part qui joue la liste telle quelle (pas de découpage : au plus 10 fichiers).
 # Déclencheurs : chaque nuit sur main, à la main, et sur une PR portant le label `e2e-complet`.
 # Jamais `pull_request_target` : le code de la PR tourne avec des secrets seulement si elle vient du dépôt.
 # Sur `schedule`, le checkout est la branche par défaut (main).
@@ -21,36 +26,131 @@ permissions:
   contents: read
 
 concurrency:
-  # Le suffixe sépare les pushs d'une PR sans l'étiquette (jobs sautés) du run étiqueté : ils ne l'annulent pas.
-  group: e2e-complet-${{ github.event.pull_request.number || github.ref }}-${{ contains(github.event.pull_request.labels.*.name, 'e2e-complet') }}
-  # Un nouveau push sur une PR annule le run précédent ; jamais sur main ni sur le cron.
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # UNE seule suite complète à la fois dans le dépôt (BRAIN-103) : le plan Neon gratuit plafonne le projet à 10
+  # branches, dont 5 occupées en permanence ; chaque part en prend une (4 parts : il reste une place pour le job « Tests » de ci.yml), et au-delà Neon répond 422 (docs/gotchas.md). Les runs
+  # suivants attendent, sans annuler celui qui tourne (GitHub n'en garde qu'un en attente, le plus récent).
+  # Un run en attente peut donc être remplacé (cron de nuit, autre PR) : « Cancelled » = à relancer.
+  # Exception : une PR de fork (refusée en 1 min, jamais de secret) ou SANS l'étiquette (jobs sautés) a un groupe
+  # par PR, pour ne pas se mettre en file derrière une vraie suite ni déloger un run étiqueté en attente.
+  group: ${{ (github.event_name == 'pull_request' && (!contains(github.event.pull_request.labels.*.name, 'e2e-complet') || github.event.pull_request.head.repo.full_name != github.repository)) && format('e2e-complet-sautee-{0}', github.event.pull_request.number) || 'e2e-complet-suite' }}
+  cancel-in-progress: false
 
 jobs:
-  e2e:
-    name: E2E complets
+  # Plan des parts : la saisie `fichiers` n'est lue que par `env:` (jamais dans un `run:`), et seul un test de
+  # vacuité en dépend. Vide = 4 parts ; renseigné = une part qui joue la liste.
+  plan:
+    name: Plan des parts
     if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'e2e-complet')
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      shards: ${{ steps.plan.outputs.shards }}
+      count: ${{ steps.plan.outputs.count }}
+    steps:
+      - name: Choisir le nombre de parts
+        id: plan
+        env:
+          FILES: ${{ inputs.fichiers }}
+          NODE_OPTIONS: ""
+          BASH_ENV: ""
+        run: |
+          if printf '%s' "$FILES" | grep -q '[^[:space:]]'; then
+            echo 'shards=[1]' >> "$GITHUB_OUTPUT"
+            echo 'count=1' >> "$GITHUB_OUTPUT"
+          else
+            echo 'shards=[1,2,3,4]' >> "$GITHUB_OUTPUT"
+            echo 'count=4' >> "$GITHUB_OUTPUT"
+          fi
+
+  e2e:
+    name: E2E complets (part ${{ matrix.shard }})
+    needs: plan
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'e2e-complet')
+    strategy:
+      # Une part en échec n'arrête pas les autres : le rapport fusionné doit les contenir toutes.
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.shards) }}
     uses: ./.github/workflows/e2e.yml
     with:
-      ci_branch: ci/e2e-${{ github.run_id }}
+      ci_branch: ci/e2e-${{ github.run_id }}-${{ matrix.shard }}
       suite: full
       create_branch: true
       files: ${{ inputs.fichiers }}
+      shard: ${{ matrix.shard }}
+      shard_count: ${{ fromJSON(needs.plan.outputs.count) }}
     secrets:
       NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
       NEON_PROJECT_ID: ${{ secrets.NEON_PROJECT_ID }}
 
-  delete-ci-branch:
-    name: Supprimer la branche Neon du run
+  # Aucun secret d'API ici : fusion des blobs (verdict et durées). Les étapes à commande vident NODE_OPTIONS et
+  # BASH_ENV. S'exécute même si des parts échouent (sauf annulation), puis échoue si une part n'est pas verte.
+  merge-reports:
+    name: Fusionner les rapports
     needs: e2e
-    # Même en échec ou annulation. PR de fork : aucune branche créée, pas de secret.
+    if: ${{ !cancelled() && needs.e2e.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Télécharger les rapports blob des parts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: blob-report-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/all-blob-reports
+      # Aucun blob (parts tombées avant les tests, fork) : rien à fusionner, le verdict ci-dessous échoue quand même.
+      - name: Fusionner les rapports
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/e2e-merged.json
+          NODE_OPTIONS: ""
+          BASH_ENV: ""
+        run: |
+          if ! ls "$RUNNER_TEMP"/all-blob-reports/*.zip > /dev/null 2>&1; then
+            echo "::warning::Aucun rapport blob à fusionner."
+            exit 0
+          fi
+          pnpm exec playwright merge-reports --reporter=json "$RUNNER_TEMP/all-blob-reports"
+      # Titres et durées seulement (jamais erreurs ni sorties), dans le résumé du run.
+      - name: Durées des e2e
+        env:
+          NODE_OPTIONS: ""
+          BASH_ENV: ""
+        run: |
+          if [ -f "$RUNNER_TEMP/e2e-merged.json" ]; then
+            node scripts/ci/e2e-durations.mjs "$RUNNER_TEMP/e2e-merged.json"
+          fi
+      - name: Échouer si une part a échoué
+        env:
+          PARTS_RESULT: ${{ needs.e2e.result }}
+          NODE_OPTIONS: ""
+          BASH_ENV: ""
+        run: |
+          if [ "$PARTS_RESULT" != success ]; then
+            echo "::error::Au moins une part e2e n'est pas verte (résultat : $PARTS_RESULT)."
+            exit 1
+          fi
+
+  delete-ci-branch:
+    name: Supprimer les branches Neon du run
+    needs: e2e
+    # Même en échec ou annulation, y compris si une part n'a pas créé sa branche (suppression d'une branche
+    # absente : rien à faire). PR de fork : aucune branche créée, pas de secret.
     if: >-
       always()
       && (github.event_name != 'pull_request'
       || (github.event.pull_request.head.repo.full_name == github.repository
       && contains(github.event.pull_request.labels.*.name, 'e2e-complet')))
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -58,12 +158,18 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
-      # Script sans dépendance : pas d'installation. Branche absente : rien à faire.
-      - name: Supprimer la branche Neon du run
+      # Script sans dépendance : pas d'installation. Les 4 noms possibles sont toujours tentés (même en run ciblé),
+      # un échec n'empêche pas les suivants mais fait échouer l'étape.
+      - name: Supprimer les branches Neon du run
         env:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
           NEON_PROJECT_ID: ${{ secrets.NEON_PROJECT_ID }}
-          CI_BRANCH: ci/e2e-${{ github.run_id }}
+          RUN_ID: ${{ github.run_id }}
           NODE_OPTIONS: ""
           BASH_ENV: ""
-        run: node scripts/ci/neon-branch.mjs delete "$CI_BRANCH"
+        run: |
+          status=0
+          for part in 1 2 3 4; do
+            node scripts/ci/neon-branch.mjs delete "ci/e2e-$RUN_ID-$part" || status=1
+          done
+          exit "$status"
