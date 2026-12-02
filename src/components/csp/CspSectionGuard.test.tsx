@@ -105,6 +105,20 @@ describe("<CspSectionGuard />", () => {
     expect(reload).toHaveBeenCalledTimes(2);
   });
 
+  it("relance un rechargement annulé quand on revient sur le même chemin après un chemin compatible", () => {
+    setDocumentSection("default");
+    const { rerender } = render(<CspSectionGuard />);
+
+    pathname.value = "/lists/shopping";
+    rerender(<CspSectionGuard />);
+    pathname.value = "/dashboard";
+    rerender(<CspSectionGuard />);
+    pathname.value = "/lists/shopping";
+    rerender(<CspSectionGuard />);
+
+    expect(reload).toHaveBeenCalledTimes(2);
+  });
+
   it("ne recharge qu'une fois sous StrictMode pour un même chemin", () => {
     setDocumentSection("default");
     pathname.value = "/lists/shopping";

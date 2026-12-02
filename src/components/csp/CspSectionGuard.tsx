@@ -29,12 +29,15 @@ export function CspSectionGuard() {
     documentSection ??= {
       value: document.documentElement.dataset.cspSection,
     };
-    if (reloadedFor.current === pathname) return;
     // Chemin brut de usePathname(), jamais décodé.
-    if (documentSectionMismatch(documentSection.value, pathname)) {
-      reloadedFor.current = pathname;
-      window.location.reload();
+    if (!documentSectionMismatch(documentSection.value, pathname)) {
+      // Chemin compatible : un retour ultérieur sur un chemin incompatible doit pouvoir recharger.
+      reloadedFor.current = null;
+      return;
     }
+    if (reloadedFor.current === pathname) return;
+    reloadedFor.current = pathname;
+    window.location.reload();
   }, [pathname]);
 
   return null;
