@@ -37,7 +37,7 @@ const timestamps = {
   updatedAt: timestamp("updated_at", { withTimezone: true }),
 };
 
-// `\\u` : le gabarit rend `̀`, que la regex de Postgres lit comme le caractère U+0300.
+// `\\u` : on garde la barre oblique dans le SQL, que la regex de Postgres lit comme U+0300 et U+036F (jamais le caractère lui-même dans la source).
 const NAME_KEY = sql`lower(regexp_replace(normalize(name, NFD), '[\\u0300-\\u036f]', '', 'g'))`;
 
 export const clients = pgTable(
