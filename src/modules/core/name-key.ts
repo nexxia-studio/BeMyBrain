@@ -3,10 +3,7 @@
 // lower(regexp_replace(normalize(name, NFD), '[̀-ͯ]', '', 'g')).
 // L'ordre compte : NFD, retrait des marques, puis minuscules (İstanbul → istanbul).
 export function nameKey(value: string): string {
-  return value
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase();
+  return value.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 }
 
 // nameKey sans espaces ni ponctuation.
@@ -23,9 +20,13 @@ export function matchName(query: string, name: string): NameMatch | null {
   const key = nameKey(name).trim();
   if (q === key) return "exact";
   if (key.startsWith(q)) return "prefix";
-  if (key.split(/[\s\p{P}]+/u).some((word) => word !== "" && word.startsWith(q))) return "prefix";
+  if (
+    key.split(/[\s\p{P}]+/u).some((word) => word !== "" && word.startsWith(q))
+  )
+    return "prefix";
   const compactQuery = compactKey(query);
-  if (compactQuery !== "" && compactKey(name).startsWith(compactQuery)) return "prefix";
+  if (compactQuery !== "" && compactKey(name).startsWith(compactQuery))
+    return "prefix";
   return null;
 }
 
@@ -40,7 +41,11 @@ export function rankMatches<T extends { id: string; name: string }>(
     const match = matchName(query, item.name);
     if (match === null) continue;
     const recent = recentIds.indexOf(item.id);
-    ranked.push({ item, exact: match === "exact", recent: recent === -1 ? Infinity : recent });
+    ranked.push({
+      item,
+      exact: match === "exact",
+      recent: recent === -1 ? Infinity : recent,
+    });
   }
   ranked.sort(
     (a, b) =>
@@ -49,4 +54,15 @@ export function rankMatches<T extends { id: string; name: string }>(
       a.item.name.localeCompare(b.item.name, "fr"),
   );
   return ranked.map((r) => r.item);
+}
+
+// Clé de recherche d'un nom saisi : mêmes NFC, espaces repliés et U+00AD retiré que le nom stocké, puis nameKey.
+export function lookupKey(name: string): string {
+  return nameKey(
+    name
+      .normalize("NFC")
+      .replace(/\u00AD/gu, "")
+      .replace(/\s+/gu, " ")
+      .trim(),
+  );
 }
