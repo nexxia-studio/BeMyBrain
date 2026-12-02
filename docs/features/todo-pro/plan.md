@@ -65,7 +65,7 @@
 
 ## Tâches
 
-- [ ] **1. Prouver la colonne générée `name_key` sur la branche Neon `test`**
+- [x] **1. Prouver la colonne générée `name_key` sur la branche Neon `test`**
   - Fichiers :
     - `scripts/probe-name-key.mts` (temporaire, supprimé à la fin de la tâche et jamais committé ; ou dans le scratchpad) ;
     - `docs/features/todo-pro/spec.md` (section `clients`, colonne `name_key`) ;
@@ -82,6 +82,14 @@
     - **acceptée** : la spec dit « prouvé le 2026-12-0x sur `test`, forme exacte : … », et la liste des clés est notée ici pour la tâche 23 ;
     - **refusée** (fonction non IMMUTABLE ou autre erreur) : la spec passe au repli (`name_key text NOT NULL` écrite par la mutation, CHECK `name_key = lower(name_key)`, test de mutation qui la contrôle), le message d'erreur est noté ici (code SQLSTATE seulement), et les tâches 3, 5 et 7 en tiennent compte.
     - Dans les deux cas, rien ne reste sur `test` : une requête sur le catalogue montre qu'aucune table d'essai n'existe.
+  - **Résultat (2026-12-02) : acceptée, forme exacte.** `lower(regexp_replace(normalize(name, NFD), '[\u0300-\u036f]', '', 'g'))`, littéral simple, colonne générée STORED + unique : accepté ; `provolatile = i` pour `normalize`, `lower` et `regexp_replace`. Aucune table d'essai après le `ROLLBACK` (catalogue vérifié). Les tâches 3, 5 et 7 gardent la colonne générée.
+  - Clés obtenues (à reprendre telles quelles dans la liste fixe des tâches 2 et 23) :
+    - `Gemology` → `gemology` ; `gémology` et `GÉMOLOGY` → même clé (unique refusé, 23505) ;
+    - `Éléonore` → `eleonore` ; `Façade` → `facade` ; `Ñandú` → `nandu` ; `école` (e + U+0301) → `ecole` ;
+    - `Straße` → `straße` ; `Ægir` → `ægir` ; `Œuvre` → `œuvre` ; `ﬁne` (ligature) → `ﬁne` (inchangés, pas de décomposition NFD) ;
+    - `Café ☕` → `cafe ☕` ; `İstanbul` → `istanbul` (NFD, retrait, puis minuscules : l'ordre compte, `toLowerCase` d'abord donnerait `i̇`) ;
+    - `  Modifs   site  ` → `  modifs   site  ` (espaces conservés : la clé ne trim pas, le nom est nettoyé en amont) ;
+    - `HElo Cosmetics` → `helo cosmetics` ; `Ouate` → `ouate` ; `Ouate France` → `ouate france`.
 
 - [ ] **2. Fonction de comparaison partagée `src/modules/core/name-key.ts`**
   - Fichiers : `src/modules/core/name-key.ts`, `src/modules/core/name-key.test.ts`.
