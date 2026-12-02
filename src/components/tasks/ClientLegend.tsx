@@ -3,6 +3,8 @@ import { useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
 import type { TaskClient } from "@/modules/tasks/queries";
 
+import type { RefLegendProps } from "./ref-legend-props";
+
 // Légende Client et Catégorie d'une tâche (spec todo-pro, « Ligne et carte », Q10) : même rendu dans la ligne, la
 // carte et les tuiles. Marque seule à l'écran (« Gemology », jamais « Parent › Marque »), nom complet (parent compris)
 // et nature de l'information pour les lecteurs d'écran. Une seule ligne, ellipse au-delà de la largeur ; un client ou
@@ -14,11 +16,6 @@ export function clientFullName(client: TaskClient) {
     ? client.name
     : `${client.parentName} › ${client.name}`;
 }
-
-export type RefLegendProps = {
-  /** Teinte de la marque : l'encre par défaut ; sur la tuile pleine, le blanc plein hérité de la ligne. */
-  className?: string;
-};
 
 export function ClientLegend({
   client,
