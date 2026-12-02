@@ -128,6 +128,13 @@
     - « marque d'une marque passe en SQL direct (limite assumée, client_depth tenu par la mutation) ».
   - Test : `tests/db/isolation-clients.test.ts` : « B ne lit ni n'écrit aucun client ni aucune catégorie de A ».
   - Fini quand : migration générée et complétée, tests écrits ; verts sur la base éphémère de la CI (pas de `db:migrate:test`). En local, le rapport liste les tests rouges faute de migration.
+  - **Fait (2026-12-02)** : `b21fd8a` + corrections de relecture `b9b0ae5`. Relue seule, `security-auditor` : sûr.
+  - Notes pour la suite :
+    - `src/db/schema/index.ts` n'existe pas (drizzle lit `src/db/schema/*`) : rien à exporter.
+    - `DELETE_ORDER` : une seule requête par table (le NO ACTION se vérifie en fin d'instruction), pas de passage « marques d'abord ».
+    - Nettoyage des tests : `deleteClientsFixture` (`tests/factories/clients.ts`) à appeler avant `deleteCoreFixture`, car `deleteCoreFixture` ne connaît pas encore les nouvelles tables (sinon 42P01 sur tous les tests de base tant que la migration n'est pas sur `test`). La tâche 4 le règle pour les tâches liées.
+    - Tâches 5 et 7 : une 23505 sur les uniques `name_key` porte la clé dans son `detail` ; la traduire en code fixe (`client_name_taken`…), sans renvoyer ni journaliser le `detail`.
+    - Test d'isolation manquant à ajouter avec le module `clients` (tâche 5) : B ne rattache pas un client à un parent de A (`parent_id`, FK composite, `FOREIGN_KEY_VIOLATION`).
 
 - [ ] **4. Migration 0018 : `tasks.client_id` et `tasks.category_id`** [security]
   - Fichiers :
