@@ -14,7 +14,7 @@ import {
 
 import type { UserTx } from "@/db/client";
 import { contexts } from "@/db/schema/core";
-import { taskCategories } from "@/db/schema/clients";
+import { clients, taskCategories } from "@/db/schema/clients";
 import { tags, taskRelations, tasks, taskTags } from "@/db/schema/tasks";
 import { lookupKey } from "@/modules/core/name-key";
 import type { ContextColor } from "@/modules/core/context-colors";
@@ -54,6 +54,17 @@ import { TASK_LIST_MAX_LIMIT } from "./sides";
 /** Tâche active (hors corbeille) : seul prédicat de lecture, repris par mutations.ts. */
 export const isActive: SQL = isNull(tasks.deletedAt);
 
+/** Client d'une tâche ; `parentName` : nom du parent quand c'est une marque. Un client archivé reste affiché. */
+export type TaskClient = {
+  id: string;
+  name: string;
+  parentName: string | null;
+  archived: boolean;
+};
+
+/** Catégorie d'une tâche. */
+export type TaskCategoryRef = { id: string; name: string };
+
 export type Task = {
   id: string;
   side: Side;
@@ -62,6 +73,10 @@ export type Task = {
   contextName: string | null;
   /** Pastille de l'espace (DESIGN.md § 2) ; null sans espace. */
   contextColor: ContextColor | null;
+  /** Client de la tâche ; null sans client. */
+  client: TaskClient | null;
+  /** Catégorie de la tâche ; null sans catégorie. */
+  category: TaskCategoryRef | null;
   parentId: string | null;
   /** Titre de la parente active ; null pour une tâche de premier niveau. */
   parentTitle: string | null;
@@ -157,6 +172,29 @@ const contextColor = sql<string | null>`(
   where c.workspace_id = tasks.workspace_id and c.id = tasks.context_id
 )`;
 
+// Client de la tâche et nom de son parent, en un seul objet JSON (workspace borné, par la FK composite et le
+// filtre) : une lecture, aucune requête par tâche. Un client archivé est lu aussi.
+const clientRef = sql<TaskClient | null>`(
+  select json_build_object(
+    'id', c.id,
+    'name', c.name,
+    'parentName', (
+      select pc.name from ${clients} as pc
+      where pc.workspace_id = c.workspace_id and pc.id = c.parent_id
+    ),
+    'archived', c.archived_at is not null
+  )
+  from ${clients} as c
+  where c.workspace_id = tasks.workspace_id and c.id = tasks.client_id
+)`;
+
+// Catégorie de la tâche, même forme que clientRef.
+const categoryRef = sql<TaskCategoryRef | null>`(
+  select json_build_object('id', k.id, 'name', k.name)
+  from ${taskCategories} as k
+  where k.workspace_id = tasks.workspace_id and k.id = tasks.category_id
+)`;
+
 // Noms des tags de la tâche (liens et tags du même workspace, par FK composite et par filtre).
 const tagNames = sql<string[]>`coalesce((
   select array_agg(tg.name order by lower(tg.name), tg.id)
@@ -203,6 +241,8 @@ const taskColumns = {
   contextId: tasks.contextId,
   contextName,
   contextColor,
+  client: clientRef,
+  category: categoryRef,
   parentId: tasks.parentId,
   parentTitle,
   title: tasks.title,
@@ -220,15 +260,27 @@ const taskColumns = {
 };
 
 // Ligne telle que la base la renvoie : side, statusCategory et contextColor en text.
-type TaskRow = Omit<Task, "side" | "statusCategory" | "contextColor"> & {
+type TaskRow = Omit<
+  Task,
+  "side" | "statusCategory" | "contextColor" | "client" | "category"
+> & {
   side: string;
   statusCategory: string;
   contextColor: string | null;
+  client: TaskClient | string | null;
+  category: TaskCategoryRef | string | null;
 };
+
+// Un objet JSON arrive déjà décodé du pilote ; une chaîne (autre pilote) est décodée ici.
+function fromJson<T>(value: T | string | null): T | null {
+  return typeof value === "string" ? (JSON.parse(value) as T) : value;
+}
 
 function toTask(row: TaskRow): Task {
   return {
     ...row,
+    client: fromJson(row.client),
+    category: fromJson(row.category),
     // CHECK tasks_side_check, tasks_status_category_check et contexts_color_check ; validés quand même.
     side: sideSchema.parse(row.side),
     statusCategory: statusCategorySchema.parse(row.statusCategory),
@@ -260,6 +312,78 @@ function workspaceOf(workspaceId: string): string {
   return parseTaskInput(uuidSchema, workspaceId);
 }
 
+type RefFilter = {
+  clientId?: string;
+  categoryId?: string;
+  contextId?: string;
+};
+
+/**
+ * Conditions des filtres client et catégorie (spec todo-pro, « Filtres »). `"none"` : sans client, sans catégorie.
+ * Un identifiant introuvable dans le workspace, archivé, ou d'un autre espace que `contextId` (filtre d'espace)
+ * est ignoré : aucune condition, aucune erreur. Un parent inclut ses marques (une lecture), archivées comprises :
+ * leurs tâches actives restent des tâches du parent. Au plus deux lectures de plus, jamais une par tâche.
+ */
+async function refConditions(
+  workspace: string,
+  f: RefFilter,
+  tx: UserTx,
+): Promise<(SQL | undefined)[]> {
+  const conditions: (SQL | undefined)[] = [];
+  if (f.clientId === "none") conditions.push(isNull(tasks.clientId));
+  else if (f.clientId !== undefined) {
+    const rows = await tx
+      .select({
+        id: clients.id,
+        contextId: clients.contextId,
+        archivedAt: clients.archivedAt,
+      })
+      .from(clients)
+      .where(
+        and(
+          eq(clients.workspaceId, workspace),
+          or(eq(clients.id, f.clientId), eq(clients.parentId, f.clientId)),
+        ),
+      );
+    const self = rows.find((row) => row.id === f.clientId);
+    if (
+      self &&
+      self.archivedAt === null &&
+      (f.contextId === undefined || self.contextId === f.contextId)
+    ) {
+      conditions.push(
+        inArray(
+          tasks.clientId,
+          rows.map((row) => row.id),
+        ),
+      );
+    }
+  }
+  if (f.categoryId === "none") conditions.push(isNull(tasks.categoryId));
+  else if (f.categoryId !== undefined) {
+    const [row] = await tx
+      .select({
+        contextId: taskCategories.contextId,
+        archivedAt: taskCategories.archivedAt,
+      })
+      .from(taskCategories)
+      .where(
+        and(
+          eq(taskCategories.workspaceId, workspace),
+          eq(taskCategories.id, f.categoryId),
+        ),
+      );
+    if (
+      row &&
+      row.archivedAt === null &&
+      (f.contextId === undefined || row.contextId === f.contextId)
+    ) {
+      conditions.push(eq(tasks.categoryId, f.categoryId));
+    }
+  }
+  return conditions;
+}
+
 /**
  * Tâches actives (sous-tâches comprises) filtrées ; terminées et annulées exclues par défaut.
  * `truncated` : il existe d'autres tâches au-delà de `limit`.
@@ -271,9 +395,11 @@ export async function listTasks(
 ): Promise<TaskList> {
   const workspace = workspaceOf(workspaceId);
   const f = parseTaskInput(listTasksFilterSchema, filter);
+  const refs = await refConditions(workspace, f, tx);
   const conditions: (SQL | undefined)[] = [
     eq(tasks.workspaceId, workspace),
     isActive,
+    ...refs,
     inArray(tasks.statusCategory, f.statusCategories),
     f.side === undefined ? undefined : eq(tasks.side, f.side),
     f.contextId === undefined ? undefined : eq(tasks.contextId, f.contextId),
@@ -363,6 +489,7 @@ export async function listBoard(
 ): Promise<Board> {
   const workspace = workspaceOf(workspaceId);
   const f = parseTaskInput(boardFilterSchema, filter);
+  const refs = await refConditions(workspace, f, tx);
   const limits: Record<StatusCategory, number> = {
     backlog: TASK_LIST_MAX_LIMIT,
     unstarted: TASK_LIST_MAX_LIMIT,
@@ -389,6 +516,7 @@ export async function listBoard(
             ? undefined
             : eq(tasks.contextId, f.contextId),
           topLevelOnly ? isNull(tasks.parentId) : undefined,
+          ...refs,
         ),
       )
       .orderBy(

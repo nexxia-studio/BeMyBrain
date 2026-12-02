@@ -13,6 +13,8 @@ export function buildTask(overrides: Partial<Task> = {}): Task {
     contextId: null,
     contextName: null,
     contextColor: null,
+    client: null,
+    category: null,
     parentId: null,
     parentTitle: null,
     title: `Tâche ${sequence}`,
