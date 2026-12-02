@@ -34,7 +34,7 @@ import {
 const SQLSTATE = /^[0-9A-Z]{5}$/;
 
 /** SQLSTATE d'une erreur du pilote ou de sa cause (Drizzle enveloppe l'erreur) ; src/db n'est pas importable ici. */
-function pgCodeOf(error: unknown): string | undefined {
+export function pgCodeOf(error: unknown): string | undefined {
   for (const candidate of [
     error,
     (error as { cause?: unknown } | null)?.cause,

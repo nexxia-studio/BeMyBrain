@@ -574,3 +574,52 @@ describe("setTaskParent : client et catégorie", () => {
     expect((await row(task)).client_id).toBeNull();
   });
 });
+
+describe("isolation entre workspaces", () => {
+  /** Client ou catégorie du workspace B, posés par le propriétaire (contextB est un espace pro de B). */
+  async function seedOfB() {
+    const client = await owner.query<{ id: string }>(
+      `insert into clients (workspace_id, context_id, name) values ($1, $2, $3) returning id`,
+      [f.workspaceB, f.contextB, "Client de B"],
+    );
+    const category = await owner.query<{ id: string }>(
+      `insert into task_categories (workspace_id, context_id, name, position)
+       values ($1, $2, 'Catégorie de B', 0) returning id`,
+      [f.workspaceB, f.contextB],
+    );
+    return { client: client.rows[0]!.id, category: category.rows[0]!.id };
+  }
+
+  it("refuse le client de B sur une tâche de A : client_not_found, rien d'écrit", async () => {
+    const { client } = await seedOfB();
+    const parent = await seedTask({ context: nexxia });
+    const before = await row(parent);
+
+    await expectCode(
+      update({ taskId: parent, clientId: client }),
+      "client_not_found",
+    );
+    await expectCode(
+      create({ title: "Relancer", clientId: client }),
+      "client_not_found",
+    );
+
+    expect(await row(parent)).toEqual(before);
+  });
+
+  it("refuse la catégorie de B sur une tâche de A : category_not_found", async () => {
+    const { category } = await seedOfB();
+    const parent = await seedTask({ context: nexxia });
+
+    await expectCode(
+      update({ taskId: parent, categoryId: category }),
+      "category_not_found",
+    );
+    await expectCode(
+      create({ title: "Balises", context: nexxiaName, categoryId: category }),
+      "category_not_found",
+    );
+
+    expect((await row(parent)).category_id).toBeNull();
+  });
+});
