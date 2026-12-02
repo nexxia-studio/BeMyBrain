@@ -185,122 +185,146 @@ const tagNamesSchema = z
 
 const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
-export const createTaskInputSchema = z
-  .strictObject({
-    title: taskTitleSchema,
-    notes: taskNotesSchema.optional(),
-    side: sideSchema
-      .optional()
-      .describe(
-        "Side of life: private (personal life) or pro (work). Required for a top-level task without a space; omit for a subtask (it follows its parent).",
-      ),
-    context: contextNameSchema
-      .optional()
-      .describe(
-        "Space name, exactly as listed. The task takes the side of the space. Omit for no space, and for a subtask (it follows its parent).",
-      ),
-    clientId: z
-      .uuid()
-      .optional()
-      .describe(
-        "Client id (UUID). The task goes to the client's space, on the pro side; context must be omitted or be that space. Refused on a subtask (it follows its parent).",
-      ),
-    categoryId: z
-      .uuid()
-      .optional()
-      .describe(
-        "Task category id (UUID), from the space of the task. Never inherited by a subtask.",
-      ),
-    parentId: taskIdSchema
-      .optional()
-      .describe(
-        "Parent task id (UUID) to create a subtask. The parent must be a top-level task. The subtask takes its side and space, and its priority when priority is omitted; tags are not inherited.",
-      ),
-    statusCategory: statusCategorySchema.optional(),
-    priority: prioritySchema
-      .optional()
-      .describe(
-        "Priority: 0 none, 1 urgent, 2 high, 3 medium, 4 low. Omitted: 0 for a top-level task, the parent's priority for a subtask (copied once at creation). Pass 0 to create a subtask with no priority.",
-      ),
-    dueDate: dueDateSchema.optional(),
-    dueTime: dueTimeSchema.optional(),
-    tags: tagNamesSchema
-      .optional()
-      .describe(
-        `Tag names, up to ${TASK_TAGS_PER_WRITE_MAX}, matched case-insensitively; unknown names are created.`,
-      ),
-  })
-  .refine((v) => v.dueTime === undefined || v.dueDate !== undefined);
+type TagsAndDue = {
+  addTags?: string[];
+  removeTags?: string[];
+  dueDate?: string | null;
+  dueTime?: string | null;
+};
+const noTagInBoth = (v: TagsAndDue) =>
+  !(v.addTags ?? []).some((a) =>
+    (v.removeTags ?? []).some((r) => sameName(a, r)),
+  );
+const noTimeWithoutDate = (v: TagsAndDue) =>
+  !(v.dueDate === null && typeof v.dueTime === "string");
+
+const createTaskObject = z.strictObject({
+  title: taskTitleSchema,
+  notes: taskNotesSchema.optional(),
+  side: sideSchema
+    .optional()
+    .describe(
+      "Side of life: private (personal life) or pro (work). Required for a top-level task without a space; omit for a subtask (it follows its parent).",
+    ),
+  context: contextNameSchema
+    .optional()
+    .describe(
+      "Space name, exactly as listed. The task takes the side of the space. Omit for no space, and for a subtask (it follows its parent).",
+    ),
+  clientId: z
+    .uuid()
+    .optional()
+    .describe(
+      "Client id (UUID). The task goes to the client's space, on the pro side; context must be omitted or be that space. Refused on a subtask (it follows its parent).",
+    ),
+  categoryId: z
+    .uuid()
+    .optional()
+    .describe(
+      "Task category id (UUID), from the space of the task. Never inherited by a subtask.",
+    ),
+  parentId: taskIdSchema
+    .optional()
+    .describe(
+      "Parent task id (UUID) to create a subtask. The parent must be a top-level task. The subtask takes its side and space, and its priority when priority is omitted; tags are not inherited.",
+    ),
+  statusCategory: statusCategorySchema.optional(),
+  priority: prioritySchema
+    .optional()
+    .describe(
+      "Priority: 0 none, 1 urgent, 2 high, 3 medium, 4 low. Omitted: 0 for a top-level task, the parent's priority for a subtask (copied once at creation). Pass 0 to create a subtask with no priority.",
+    ),
+  dueDate: dueDateSchema.optional(),
+  dueTime: dueTimeSchema.optional(),
+  tags: tagNamesSchema
+    .optional()
+    .describe(
+      `Tag names, up to ${TASK_TAGS_PER_WRITE_MAX}, matched case-insensitively; unknown names are created.`,
+    ),
+});
+
+const createTaskRule = (v: { dueTime?: string; dueDate?: string }) =>
+  v.dueTime === undefined || v.dueDate !== undefined;
+
+export const createTaskInputSchema = createTaskObject.refine(createTaskRule);
+
+// raccourci: le registre n'expose pas clientId/categoryId (uuid) : la spec les désigne par NOM (tâche 10) —
+// retirer ce `.omit` et les remplacer par `client` et `category` à la tâche 10.
+export const createTaskActionSchema = createTaskObject
+  .omit({ clientId: true, categoryId: true })
+  .refine(createTaskRule);
 
 export type CreateTaskInput = z.input<typeof createTaskInputSchema>;
 
-export const updateTaskInputSchema = z
-  .strictObject({
-    taskId: taskIdSchema,
-    title: taskTitleSchema.optional(),
-    notes: taskNotesSchema
-      .nullable()
-      .optional()
-      .describe(
-        `Free-text notes, up to ${TASK_NOTES_MAX} characters; null clears them.`,
-      ),
-    side: sideSchema
-      .optional()
-      .describe(
-        "New side: private or pro. Without a space, the task leaves its current space. Refused on a subtask.",
-      ),
-    context: contextNameSchema
-      .nullable()
-      .optional()
-      .describe(
-        "New space name, exactly as listed; the task takes the side of the space. null removes the space. Refused on a subtask.",
-      ),
-    clientId: z
-      .uuid()
-      .nullable()
-      .optional()
-      .describe(
-        "Client id (UUID); null removes the client. A client of another space moves the task and its subtasks to that space and clears their categories. Refused on a subtask.",
-      ),
-    categoryId: z
-      .uuid()
-      .nullable()
-      .optional()
-      .describe(
-        "Task category id (UUID), from the space of the task; null removes the category.",
-      ),
-    statusCategory: statusCategorySchema.optional(),
-    priority: prioritySchema.optional(),
-    dueDate: dueDateSchema
-      .nullable()
-      .optional()
-      .describe(
-        "Due date, local calendar day, format YYYY-MM-DD; null removes the due date and time.",
-      ),
-    dueTime: dueTimeSchema
-      .nullable()
-      .optional()
-      .describe(
-        "Due time, local, 24-hour format HH:MM; requires a due date. null removes the time.",
-      ),
-    addTags: tagNamesSchema
-      .optional()
-      .describe(
-        `Tag names to add, up to ${TASK_TAGS_PER_WRITE_MAX}, case-insensitive; existing tags are kept, unknown names are created.`,
-      ),
-    removeTags: tagNamesSchema
-      .optional()
-      .describe(
-        `Tag names to remove from this task, up to ${TASK_TAGS_PER_WRITE_MAX}, case-insensitive; a name the task does not carry is ignored.`,
-      ),
-  })
-  .refine(
-    (v) =>
-      !(v.addTags ?? []).some((a) =>
-        (v.removeTags ?? []).some((r) => sameName(a, r)),
-      ),
-  )
-  .refine((v) => !(v.dueDate === null && typeof v.dueTime === "string"));
+const updateTaskObject = z.strictObject({
+  taskId: taskIdSchema,
+  title: taskTitleSchema.optional(),
+  notes: taskNotesSchema
+    .nullable()
+    .optional()
+    .describe(
+      `Free-text notes, up to ${TASK_NOTES_MAX} characters; null clears them.`,
+    ),
+  side: sideSchema
+    .optional()
+    .describe(
+      "New side: private or pro. Without a space, the task leaves its current space. Refused on a subtask.",
+    ),
+  context: contextNameSchema
+    .nullable()
+    .optional()
+    .describe(
+      "New space name, exactly as listed; the task takes the side of the space. null removes the space. Refused on a subtask.",
+    ),
+  clientId: z
+    .uuid()
+    .nullable()
+    .optional()
+    .describe(
+      "Client id (UUID); null removes the client. A client of another space moves the task and its subtasks to that space and clears their categories. Refused on a subtask.",
+    ),
+  categoryId: z
+    .uuid()
+    .nullable()
+    .optional()
+    .describe(
+      "Task category id (UUID), from the space of the task; null removes the category.",
+    ),
+  statusCategory: statusCategorySchema.optional(),
+  priority: prioritySchema.optional(),
+  dueDate: dueDateSchema
+    .nullable()
+    .optional()
+    .describe(
+      "Due date, local calendar day, format YYYY-MM-DD; null removes the due date and time.",
+    ),
+  dueTime: dueTimeSchema
+    .nullable()
+    .optional()
+    .describe(
+      "Due time, local, 24-hour format HH:MM; requires a due date. null removes the time.",
+    ),
+  addTags: tagNamesSchema
+    .optional()
+    .describe(
+      `Tag names to add, up to ${TASK_TAGS_PER_WRITE_MAX}, case-insensitive; existing tags are kept, unknown names are created.`,
+    ),
+  removeTags: tagNamesSchema
+    .optional()
+    .describe(
+      `Tag names to remove from this task, up to ${TASK_TAGS_PER_WRITE_MAX}, case-insensitive; a name the task does not carry is ignored.`,
+    ),
+});
+
+export const updateTaskInputSchema = updateTaskObject
+  .refine(noTagInBoth)
+  .refine(noTimeWithoutDate);
+
+// raccourci: voir createTaskActionSchema (clientId/categoryId par nom à la tâche 10).
+export const updateTaskActionSchema = updateTaskObject
+  .omit({ clientId: true, categoryId: true })
+  .refine(noTagInBoth)
+  .refine(noTimeWithoutDate);
 
 export type UpdateTaskInput = z.input<typeof updateTaskInputSchema>;
 
