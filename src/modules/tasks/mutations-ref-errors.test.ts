@@ -50,6 +50,12 @@ describe("withRefErrors", () => {
     expect(await caught(original)).toBe(original);
   });
 
+  it("relance telle quelle un 23514 de tasks_status_category_check (nom qui contient « category »)", async () => {
+    const original = refused("23514", "tasks_status_category_check", true);
+
+    expect(await caught(original)).toBe(original);
+  });
+
   it("relance telle quelle une erreur d'un autre code, même sur une contrainte de client", async () => {
     const original = refused("23505", "tasks_client_fk", false);
 
