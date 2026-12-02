@@ -8,13 +8,12 @@ import {
   PUBLIC_ROUTES,
 } from "@/lib/auth/routes";
 import { getAuth } from "@/lib/auth/server";
+import { cspSection } from "@/lib/csp-section";
 import {
   contentSecurityPolicy,
   createNonce,
   CSP_NONCE_MARKER_HEADER,
   GUEST_PAGE_HEADERS,
-  isShoppingPath,
-  isWishlistPath,
 } from "@/lib/security-headers";
 import { sentryDsnOrigin } from "@/lib/sentry-options";
 
@@ -48,7 +47,10 @@ export default async function proxy(request: NextRequest) {
     publicRoutes: PUBLIC_ROUTES,
   });
   const guestPage = isGuestPath(request.nextUrl.pathname);
-  const wishlistPage = isWishlistPath(request.nextUrl.pathname);
+  // Section `lists` (`/lists/*`) : une seule CSP pour Courses, Wishlist et Bucket, pour que le passage de l'une à
+  // l'autre se fasse côté client (spec listes-navigation). La page invitée n'en fait pas partie.
+  const listsSection =
+    !guestPage && cspSection(request.nextUrl.pathname) === "lists";
   const nonce = createNonce();
   const policy = contentSecurityPolicy({
     nonce,
@@ -56,10 +58,10 @@ export default async function proxy(request: NextRequest) {
     // Origine du DSN seulement (https, URL valide), rien si SENTRY_DSN est absente.
     sentryOrigin: sentryDsnOrigin(process.env.SENTRY_DSN),
     guestPage,
-    // Origines Ably : seulement les pages qui ouvrent le canal temps réel.
-    realtime: guestPage || isShoppingPath(request.nextUrl.pathname),
-    // Images distantes : seulement la Wishlist (hôtes revérifiés à l'enregistrement par checkImageUrl).
-    remoteImages: wishlistPage,
+    // Origines Ably : page invitée et section `lists` (le canal s'ouvre aux Courses).
+    realtime: guestPage || listsSection,
+    // Images distantes : section `lists` (hôtes revérifiés à l'enregistrement par checkImageUrl).
+    remoteImages: listsSection,
   });
   const headers = new Headers(request.headers);
   headers.set("content-security-policy", policy);
@@ -80,10 +82,10 @@ export default async function proxy(request: NextRequest) {
     for (const { key, value } of GUEST_PAGE_HEADERS)
       response.headers.set(key, value);
   }
-  // Wishlist : aucun référent vers les tiers (l'URL de la page ne part pas chez eux), mais `same-origin` et non
+  // Section `lists` : aucun référent vers les tiers (l'URL de la page ne part pas chez eux), mais `same-origin` et non
   // `no-referrer` : le fetch d'une Server Action doit porter son Referer, d'où `redirectToLogin` tire le `next`
   // (QA-1). Chaque image garde `referrerPolicy="no-referrer"` (WishlistImage). Autres routes : en-tête commun.
-  if (wishlistPage) response.headers.set("referrer-policy", "same-origin");
+  if (listsSection) response.headers.set("referrer-policy", "same-origin");
   return response;
 }
 
