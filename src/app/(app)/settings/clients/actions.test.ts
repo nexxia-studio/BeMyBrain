@@ -104,12 +104,22 @@ describe("Server Actions de Réglages > Clients", () => {
     });
   });
 
-  it("un code de TaskError traduit passe aussi (client_archived)", async () => {
+  it("client_context_mismatch de ClientsError passe (espace de traduction clients.errors)", async () => {
+    runActionWithToken.mockRejectedValue(
+      new ClientsError("client_context_mismatch"),
+    );
+
+    expect(await updateClient({ id: ARCHIVED_ID, name: "x" })).toEqual({
+      ok: false,
+      code: "client_context_mismatch",
+    });
+  });
+
+  it("un code propre aux tâches (client_archived) n'est pas un code d'écran clients", async () => {
     runActionWithToken.mockRejectedValue(new TaskError("client_archived"));
 
     expect(await updateClient({ id: ARCHIVED_ID, name: "x" })).toEqual({
       ok: false,
-      code: "client_archived",
     });
   });
 

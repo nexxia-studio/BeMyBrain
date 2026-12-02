@@ -14,6 +14,7 @@ vi.mock("@/lib/locale-cookie", () => ({ syncLocaleCookie: vi.fn() }));
 vi.mock("next/cache", () => ({ refresh }));
 vi.mock("@sentry/nextjs", () => ({ captureException: vi.fn() }));
 
+import { ClientsError } from "@/modules/clients/errors";
 import { TaskError } from "@/modules/tasks/errors";
 
 import {
@@ -90,6 +91,21 @@ describe("Server Actions de Réglages > Catégories", () => {
       id: ARCHIVED_ID,
     });
     expect(JSON.stringify(outcome)).not.toContain("Zx9");
+  });
+
+  it("client_context_mismatch passe avec l'espace tasks.errors ; un code propre aux clients (name_too_long) est filtré", async () => {
+    runActionWithToken.mockRejectedValueOnce(
+      new TaskError("client_context_mismatch"),
+    );
+    expect(await saveCategory({ name: "x", context: "Nexxia" })).toEqual({
+      ok: false,
+      code: "client_context_mismatch",
+    });
+
+    runActionWithToken.mockRejectedValueOnce(new ClientsError("name_too_long"));
+    expect(await saveCategory({ name: "x", context: "Nexxia" })).toEqual({
+      ok: false,
+    });
   });
 
   it("une panne : { ok: false } seul", async () => {

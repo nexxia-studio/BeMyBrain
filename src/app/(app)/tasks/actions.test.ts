@@ -25,6 +25,7 @@ vi.mock("next/cache", () => ({ refresh }));
 vi.mock("@sentry/nextjs", () => ({ captureException }));
 
 import { ActionError } from "@/modules/actions/errors";
+import { ClientsError } from "@/modules/clients/errors";
 import { CoreError } from "@/modules/core/errors";
 import { TaskError, type TaskErrorCode } from "@/modules/tasks/errors";
 
@@ -132,6 +133,25 @@ describe("runAppAction (Server Action de l'écran tâches)", () => {
 
       expect(outcome).toEqual({ ok: false });
     }
+  });
+
+  it("nom de catégorie pris par une archivée : code, archived et id passent", async () => {
+    const id = "3c6d1f0e-8a2b-4c5d-9e7f-0a1b2c3d4e5f";
+    runActionWithToken.mockRejectedValue(
+      new TaskError("category_name_taken", { archived: true, id }),
+    );
+
+    expect(
+      await runAppAction("tasks.saveCategory", { name: "x", context: "N" }),
+    ).toEqual({ ok: false, code: "category_name_taken", archived: true, id });
+  });
+
+  it("un code de ClientsError (name_too_long) n'est pas un code de tâches", async () => {
+    runActionWithToken.mockRejectedValue(new ClientsError("name_too_long"));
+
+    expect(await runAppAction("clients.create", { name: "x" })).toEqual({
+      ok: false,
+    });
   });
 
   it("une panne renvoie un échec sans code ni texte de la base, et part à Sentry avec le nom de l'action seul", async () => {
