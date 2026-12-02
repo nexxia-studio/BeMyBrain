@@ -291,6 +291,16 @@ async function requireUsableCategory(
   if (row.archivedAt !== null) throw new TaskError("category_archived");
 }
 
+// Liste exacte (jamais une sous-chaîne : `tasks_status_category_check` n'est pas une contrainte de catégorie).
+const CATEGORY_CONSTRAINTS: ReadonlySet<string> = new Set([
+  "tasks_category_fk",
+  "tasks_category_context_check",
+]);
+const CLIENT_CONSTRAINTS: ReadonlySet<string> = new Set([
+  "tasks_client_fk",
+  "tasks_client_context_check",
+]);
+
 /**
  * Traduit le refus d'une clé étrangère ou d'un CHECK de client ou de catégorie (23503, 23514) en code métier
  * fixe, sans le texte de Postgres. Les autres erreurs repartent telles quelles.
@@ -304,10 +314,10 @@ export async function withRefErrors<T>(run: () => Promise<T>): Promise<T> {
       const constraint = [error, (error as { cause?: unknown } | null)?.cause]
         .map((e) => (e as { constraint?: unknown } | null)?.constraint)
         .find((c): c is string => typeof c === "string");
-      if (constraint?.includes("category")) {
+      if (constraint && CATEGORY_CONSTRAINTS.has(constraint)) {
         throw new TaskError("category_context_mismatch");
       }
-      if (constraint?.includes("client")) {
+      if (constraint && CLIENT_CONSTRAINTS.has(constraint)) {
         throw new TaskError("client_context_mismatch");
       }
     }
