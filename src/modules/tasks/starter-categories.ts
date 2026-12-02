@@ -4,11 +4,11 @@ import type { UserTx } from "@/db/client";
 import { taskCategories } from "@/db/schema/clients";
 import { nameKey } from "@/modules/core/name-key";
 
+import { lockCategoryOrder } from "./categories";
 import { TaskError } from "./errors";
 import {
   countTaskCategories,
   getCategoryContext,
-  lockCategoryOrder,
   parseCategoryWorkspace,
   type TaskCategory,
 } from "./queries";
