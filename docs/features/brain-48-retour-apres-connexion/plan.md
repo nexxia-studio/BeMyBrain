@@ -25,5 +25,6 @@ Aucune dépendance ajoutée. Aucune migration.
 - PR « fix(auth): retour sur la page demandée après connexion (BRAIN-48) », `Closes BRAIN-48`. Pas de fusion.
 
 ## Corrections QA
+- Tâche 2 : l'image de test vient de `probeRemoteImage` (`e2e/csp.ts`, hôte `images.e2e-envies.test`) au lieu de `https://img.e2e.test/p.png` ; équivalent, `img-src https:` admet tout hôte.
 
 ## Terminé

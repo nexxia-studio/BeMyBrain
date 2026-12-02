@@ -54,6 +54,7 @@ for (const path of REMOTE_IMAGE_LIST_PAGES) {
     const response = await documentResponse;
 
     await expect(page).toHaveURL(new RegExp(`${path}$`));
+    expect(response.status()).toBe(200);
     const csp = (await response.headerValue("content-security-policy")) ?? "";
     const imgSrc = csp
       .split(";")
@@ -68,6 +69,9 @@ for (const path of REMOTE_IMAGE_LIST_PAGES) {
 }
 
 // VÉRIFICATION (spec, BRAIN-48) : session perdue, navigation côté client (requête RSC) vers une autre page.
+// Observé (2026-12-02, next start) : la requête RSC vers /tasks reçoit un 307, puis Next retombe sur une navigation
+// de document : /tasks en 307, puis /login?next=%2Ftasks en 200. L'URL finale est donc bien celle attendue, mais
+// par un rechargement complet, pas par une navigation douce.
 test("connecté sur /settings, cookies d'auth retirés, clic vers /tasks → /login?next=%2Ftasks", async ({
   page,
   context,
@@ -75,8 +79,17 @@ test("connecté sur /settings, cookies d'auth retirés, clic vers /tasks → /lo
   await signIn(page);
   await page.goto("/settings");
   await context.clearCookies({ name: AUTH_COOKIES });
+  const tasksRequests: { rsc: boolean; status: number }[] = [];
+  page.on("response", (response) => {
+    if (new URL(response.url()).pathname !== "/tasks") return;
+    tasksRequests.push({
+      rsc: response.request().headers()["rsc"] === "1",
+      status: response.status(),
+    });
+  });
 
   await page.locator('a[href="/tasks"]:visible').first().click();
 
   await expect(page).toHaveURL(/\/login\?next=%2Ftasks$/);
+  expect(tasksRequests.some((r) => r.rsc && r.status === 307)).toBe(true);
 });
