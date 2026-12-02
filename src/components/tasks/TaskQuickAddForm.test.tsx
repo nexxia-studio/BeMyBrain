@@ -505,6 +505,28 @@ describe("ajout rapide : client et catégorie", () => {
     );
   });
 
+  it("côté Privé avec un espace privé filtré : une catégorie Pro passe la tâche en Pro dans son espace", async () => {
+    const HOME = {
+      id: "11111111-1111-4111-8111-111111111111",
+      name: "Maison",
+      color: "warm",
+    } as const;
+    renderForm({
+      side: "private",
+      contexts: [HOME],
+      contextId: HOME.id,
+      proContexts: [TRUSTUP, NEXXIA],
+    });
+
+    fireEvent.click(categoryChip());
+    fireEvent.click(await screen.findByRole("button", { name: /^SEO/ }));
+
+    expect(screen.getByTestId("quick-add-notice").textContent).toBe(
+      "Tâche côté Pro · Nexxia",
+    );
+    expect(contextChip().textContent).toBe("Nexxia");
+  });
+
   it("catégorie Trustup puis client Nexxia → catégorie retirée, message", async () => {
     renderForm({
       ...PRO_TRUSTUP,

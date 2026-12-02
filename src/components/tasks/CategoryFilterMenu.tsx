@@ -7,25 +7,14 @@ import { useTranslations } from "next-intl";
 
 import type { FilterCategory } from "@/modules/tasks/filter-load";
 
-import { FilterMenu, type FilterSection } from "./FilterMenu";
+import { FilterMenu } from "./FilterMenu";
+import { sectionsBySpace } from "./filter-sections";
 
 type CategoryFilterMenuProps = {
   /** Catégories actives proposées : déjà limitées à l'espace filtré par la page. */
   categories: FilterCategory[];
   selected: string | null;
 };
-
-function categorySections(categories: FilterCategory[]): FilterSection[] {
-  const spaces = [...new Set(categories.map((c) => c.contextId))];
-  return spaces.map((contextId) => {
-    const inSpace = categories.filter((c) => c.contextId === contextId);
-    return {
-      key: contextId,
-      heading: inSpace[0]?.context,
-      rows: inSpace.map((c) => ({ value: c.id, label: c.name })),
-    };
-  });
-}
 
 export function CategoryFilterMenu({
   categories,
@@ -39,7 +28,8 @@ export function CategoryFilterMenu({
       triggerLabel={(current) => t("menuLabel", { current })}
       allLabel={t("all")}
       noneLabel={t("none")}
-      sections={categorySections(categories)}
+      manage={{ label: t("manage"), href: "/settings/categories" }}
+      sections={sectionsBySpace(categories)}
       selected={selected}
     />
   );

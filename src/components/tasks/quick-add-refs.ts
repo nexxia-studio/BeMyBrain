@@ -67,13 +67,20 @@ export function withCategory(
   if (category === null) {
     return { draft: { ...draft, category: null }, notices: [] };
   }
-  if (effectiveSpaceId(draft) === null) {
-    return {
-      draft: { ...draft, side: "pro", contextId: category.contextId, category },
-      notices: [{ kind: "proSpace", space: category.context }],
-    };
+  // Espace de la catégorie déjà celui de la tâche, côté Pro : rien ne change. Sinon (sans espace fixé, côté
+  // Privé, ou autre espace) la tâche passe en Pro dans l'espace de la catégorie ; un client d'un autre espace
+  // est retiré (`withContext`).
+  if (draft.side === "pro" && effectiveSpaceId(draft) === category.contextId) {
+    return { draft: { ...draft, category }, notices: [] };
   }
-  return { draft: { ...draft, category }, notices: [] };
+  const moved = withContext(
+    { ...draft, side: "pro", category },
+    category.contextId,
+  );
+  return {
+    draft: moved.draft,
+    notices: [{ kind: "proSpace", space: category.context }, ...moved.notices],
+  };
 }
 
 /** Espace changé à la main : client et catégorie d'un autre espace sont retirés. `null` ne retire rien. */

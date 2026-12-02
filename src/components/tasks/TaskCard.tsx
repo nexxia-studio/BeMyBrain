@@ -38,7 +38,8 @@ import {
   TASK_CARD_TITLE_TEXT,
 } from "./task-board-layout";
 import { TaskLegendItems } from "./TaskLegendItems";
-import { CategoryLegend, ClientLegend } from "./TaskRefLegend";
+import { CategoryLegend } from "./CategoryLegend";
+import { ClientLegend } from "./ClientLegend";
 
 type TaskCardProps = {
   task: Task;

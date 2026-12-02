@@ -36,7 +36,8 @@ import {
   TASK_ROW_TITLE_TEXT,
 } from "./task-list-layout";
 import { TaskLegendItems } from "./TaskLegendItems";
-import { CategoryLegend, ClientLegend } from "./TaskRefLegend";
+import { CategoryLegend } from "./CategoryLegend";
+import { ClientLegend } from "./ClientLegend";
 import { useTaskToggle } from "./use-task-toggle";
 
 const MotionLink = motion.create(Link);

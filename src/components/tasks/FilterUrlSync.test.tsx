@@ -24,6 +24,19 @@ describe("FilterUrlSync", () => {
     expect(replace).toHaveBeenCalledWith("/tasks?completed=1");
   });
 
+  it("n'écrit ni ne lit aucun cookie", () => {
+    const cookieSet = vi.spyOn(document, "cookie", "set");
+    const cookieGet = vi.spyOn(document, "cookie", "get");
+    currentSearch = `client=${ID}`;
+    render(<FilterUrlSync filters={{ client: null, category: null }} />);
+
+    expect(replace).toHaveBeenCalled();
+    expect(cookieSet).not.toHaveBeenCalled();
+    expect(cookieGet).not.toHaveBeenCalled();
+    cookieSet.mockRestore();
+    cookieGet.mockRestore();
+  });
+
   it("ne touche à rien quand le filtre est retenu", () => {
     currentSearch = `client=${ID}`;
     render(<FilterUrlSync filters={{ client: ID, category: null }} />);

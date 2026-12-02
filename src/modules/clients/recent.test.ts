@@ -220,6 +220,17 @@ describe("countOpenTasksByClient", () => {
       [done],
     );
     await make(b);
+    // Le workspace B a un client et deux tâches ouvertes : A ne les compte pas.
+    const foreign = await seed(f.workspaceB, f.contextB, "Omega");
+    for (const minutes of [1, 2]) {
+      await insertClientTask(owner, {
+        workspaceId: f.workspaceB,
+        userId: f.userB,
+        contextId: f.contextB,
+        clientId: foreign,
+        createdAt: at(minutes),
+      });
+    }
 
     const counts = await db.asUser(f.userA, (tx) =>
       countOpenTasksByClient(f.workspaceA, tx),
@@ -230,6 +241,8 @@ describe("countOpenTasksByClient", () => {
 
     expect(counts.get(a)).toBe(2);
     expect(counts.get(b)).toBe(1);
-    expect(other.size).toBe(0);
+    expect(counts.has(foreign)).toBe(false);
+    expect(other.get(foreign)).toBe(2);
+    expect(other.has(a)).toBe(false);
   });
 });

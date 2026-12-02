@@ -9,30 +9,14 @@ import { useTranslations } from "next-intl";
 
 import type { FilterClient } from "@/modules/tasks/filter-load";
 
-import { FilterMenu, type FilterSection } from "./FilterMenu";
+import { FilterMenu } from "./FilterMenu";
+import { sectionsBySpace } from "./filter-sections";
 
 type ClientFilterMenuProps = {
   /** Clients actifs proposés : déjà limités à l'espace filtré par la page. */
   clients: FilterClient[];
   selected: string | null;
 };
-
-/** Sections par espace (ordre de première apparition), marques sous leur parent dans l'ordre reçu. */
-export function clientSections(clients: FilterClient[]): FilterSection[] {
-  const spaces = [...new Set(clients.map((c) => c.contextId))];
-  return spaces.map((contextId) => {
-    const inSpace = clients.filter((c) => c.contextId === contextId);
-    return {
-      key: contextId,
-      heading: inSpace[0]?.context,
-      rows: inSpace.map((c) => ({
-        value: c.id,
-        label: c.name,
-        indent: c.parentId !== null,
-      })),
-    };
-  });
-}
 
 export function ClientFilterMenu({ clients, selected }: ClientFilterMenuProps) {
   const t = useTranslations("tasks.filters.client");
@@ -43,7 +27,10 @@ export function ClientFilterMenu({ clients, selected }: ClientFilterMenuProps) {
       triggerLabel={(current) => t("menuLabel", { current })}
       allLabel={t("all")}
       noneLabel={t("none")}
-      sections={clientSections(clients)}
+      manage={{ label: t("manage"), href: "/settings/clients" }}
+      sections={sectionsBySpace(clients, {
+        indent: (client) => client.parentId !== null,
+      })}
       selected={selected}
     />
   );
