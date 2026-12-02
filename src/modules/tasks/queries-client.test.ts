@@ -361,6 +361,7 @@ describe("lecture du client et de la catégorie sur chaque tâche", () => {
     expect(byTitle.get("t-gemology")?.category).toEqual({
       id: ids.seo,
       name: "SEO",
+      archived: false,
     });
     expect(byTitle.get("t-none")?.client).toBeNull();
     expect(byTitle.get("t-none")?.category).toBeNull();

@@ -46,7 +46,7 @@ export const CLIENTS_ERROR_MESSAGES: Record<ClientsErrorCode, string> = {
   invalid_params: INVALID_PARAMS_MESSAGE,
   name_too_long: "A client name is limited to 80 characters.",
   client_not_found:
-    "This client does not exist. List the clients to check its id.",
+    "This client does not exist. List the clients with clients.list and use a name exactly as listed (no abbreviation).",
   client_name_taken:
     "A client already uses this name (case and accents ignored). If the error says the client is archived, unarchive it with clients.unarchive and the returned id.",
   client_depth:
@@ -58,7 +58,7 @@ export const CLIENTS_ERROR_MESSAGES: Record<ClientsErrorCode, string> = {
   client_private_context:
     "Clients only exist in a Pro space. Choose a Pro space.",
   context_not_found:
-    "No space has this id. List the spaces and use one of their ids.",
+    "No space has this name. List the spaces and use one of their names exactly as listed.",
   client_busy:
     "Another change touched these clients at the same time. Try again.",
 };

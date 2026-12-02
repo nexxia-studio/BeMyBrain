@@ -52,7 +52,12 @@ export type TaskErrorCode =
   /** Catégorie archivée : refusée sur une tâche. */
   | "category_archived"
   /** Catégorie d'un autre espace que celui de la tâche, ou tâche sans espace. */
-  | "category_context_mismatch";
+  | "category_context_mismatch"
+  /**
+   * Un nom de catégorie à résoudre sans espace connu : la tâche n'a pas d'espace, ou plusieurs espaces Pro
+   * ont une catégorie de ce nom. Le nom de l'espace lève le doute.
+   */
+  | "context_required";
 
 /** Détail d'un `category_name_taken` : jamais le nom, seulement l'identifiant d'une catégorie archivée. */
 export type CategoryNameTakenDetail = { archived: boolean; id?: string };
@@ -84,7 +89,7 @@ export const TASK_ERROR_MESSAGES = {
   relation_conflict:
     "The opposite blocking relation already exists between these two tasks: a task cannot block a task that blocks it. Remove the existing blocking relation first, or use the related type.",
   category_not_found:
-    "This category does not exist. List the categories to check its id.",
+    "No category has this name or id. List the categories with tasks.listCategories and use a name exactly as listed (no abbreviation).",
   category_name_taken:
     "A category of this space already uses this name (case and accents ignored). If the error says the category is archived, unarchive it with tasks.unarchiveCategory and the returned id.",
   category_private_context:
@@ -95,7 +100,7 @@ export const TASK_ERROR_MESSAGES = {
   category_busy:
     "Another change touched these categories at the same time. Try again.",
   client_not_found:
-    "This client does not exist. List the clients to check its id.",
+    "No client has this name. List the clients with clients.list and use a name exactly as listed (no abbreviation).",
   client_archived:
     "This client is archived. Unarchive it with clients.unarchive, or choose another client.",
   client_context_mismatch:
@@ -104,6 +109,8 @@ export const TASK_ERROR_MESSAGES = {
     "This category is archived. Unarchive it with tasks.unarchiveCategory, or choose another category.",
   category_context_mismatch:
     "The category belongs to another space than the task, or the task has no space. Choose a category of the space of the task.",
+  context_required:
+    "The space is needed to find this category: the task has no space, or several spaces have a category with this name. Pass the name of the space as context.",
 } as const satisfies Record<TaskErrorCode, string>;
 
 export class TaskError extends DomainError {
