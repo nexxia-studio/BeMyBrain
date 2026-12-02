@@ -1334,7 +1334,14 @@ describe("détail : client et catégorie", () => {
 
   it.each([
     ["sans espace", { side: "private", contextId: null, contextName: null }],
-    ["Privé", { side: "private", contextId: null, contextName: "Maison" }],
+    [
+      "Privé",
+      {
+        side: "private",
+        contextId: "5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b",
+        contextName: "Maison",
+      },
+    ],
   ] as const)(
     "tâche %s : choisir une catégorie envoie aussi l'espace de la catégorie et annonce le côté Pro",
     async (_label, place) => {

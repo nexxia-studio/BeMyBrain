@@ -14,6 +14,7 @@ const loadTaskList = vi.hoisted(() => vi.fn());
 const loadBoard = vi.hoisted(() => vi.fn());
 const loadFilterRefs = vi.hoisted(() => vi.fn());
 const routerReplace = vi.hoisted(() => vi.fn());
+const currentSearch = vi.hoisted(() => ({ value: "" }));
 const readTasksView = vi.hoisted(() => vi.fn());
 const readBoardOptions = vi.hoisted(() => vi.fn());
 const taskBoardProps = vi.hoisted(() => vi.fn());
@@ -45,7 +46,7 @@ vi.mock("@/components/tasks/BoardOptions", () => ({
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: routerReplace }),
   usePathname: () => "/tasks",
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams(currentSearch.value),
 }));
 vi.mock("next-intl/server", () => ({
   getTranslations: async (namespace: "tasks.list") =>
@@ -135,7 +136,10 @@ beforeEach(() => {
   });
 });
 
-afterEach(() => vi.clearAllMocks());
+afterEach(() => {
+  vi.clearAllMocks();
+  currentSearch.value = "";
+});
 
 describe("page /tasks, filtres client et catégorie", () => {
   const PRO = { side: "pro", contexts: [TRUSTUP, NEXXIA], contextId: null };
@@ -179,6 +183,8 @@ describe("page /tasks, filtres client et catégorie", () => {
   });
 
   it("Pro → Privé → Pro : l'adresse n'est jamais réécrite, le filtre revient côté Pro", async () => {
+    // L'adresse porte le filtre : côté Privé, FilterUrlSync (s'il était monté) le jugerait périmé et le retirerait.
+    currentSearch.value = `client=${GEMOLOGY}`;
     loadCurrentScope.mockResolvedValue(PRO);
     const first = await renderPage({ client: GEMOLOGY });
     first.unmount();

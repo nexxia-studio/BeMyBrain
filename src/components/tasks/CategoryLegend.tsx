@@ -3,12 +3,11 @@ import { useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
 import type { TaskCategoryRef } from "@/modules/tasks/queries";
 
-import type { RefLegendProps } from "./ClientLegend";
+import type { RefLegendProps } from "./ref-legend-props";
 
-// Légende Client et Catégorie d'une tâche (spec todo-pro, « Ligne et carte », Q10) : même rendu dans la ligne, la
-// carte et les tuiles. Marque seule à l'écran (« Gemology », jamais « Parent › Marque »), nom complet (parent compris)
-// et nature de l'information pour les lecteurs d'écran. Une seule ligne, ellipse au-delà de la largeur ; un client ou
-// une catégorie archivés s'affichent tels quels. Contenu saisi : jamais traduit.
+// Légende Catégorie d'une tâche (spec todo-pro, « Ligne et carte », Q10) : même rendu dans la ligne, la carte et les
+// tuiles. Le nom de la catégorie à l'écran, sa nature (« Catégorie ») pour les lecteurs d'écran. Une seule ligne,
+// ellipse au-delà de la largeur ; une catégorie archivée s'affiche telle quelle. Contenu saisi : jamais traduit.
 
 export function CategoryLegend({
   category,
