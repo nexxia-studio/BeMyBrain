@@ -88,6 +88,11 @@ export async function getClient(
  * Client du workspace lu avec un verrou de ligne (`share` : bloque archivage et déplacement concurrents le
  * temps de la transaction ; `update` avant de le modifier). Modèle : lockTask (tasks). À utiliser par toute
  * écriture qui pose ou lit un parent (createClient, setClientParent, archiveClient, unarchiveClient).
+ *
+ * Ordre unique des verrous, contre les interblocages : PARENT AVANT MARQUE. Une écriture qui touche une marque
+ * verrouille d'abord son parent (ou ses deux parents, ancien et nouveau, par id croissant), puis la marque, et
+ * relit `parentId` après le verrou (déplacé entre-temps : on recommence). Archiver un parent prend le parent
+ * en `update` puis met à jour ses marques : il est donc cohérent avec cet ordre.
  */
 export async function lockClient(
   workspaceId: string,
@@ -221,7 +226,6 @@ export async function listRecentClients(
       name: clients.name,
       contextId: clients.contextId,
       parentId: clients.parentId,
-      archivedAt: clients.archivedAt,
     })
     .from(clients)
     .innerJoin(
@@ -236,5 +240,12 @@ export async function listRecentClients(
     .groupBy(clients.id)
     .orderBy(desc(lastTask), asc(clients.id))
     .limit(RECENT_CLIENTS_LIMIT);
-  return rows.map(toRecord);
+  // Type public : ni archivedAt ni champ interne (la requête exclut déjà les archivés).
+  return rows.map((r) => ({
+    id: r.id,
+    name: r.name,
+    contextId: r.contextId,
+    parentId: r.parentId,
+    archived: false,
+  }));
 }

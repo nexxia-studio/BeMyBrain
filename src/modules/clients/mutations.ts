@@ -6,10 +6,12 @@ import { clients } from "@/db/schema/clients";
 import { ClientsError, pgCodeOf } from "./errors";
 import {
   lockClient,
+  getClient,
   getClientByName,
   getContextKind,
   parseWorkspace,
   type Client,
+  type ClientRecord,
 } from "./queries";
 import {
   type CreateClientInput,
@@ -153,10 +155,24 @@ function view(c: Client): Client {
   };
 }
 
+/** Interblocage (40P01) : erreur à code fixe, sans le texte de la base ; aucun réessai automatique. */
+async function guardDeadlock<T>(run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    if (pgCodeOf(error) === "40P01") throw new ClientsError("client_busy");
+    throw error;
+  }
+}
+
+/** Nombre de tentatives quand le parent d'une marque change pendant qu'on verrouille. */
+const LOCK_ATTEMPTS = 3;
+
 /**
  * Rattache un client à un parent (une marque), ou le détache (`parentId: null`). Un seul niveau : le client ne
- * doit pas avoir de marques, le parent ne doit pas être une marque. Même espace, parent actif. Le client est
- * verrouillé en `update`, le parent en `share` : une création de marque ou un archivage concurrent attend.
+ * doit pas avoir de marques, le parent ne doit pas être une marque. Même espace, parent actif. Verrous dans
+ * l'ordre « parent avant marque » (voir lockClient) : ancien et nouveau parent en `share` par id croissant,
+ * puis le client en `update`, dont `parentId` est relu après le verrou.
  */
 export async function setClientParent(
   workspaceId: string,
@@ -166,41 +182,61 @@ export async function setClientParent(
   const workspace = parseWorkspace(workspaceId);
   const { id, parentId } = parseClientsInput(setClientParentInputSchema, input);
   if (parentId === id) throw new ClientsError("invalid_params");
+  return guardDeadlock(async () => {
+    let newParent: ClientRecord | null = null;
+    for (let attempt = 0; attempt < LOCK_ATTEMPTS; attempt += 1) {
+      const seen = await getClient(workspace, id, tx);
+      if (!seen) throw new ClientsError("client_not_found");
 
-  const client = await lockClient(workspace, id, "update", tx);
-  if (!client) throw new ClientsError("client_not_found");
+      const wanted = [...new Set([seen.parentId, parentId])]
+        .filter((p): p is string => p !== null)
+        .sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
+      for (const p of wanted) {
+        const locked = await lockClient(workspace, p, "share", tx);
+        if (p === parentId) newParent = locked;
+      }
 
-  if (parentId !== null) {
-    // Un parent a au plus un niveau : un client qui porte des marques (archivées comprises) ne devient pas marque.
-    const [brands] = await tx
-      .select({ n: count() })
-      .from(clients)
-      .where(and(eq(clients.workspaceId, workspace), eq(clients.parentId, id)));
-    if ((brands?.n ?? 0) > 0) throw new ClientsError("client_depth");
+      const client = await lockClient(workspace, id, "update", tx);
+      if (!client) throw new ClientsError("client_not_found");
+      // Déplacé entre la lecture et le verrou : l'ancien parent verrouillé n'est plus le bon.
+      if (client.parentId !== seen.parentId) continue;
 
-    const parent = await lockClient(workspace, parentId, "share", tx);
-    if (!parent) throw new ClientsError("client_not_found");
-    if (parent.parentId !== null) throw new ClientsError("client_depth");
-    if (parent.archived) throw new ClientsError("client_parent_archived");
-    if (parent.contextId !== client.contextId)
-      throw new ClientsError("client_context_mismatch");
-  }
+      if (parentId !== null) {
+        // Un parent a au plus un niveau : un client qui porte des marques (archivées comprises) ne devient pas marque.
+        const [brands] = await tx
+          .select({ n: count() })
+          .from(clients)
+          .where(
+            and(eq(clients.workspaceId, workspace), eq(clients.parentId, id)),
+          );
+        if ((brands?.n ?? 0) > 0) throw new ClientsError("client_depth");
 
-  try {
-    const [row] = await tx
-      .update(clients)
-      .set({ parentId })
-      .where(and(eq(clients.workspaceId, workspace), eq(clients.id, id)))
-      .returning({ id: clients.id });
-    // RLS : un UPDATE refusé par la policy ne lève pas, il ne modifie rien.
-    if (!row) throw new ClientsError("client_not_found");
-    return view({ ...client, parentId });
-  } catch (error) {
-    // clients_parent_fk (même espace) : espace différent malgré la lecture (jamais attendu, parent verrouillé).
-    if (pgCodeOf(error) === "23503")
-      throw new ClientsError("client_context_mismatch");
-    throw error;
-  }
+        const parent = newParent;
+        if (!parent) throw new ClientsError("client_not_found");
+        if (parent.parentId !== null) throw new ClientsError("client_depth");
+        if (parent.archived) throw new ClientsError("client_parent_archived");
+        if (parent.contextId !== client.contextId)
+          throw new ClientsError("client_context_mismatch");
+      }
+
+      try {
+        const [row] = await tx
+          .update(clients)
+          .set({ parentId })
+          .where(and(eq(clients.workspaceId, workspace), eq(clients.id, id)))
+          .returning({ id: clients.id });
+        // RLS : un UPDATE refusé par la policy ne lève pas, il ne modifie rien.
+        if (!row) throw new ClientsError("client_not_found");
+        return view({ ...client, parentId });
+      } catch (error) {
+        // clients_parent_fk (même espace) : jamais attendu, le parent est verrouillé.
+        if (pgCodeOf(error) === "23503")
+          throw new ClientsError("client_context_mismatch");
+        throw error;
+      }
+    }
+    throw new ClientsError("client_busy");
+  });
 }
 
 /**
@@ -238,7 +274,8 @@ export async function archiveClient(
 /**
  * Désarchive un client. Un parent rend ses marques archivées au MÊME horodatage que lui, et seulement
  * celles-là (comparaison faite par la base : un `Date` JavaScript perd les microsecondes). Une marque dont le
- * parent est archivé est refusée : `client_parent_archived`. Sans effet si déjà actif.
+ * parent est archivé est refusée : `client_parent_archived`. Sans effet si déjà actif. Pour une marque : parent
+ * verrouillé avant elle (ordre de lockClient), `parentId` relu après le verrou.
  */
 export async function unarchiveClient(
   workspaceId: string,
@@ -247,32 +284,43 @@ export async function unarchiveClient(
 ): Promise<Client> {
   const workspace = parseWorkspace(workspaceId);
   const clientId = parseClientsInput(clientIdSchema, id);
-  const client = await lockClient(workspace, clientId, "update", tx);
-  if (!client) throw new ClientsError("client_not_found");
-  if (!client.archived) return view(client);
+  return guardDeadlock(async () => {
+    for (let attempt = 0; attempt < LOCK_ATTEMPTS; attempt += 1) {
+      const seen = await getClient(workspace, clientId, tx);
+      if (!seen) throw new ClientsError("client_not_found");
+      const parent =
+        seen.parentId === null
+          ? null
+          : await lockClient(workspace, seen.parentId, "share", tx);
+      const client = await lockClient(workspace, clientId, "update", tx);
+      if (!client) throw new ClientsError("client_not_found");
+      if (client.parentId !== seen.parentId) continue;
 
-  if (client.parentId !== null) {
-    const parent = await lockClient(workspace, client.parentId, "share", tx);
-    if (parent?.archived) throw new ClientsError("client_parent_archived");
-  }
+      if (!client.archived) return view(client);
+      if (parent?.archived) throw new ClientsError("client_parent_archived");
 
-  // Marques d'abord, tant que l'horodatage du parent est encore là ; puis le client lui-même.
-  await tx
-    .update(clients)
-    .set({ archivedAt: null })
-    .where(
-      and(
-        eq(clients.workspaceId, workspace),
-        eq(clients.parentId, clientId),
-        isNotNull(clients.archivedAt),
-        sql`${clients.archivedAt} = (select c.archived_at from ${clients} c where c.workspace_id = ${workspace}::uuid and c.id = ${clientId}::uuid)`,
-      ),
-    );
-  const [row] = await tx
-    .update(clients)
-    .set({ archivedAt: null })
-    .where(and(eq(clients.workspaceId, workspace), eq(clients.id, clientId)))
-    .returning({ id: clients.id });
-  if (!row) throw new ClientsError("client_not_found");
-  return view({ ...client, archived: false });
+      // Marques d'abord, tant que l'horodatage du parent est encore là ; puis le client lui-même.
+      await tx
+        .update(clients)
+        .set({ archivedAt: null })
+        .where(
+          and(
+            eq(clients.workspaceId, workspace),
+            eq(clients.parentId, clientId),
+            isNotNull(clients.archivedAt),
+            sql`${clients.archivedAt} = (select c.archived_at from ${clients} c where c.workspace_id = ${workspace}::uuid and c.id = ${clientId}::uuid)`,
+          ),
+        );
+      const [row] = await tx
+        .update(clients)
+        .set({ archivedAt: null })
+        .where(
+          and(eq(clients.workspaceId, workspace), eq(clients.id, clientId)),
+        )
+        .returning({ id: clients.id });
+      if (!row) throw new ClientsError("client_not_found");
+      return view({ ...client, archived: false });
+    }
+    throw new ClientsError("client_busy");
+  });
 }
