@@ -52,7 +52,7 @@
   - Tâche 21 : critique et suite complète.
 - **PR B** :
   - Bloc B1 : tâches 22 et 23 (pur et parité).
-  - Tâche 24 seule, `[security]`.
+  - Tâche 24 (test de non-régression, sans `[security]`) avec le bloc B1.
   - Bloc B2 : tâches 25 à 27.
   - Tâche 28 seule, `[security]`.
   - Tâches 29 et 30 ensemble.
@@ -352,6 +352,7 @@
   - Fini quand : tests verts.
 
 - [ ] **19. Helper e2e et scénarios de gestion**
+  - **Avant de commencer** : `git fetch origin` puis rebase sur `origin/main`. Si BRAIN-102 (kanban) est fusionné, reprendre ses helpers et sa manière de créer et nettoyer les données e2e.
   - Fichiers : `e2e/todo-pro.ts` (helper), `e2e/todo-pro-gestion.spec.ts`, `scripts/ci/e2e-parts.json`.
   - Helper :
     - `uniqueName(base)` : suffixe `e2e-<id d'exécution>-<compteur>`, l'id venant de `GITHUB_RUN_ID` et de l'index de part, sinon de l'horodatage local ;
@@ -359,7 +360,7 @@
     - `cleanup()` : tâches à la corbeille, clients et catégories archivés, appelé en `afterEach`.
   - Scénarios (spec) : 1 (clients et marques), 8 (catégories d'un espace, sur des catégories créées par le test), 10 (archiver un parent), 11 (langue, écrans de gestion).
   - Test : le fichier e2e lui-même, sans `retries` ni `fixme`, `test.use({ locale: "fr-FR" })`.
-  - Fini quand : vert deux fois de suite, en `--repeat-each=2` puis seul ; aucune donnée restante (vérifié par une lecture en fin de fichier).
+  - Fini quand : vert deux fois de suite, en `--repeat-each=2` puis seul ; aucune donnée active restante (vérifié par une lecture en fin de fichier). Les clients et catégories archivés restent, c'est voulu.
 
 - [ ] **20. Scénarios e2e des sélecteurs, des filtres et de l'espace**
   - Fichiers : `e2e/todo-pro-selecteurs.spec.ts`, `scripts/ci/e2e-parts.json`.
@@ -369,13 +370,13 @@
     - 9 (changer d'espace) ;
     - critère « adresse filtrée ne change pas les cookies ».
   - Espace Trustup vide de tâches en fin de fichier.
-  - Fini quand : comme la tâche 19.
+  - Fini quand : comme la tâche 19 (aucune donnée active restante ; clients et catégories archivés conservés, c'est voulu).
 
 - [ ] **21. Livraison de la PR A**
   - Anti-slop (`nexxia-design`) puis `/impeccable critique` : ajout rapide, filtres, deux écrans de gestion. Corrections dans des commits à part.
   - Suite complète une fois : `pnpm test`, `pnpm lint` (sans `qa-screenshots/`), `pnpm typecheck`, `pnpm e2e`, `pnpm test:build`.
   - `/qa todo-pro` sur les scénarios de la PR A : 1, 3, 7 (filtres), 8, 9, 10, 11.
-  - Ouverture de la PR (sur accord d'Antoine), description « Refs BRAIN-109 ».
+  - La PR existe déjà (#37, brouillon). À la livraison : la passer en prête, titre « To-do Pro : clients et catégories » (sans numéro de ticket), description « Refs BRAIN-109 » (jamais « Closes »). Sur accord d'Antoine.
   - Fini quand : CI verte, `qa-report.md` écrit, validation iPhone d'Antoine sur la preview.
 
 ---
@@ -402,9 +403,9 @@
   - Test : pour chaque nom de la liste fixe (spec, « Comparaison SQL et JS »), `nameKey()` égale la valeur calculée par la base (colonne `name_key` d'un client créé puis archivé ; ou expression lue en `SELECT` sur la connexion `app_backend`).
   - Fini quand : vert sur la CI et en local (la migration est sur `test` après la fusion de A).
 
-- [ ] **24. Création depuis la saisie : Server Action** [security]
-  - Fichiers : `src/app/(app)/tasks/actions.ts` (ou réutilisation des actions de la tâche 11), tests.
-  - Si les Server Actions de la tâche 11 suffisent (création de client et de catégorie par le registre), cette tâche se limite au test de non-régression et perd sa marque `[security]`, ce que le plan note. Sinon : nouvelle Server Action, `requireSession` en première instruction, registre seulement.
+- [ ] **24. Création depuis la saisie : test de non-régression**
+  - **Décision du CTO (2026-12-02)** : pas de nouvelle Server Action. On réutilise celles de la tâche 11 (la création depuis les pastilles existe dès la tâche 15). La tâche devient un test de non-régression et perd sa marque `[security]` : aucune écriture neuve, aucun passage seul chez `security-auditor`.
+  - Fichiers : tests seulement (les actions de la tâche 11 ne changent pas).
   - Test à écrire d'abord : « créer Lumen depuis l'ajout rapide → client créé dans Nexxia, jeton résolu » ; « sans session → redirection ».
   - Fini quand : tests verts.
 
@@ -480,7 +481,7 @@
 - [ ] **30. Livraison de la PR B**
   - Anti-slop puis `/impeccable critique` : ajout rapide avec syntaxe, palette, « Par client ».
   - Suite complète une fois. `/qa todo-pro` sur les scénarios de la PR B : 2, 4, 5, 6, 7.
-  - PR « To-do Pro, saisie rapide », description qui ferme BRAIN-109.
+  - PR « To-do Pro, saisie rapide », description « Closes BRAIN-109 ».
   - Fini quand : CI verte, `qa-report.md` complété, validation iPhone d'Antoine.
 
 ## Corrections QA
