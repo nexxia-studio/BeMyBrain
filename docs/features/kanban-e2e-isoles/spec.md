@@ -63,3 +63,8 @@ Chronométré en local, `next start` : start 3,6 s · ancre d'ordre (`keyUnstart
 8. **`e2e-parts.json` mis à jour** avec la méthode de `e2e-parts.mjs` (blobs du run 46900992002, 4 parts finies) : `todo-kanban.spec.ts` passe de 2500 s (borne basse posée à la main) à 742 s mesurées, `todo-kanban-glisser.spec.ts` 766 → 432 s ; charges par part 2500/1649/1646/1640 → 1288/1292/1292/1290 s. Le test de répartition ne supposait que « un gros fichier indivisible » : il l'applique maintenant seulement si un fichier dépasse la moyenne. Cette répartition a ensuite été revalidée par 2 suites sur le commit final.
 9. **Limite connue du filet** : le balayage de marque lit la vue Liste, qui cache les sous-tâches sans échéance (`docs/gotchas.md`) ; une sous-tâche créée mais jamais notée (échec de `addSubtask` après la création) n'est pas rattrapée. `makeSubtask` la note dès son retour : le risque est borné à cette fenêtre.
 10. **Serveur local** : mesures faites sur `next start` port 3000 (un `next start` sur 3100 refuse la connexion : origine non approuvée par Neon Auth de dev) ; arrêté en fin de session.
+
+## Validation (commit `132c282`, run 46916529158)
+- Tentative 1 : parts 3 et 4 en 422 (plafond de 10 branches Neon, infrastructure). Tentative 2 : part 2 rouge sur `listes-partage.spec.ts` (page invitée, BRAIN-107), kanban vert.
+- **Tentatives 3 et 4 : suite complète verte, deux fois de suite**, une seule suite à la fois. Kanban : 30 tests, aucun « flaky ».
+- Restes ouverts : `listes-partage.spec.ts` instable (BRAIN-107, traité à part).
