@@ -12,31 +12,34 @@ export const CLIENT_NAME_MAX = 80;
 /** Borne large côté schéma ; la règle exacte (80 caractères après nettoyage) est celle de cleanClientName. */
 const NAME_INPUT_MAX = 400;
 
-export const clientIdSchema = z.uuid();
+/** uuid en minuscules : les comparaisons d'identifiants du module (`===`) ne ratent plus sur la casse. */
+const lowerUuid = () => z.uuid().transform((s) => s.toLowerCase());
+
+export const clientIdSchema = lowerUuid();
 
 export const createClientInputSchema = z.strictObject({
   name: z.string().min(1).max(NAME_INPUT_MAX),
   /** Espace Pro. Facultatif si `parentId` est donné (la marque prend l'espace de son parent). */
-  contextId: z.uuid().optional(),
-  parentId: z.uuid().optional(),
+  contextId: lowerUuid().optional(),
+  parentId: lowerUuid().optional(),
 });
 export type CreateClientInput = z.input<typeof createClientInputSchema>;
 
 export const renameClientInputSchema = z.strictObject({
-  id: z.uuid(),
+  id: lowerUuid(),
   name: z.string().min(1).max(NAME_INPUT_MAX),
 });
 export type RenameClientInput = z.input<typeof renameClientInputSchema>;
 
 export const setClientParentInputSchema = z.strictObject({
-  id: z.uuid(),
+  id: lowerUuid(),
   /** `null` : détacher la marque. */
-  parentId: z.uuid().nullable(),
+  parentId: lowerUuid().nullable(),
 });
 export type SetClientParentInput = z.input<typeof setClientParentInputSchema>;
 
 export const listClientsOptionsSchema = z.strictObject({
-  contextId: z.uuid().optional(),
+  contextId: lowerUuid().optional(),
   includeArchived: z.boolean().optional(),
   query: z.string().max(200).optional(),
 });

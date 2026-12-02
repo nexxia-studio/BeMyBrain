@@ -206,6 +206,38 @@ describe("setClientParent", () => {
   });
 });
 
+describe("identifiants en majuscules", () => {
+  it("refuse un client son propre parent même si l'id est en majuscules", async () => {
+    const alpha = await seed(f.workspaceA, proA1, "Alpha");
+
+    const code = await codeOf(
+      db.asUser(f.userA, (tx) =>
+        setClientParent(
+          f.workspaceA,
+          { id: alpha, parentId: alpha.toUpperCase() },
+          tx,
+        ),
+      ),
+    );
+
+    expect(code).toBe("invalid_params");
+  });
+
+  it("archive et désarchive avec un id en majuscules", async () => {
+    const alpha = await seed(f.workspaceA, proA1, "Alpha");
+
+    const archived = await db.asUser(f.userA, (tx) =>
+      archiveClient(f.workspaceA, alpha.toUpperCase(), tx),
+    );
+    const restored = await db.asUser(f.userA, (tx) =>
+      unarchiveClient(f.workspaceA, alpha.toUpperCase(), tx),
+    );
+
+    expect(archived).toMatchObject({ id: alpha, archived: true });
+    expect(restored).toMatchObject({ id: alpha, archived: false });
+  });
+});
+
 describe("archiveClient et unarchiveClient", () => {
   it("archiver HElo archive ses trois marques ; désarchiver les rend, sauf Ouate archivée avant", async () => {
     const helo = await seed(f.workspaceA, proA1, "HElo Cosmetics");
