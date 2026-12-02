@@ -12,36 +12,39 @@ import {
 
 import { runWebAction } from "./web-action";
 
-/** Codes que les écrans savent traduire : `tasks.errors.*` et `clients.errors.*`. */
-export type ScreenErrorCode = TaskErrorCode | ClientsErrorCode;
-
 /**
- * Issue renvoyée aux écrans. `code` : seulement un code traduit par `tasks.errors.*` ou `clients.errors.*` ;
- * tout autre refus et toute panne → `{ ok: false }` sans code. `archived` et `id` : « nom pris », `id`
+ * Issue renvoyée aux écrans. `code` : seulement un code de l'espace de traduction de l'écran (`C`) ; tout
+ * autre refus et toute panne → `{ ok: false }` sans code. `archived` et `id` : « nom pris », `id`
  * seulement quand le nom appartient à un archivé. Jamais le nom ni le message de l'erreur.
  */
-export type ScreenActionResult =
+export type ScreenActionResult<C extends string> =
   | { ok: true; result: unknown }
-  | { ok: false; code?: ScreenErrorCode; archived?: boolean; id?: string };
+  | { ok: false; code?: C; archived?: boolean; id?: string };
 
-function isScreenErrorCode(code: string): code is ScreenErrorCode {
-  return (
-    Object.hasOwn(TASK_ERROR_MESSAGES, code) ||
-    Object.hasOwn(CLIENTS_ERROR_MESSAGES, code)
-  );
+/**
+ * Quatre codes existent dans les deux familles (`invalid_params`, `context_not_found`, `client_not_found`,
+ * `client_context_mismatch`) avec des traductions différentes : chaque écran filtre sur SON espace
+ * (`tasks.errors.*` ou `clients.errors.*`), jamais sur l'union.
+ */
+export function isTaskErrorCode(code: string): code is TaskErrorCode {
+  return Object.hasOwn(TASK_ERROR_MESSAGES, code);
 }
 
-/** Lance une action du registre (origine `app`) et ne laisse sortir que des codes d'écran. */
-export async function runScreenAction(
+export function isClientsErrorCode(code: string): code is ClientsErrorCode {
+  return Object.hasOwn(CLIENTS_ERROR_MESSAGES, code);
+}
+
+/** Lance une action du registre (origine `app`) et ne laisse sortir que les codes acceptés par `isCode`. */
+export async function runScreenAction<C extends string>(
   token: string,
   workspaceId: string,
   name: unknown,
   params: unknown,
-): Promise<ScreenActionResult> {
+  isCode: (code: string) => code is C,
+): Promise<ScreenActionResult<C>> {
   const outcome = await runWebAction(token, workspaceId, "app", name, params);
   if (outcome.ok) return outcome;
-  if (outcome.code === undefined || !isScreenErrorCode(outcome.code))
-    return { ok: false };
+  if (outcome.code === undefined || !isCode(outcome.code)) return { ok: false };
   return {
     ok: false,
     code: outcome.code,
