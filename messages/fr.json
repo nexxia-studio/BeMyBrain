@@ -174,14 +174,22 @@
       "listContexts": "Lister les espaces d'un côté, Privé ou Pro",
       "setLocale": "Changer la langue de l'interface"
     },
+    "clients": {
+        "list": "Lister les clients, les marques rangées sous leur client parent, avec leur espace et leur nombre de marques",
+        "listRecent": "Lister les cinq clients dont une tâche active a été créée le plus récemment",
+        "create": "Créer un client dans un espace Pro, ou une marque sous un client parent",
+        "update": "Modifier un client : le renommer, lui donner un autre parent ou le détacher de son parent",
+        "archive": "Archiver un client, avec ses marques actives",
+        "unarchive": "Désarchiver un client, avec les marques archivées en même temps que lui"
+    },
     "tasks": {
-      "list": "Lister les tâches actives, sous-tâches comprises, filtrées par côté, espace, statut, tag, échéance ou texte du titre",
+      "list": "Lister les tâches actives, sous-tâches comprises, filtrées par côté, espace, client, catégorie, statut, tag, échéance ou texte du titre",
       "get": "Afficher une tâche avec ses notes, ses tags, ses sous-tâches et ses relations",
       "listDueToday": "Lister les tâches en retard ou dues aujourd'hui, des deux côtés",
       "listTrash": "Lister les tâches de la corbeille",
       "listTags": "Lister les tags",
-      "create": "Créer une tâche ou une sous-tâche",
-      "update": "Modifier une tâche : titre, notes, côté, espace, statut, priorité, échéance, tags",
+      "create": "Créer une tâche ou une sous-tâche, avec un client et une catégorie facultatifs",
+      "update": "Modifier une tâche : titre, notes, côté, espace, client, catégorie, statut, priorité, échéance, tags",
       "complete": "Marquer une tâche comme faite",
       "moveToTrash": "Mettre une tâche et ses sous-tâches à la corbeille",
       "restore": "Restaurer une tâche de la corbeille avec ses sous-tâches",
@@ -189,7 +197,13 @@
       "setParent": "Rattacher une tâche à une tâche parente, changer de parente ou la détacher",
       "addRelation": "Relier deux tâches du même côté : bloque, bloquée par ou liée à",
       "removeRelation": "Retirer une relation entre deux tâches",
-      "listBoard": "Afficher le tableau d'un côté : les tâches par statut, colonne par colonne"
+      "listBoard": "Afficher le tableau d'un côté : les tâches par statut, colonne par colonne, filtrables par client et catégorie",
+        "listCategories": "Lister les catégories de tâches d'un espace Pro, ou de tous les espaces Pro, dans leur ordre",
+        "saveCategory": "Créer une catégorie de tâches en fin de liste d'un espace Pro, ou la renommer",
+        "moveCategory": "Monter ou descendre une catégorie de tâches dans la liste de son espace",
+        "archiveCategory": "Archiver une catégorie de tâches : elle reste sur ses tâches mais n'est plus proposée",
+        "unarchiveCategory": "Désarchiver une catégorie de tâches, qui reprend sa place",
+        "createStarterCategories": "Créer les catégories de départ d'un espace Pro qui n'en a pas encore"
     },
     "shopping": {
       "listItems": "Afficher la liste de courses, rangée par rayon, avec les articles cochés en bas de chaque rayon",
@@ -294,7 +308,8 @@
       "client_archived": "Ce client est archivé. Désarchive-le ou choisis-en un autre.",
       "client_context_mismatch": "Ce client n'est pas dans l'espace demandé. Un client place la tâche côté Pro, dans son espace.",
       "category_archived": "Cette catégorie est archivée. Désarchive-la ou choisis-en une autre.",
-      "category_context_mismatch": "Cette catégorie n'est pas dans l'espace de la tâche. Choisis une catégorie de cet espace."
+      "category_context_mismatch": "Cette catégorie n'est pas dans l'espace de la tâche. Choisis une catégorie de cet espace.",
+      "context_required": "Il faut préciser l'espace pour trouver cette catégorie."
     },
     "picker": {
       "label": "Chercher une tâche",
@@ -476,6 +491,20 @@
     "card": {
       "subtasksOpen": "{count, plural, one {# ouverte} other {# ouvertes}}",
       "subtasksOpenLabel": "{done, plural, one {# sous-tâche terminée} other {# sous-tâches terminées}} sur {total}, {open, plural, one {# encore ouverte} other {# encore ouvertes}}"
+    }
+  },
+  "clients": {
+    "errors": {
+      "invalid_params": "Données refusées. Vérifie la saisie.",
+      "name_too_long": "Le nom d'un client tient en 80 caractères au plus.",
+      "client_not_found": "Ce client n'existe plus. Recharge la page.",
+      "client_name_taken": "Un client porte déjà ce nom.",
+      "client_depth": "Une marque ne peut pas avoir de marques. Choisis un parent qui n'est pas lui-même une marque.",
+      "client_context_mismatch": "Une marque est toujours dans l'espace de son parent.",
+      "client_parent_archived": "Le client parent est archivé. Désarchive-le d'abord.",
+      "client_private_context": "Les clients n'existent que dans un espace Pro.",
+      "context_not_found": "Espace introuvable.",
+      "client_busy": "Une autre modification touchait ces clients en même temps. Réessaie."
     }
   },
   "trash": {

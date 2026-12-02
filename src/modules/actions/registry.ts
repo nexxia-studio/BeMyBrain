@@ -1,12 +1,13 @@
 import { z } from "zod";
 
 import { bucketActions } from "@/modules/bucket/actions";
+import { clientsActions } from "@/modules/clients/actions";
 import { coreActions } from "@/modules/core/actions";
 import {
   shoppingActions,
   shoppingShareActions,
 } from "@/modules/shopping/actions";
-import { tasksActions } from "@/modules/tasks/actions";
+import { taskCategoryActions, tasksActions } from "@/modules/tasks/actions";
 import { wishlistActions } from "@/modules/wishlist/actions";
 
 import en from "../../../messages/en.json";
@@ -40,6 +41,8 @@ export function createRegistry(
 export const registry: ActionRegistry = createRegistry([
   ...coreActions,
   ...tasksActions,
+  ...taskCategoryActions,
+  ...clientsActions,
   ...shoppingActions,
   ...shoppingShareActions,
   ...wishlistActions,

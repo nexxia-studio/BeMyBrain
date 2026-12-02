@@ -243,6 +243,7 @@ describe("erreurs tasks", () => {
       "client_context_mismatch",
       "category_archived",
       "category_context_mismatch",
+      "context_required",
     ];
 
     expect(Object.keys(TASK_ERROR_MESSAGES).sort()).toEqual([...codes].sort());

@@ -63,7 +63,7 @@ export type TaskClient = {
 };
 
 /** Catégorie d'une tâche. */
-export type TaskCategoryRef = { id: string; name: string };
+export type TaskCategoryRef = { id: string; name: string; archived: boolean };
 
 export type Task = {
   id: string;
@@ -190,7 +190,7 @@ const clientRef = sql<TaskClient | null>`(
 
 // Catégorie de la tâche, même forme que clientRef.
 const categoryRef = sql<TaskCategoryRef | null>`(
-  select json_build_object('id', k.id, 'name', k.name)
+  select json_build_object('id', k.id, 'name', k.name, 'archived', k.archived_at is not null)
   from ${taskCategories} as k
   where k.workspace_id = tasks.workspace_id and k.id = tasks.category_id
 )`;

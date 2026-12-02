@@ -5,6 +5,10 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { createTestUserDb } from "../../../tests/factories/as-user";
 import {
+  deleteClientsFixture,
+  insertProContext,
+} from "../../../tests/factories/clients";
+import {
   createOwnerPool,
   deleteCoreFixture,
   insertCoreFixture,
@@ -16,10 +20,7 @@ import {
   insertTasksFixture,
   newTasksFixture,
 } from "../../../tests/factories/tasks";
-import {
-  errorTag,
-  rejectionTag,
-} from "../../../tests/factories/error-tag";
+import { errorTag, rejectionTag } from "../../../tests/factories/error-tag";
 import {
   deleteShoppingFixture,
   insertShoppingFixture,
@@ -141,6 +142,9 @@ beforeAll(async () => {
 
 afterAll(async () => {
   try {
+    // Tâches liées à un client ou une catégorie d'abord (FK), puis les clients et catégories, puis le noyau.
+    await deleteTasksOfWorkspaces();
+    await deleteClientsFixture(owner, f);
     await deleteListsFixture(owner, f);
     await deleteShoppingFixture(owner, f);
     await deleteCoreFixture(owner, f);
@@ -148,6 +152,18 @@ afterAll(async () => {
     await Promise.all([owner.end(), db.end()]);
   }
 });
+
+/** Relations, liens de tags et tâches des deux workspaces (ce que deleteCoreFixture fait, en amont des clients). */
+async function deleteTasksOfWorkspaces() {
+  const ids = [f.workspaceA, f.workspaceB];
+  await owner.query("delete from task_relations where workspace_id = any($1)", [
+    ids,
+  ]);
+  await owner.query("delete from task_tags where workspace_id = any($1)", [
+    ids,
+  ]);
+  await owner.query("delete from tasks where workspace_id = any($1)", [ids]);
+}
 
 function run(
   userId: string,
@@ -1232,5 +1248,440 @@ describe("registre d'actions : isolation des actions wishlist.*, bucket.* et cat
     expect(wish).toBe("category_not_found");
     expect(bucket).toBe("category_not_found");
     expect(await stateA()).toBe(before);
+  });
+});
+
+// Clients et catégories de tâches (todo-pro, tâche 10) : actions clients.*, tasks.*Category*, et client / category
+// par nom dans tasks.*. A : un client, une catégorie dans un espace Pro ; B : un client, une catégorie dans le
+// sien. Découpé par famille d'actions et par workspace visé, quelques appels par `it` (la base de la CI est
+// environ cinq fois plus lente). Aucun nom d'une des deux parties n'est lu par l'autre.
+
+const refs = {
+  proA: "",
+  proAName: "",
+  clientA: "",
+  clientAName: "",
+  catA: "",
+  catAName: "",
+  clientB: "",
+  clientBName: "",
+  catB: "",
+  catBName: "",
+};
+
+/** Clients et catégories d'un workspace, lus en propriétaire (hors RLS), triés : témoin « rien de changé ». */
+async function refsStateOf(workspaceId: string) {
+  const clients = await owner.query(
+    "select id, name, parent_id, context_id, archived_at from clients where workspace_id = $1 order by id",
+    [workspaceId],
+  );
+  const categories = await owner.query(
+    "select id, name, position, context_id, archived_at from task_categories where workspace_id = $1 order by id",
+    [workspaceId],
+  );
+  return { clients: clients.rows, categories: categories.rows };
+}
+
+const codeOf = (promise: Promise<unknown>) =>
+  promise.then(
+    () => "ok",
+    (error: unknown) => errorTag(error),
+  );
+
+// Posé après la fixture du noyau (les `beforeAll` s'exécutent dans l'ordre) : un client et une catégorie dans
+// A (espace Pro de plus) et dans B, par le propriétaire.
+beforeAll(async () => {
+  refs.proAName = `Pro-A-${f.run}`;
+  refs.proA = await insertProContext(owner, f.workspaceA, refs.proAName);
+  refs.clientAName = `client-A-${f.run}`;
+  refs.clientBName = `client-B-${f.run}`;
+  refs.catAName = `cat-A-${f.run}`;
+  refs.catBName = `cat-B-${f.run}`;
+  const insertClient = async (
+    workspace: string,
+    context: string,
+    name: string,
+  ) =>
+    (
+      await owner.query<{ id: string }>(
+        "insert into clients (workspace_id, context_id, name) values ($1, $2, $3) returning id",
+        [workspace, context, name],
+      )
+    ).rows[0]!.id;
+  const insertCategory = async (
+    workspace: string,
+    context: string,
+    name: string,
+  ) =>
+    (
+      await owner.query<{ id: string }>(
+        "insert into task_categories (workspace_id, context_id, name, position) values ($1, $2, $3, 0) returning id",
+        [workspace, context, name],
+      )
+    ).rows[0]!.id;
+  refs.clientA = await insertClient(f.workspaceA, refs.proA, refs.clientAName);
+  refs.clientB = await insertClient(f.workspaceB, f.contextB, refs.clientBName);
+  refs.catA = await insertCategory(f.workspaceA, refs.proA, refs.catAName);
+  refs.catB = await insertCategory(f.workspaceB, f.contextB, refs.catBName);
+});
+
+describe("registre d'actions : clients et catégories, lectures", () => {
+  it("session de A sur son workspace : voit son client et sa catégorie (témoin), rien de B", async () => {
+    const clients = (await run(f.userA, f.workspaceA, "clients.list", {})) as {
+      id: string;
+      context: string;
+    }[];
+    const categories = (await run(
+      f.userA,
+      f.workspaceA,
+      "tasks.listCategories",
+      {},
+    )) as { id: string; context: string }[];
+
+    expect(clients).toEqual([
+      expect.objectContaining({ id: refs.clientA, context: refs.proAName }),
+    ]);
+    expect(categories).toEqual([
+      expect.objectContaining({ id: refs.catA, context: refs.proAName }),
+    ]);
+    expect(JSON.stringify([clients, categories])).not.toContain(refs.clientB);
+    expect(JSON.stringify([clients, categories])).not.toContain(refs.catB);
+  });
+
+  it("session de A : clients.listRecent ne rend aucun client de B", async () => {
+    const recent = (await run(
+      f.userA,
+      f.workspaceA,
+      "clients.listRecent",
+      {},
+    )) as { id: string }[];
+
+    expect(ids(recent)).not.toContain(refs.clientB);
+  });
+
+  it("session de B sur le workspace de A : clients.list, clients.listRecent et tasks.listCategories ne rendent rien", async () => {
+    const seen = [
+      await run(f.userB, f.workspaceA, "clients.list", {
+        includeArchived: true,
+      }),
+      await run(f.userB, f.workspaceA, "clients.listRecent", {}),
+      await run(f.userB, f.workspaceA, "tasks.listCategories", {
+        includeArchived: true,
+      }),
+    ];
+
+    expect(seen).toEqual([[], [], []]);
+  });
+
+  it("session de A : le nom de l'espace de B ne désigne rien (context_not_found) pour clients.list et tasks.listCategories", async () => {
+    const codes = [
+      await codeOf(
+        run(f.userA, f.workspaceA, "clients.list", {
+          context: `ctx-B-${f.run}`,
+        }),
+      ),
+      await codeOf(
+        run(f.userA, f.workspaceA, "tasks.listCategories", {
+          context: `ctx-B-${f.run}`,
+        }),
+      ),
+    ];
+
+    expect(codes).toEqual(["context_not_found", "context_not_found"]);
+  });
+});
+
+describe("registre d'actions : clients et catégories, tasks.* par nom, session de A", () => {
+  it("tasks.create et tasks.update avec le client de B par son nom → client_not_found, rien d'écrit", async () => {
+    const before = [await stateOf(f.workspaceA), await stateOf(f.workspaceB)];
+
+    const codes = [
+      await codeOf(
+        run(f.userA, f.workspaceA, "tasks.create", {
+          title: "intrus",
+          client: refs.clientBName,
+        }),
+      ),
+      await codeOf(
+        run(f.userA, f.workspaceA, "tasks.update", {
+          taskId: t.taskA,
+          client: refs.clientBName,
+        }),
+      ),
+    ];
+
+    expect(codes).toEqual(["client_not_found", "client_not_found"]);
+    expect([await stateOf(f.workspaceA), await stateOf(f.workspaceB)]).toEqual(
+      before,
+    );
+  });
+
+  it("tasks.create avec la catégorie de B par son nom, dans l'espace Pro de A → category_not_found, rien d'écrit", async () => {
+    const before = await stateOf(f.workspaceA);
+
+    const code = await codeOf(
+      run(f.userA, f.workspaceA, "tasks.create", {
+        title: "intrus",
+        context: refs.proAName,
+        category: refs.catBName,
+      }),
+    );
+
+    expect(code).toBe("category_not_found");
+    expect(await stateOf(f.workspaceA)).toEqual(before);
+  });
+
+  it("tasks.list et tasks.listBoard avec le client ou la catégorie de B par leur nom → erreur, jamais un filtre ignoré", async () => {
+    const codes = [
+      await codeOf(
+        run(f.userA, f.workspaceA, "tasks.list", { client: refs.clientBName }),
+      ),
+      await codeOf(
+        run(f.userA, f.workspaceA, "tasks.list", { category: refs.catBName }),
+      ),
+      await codeOf(
+        run(f.userA, f.workspaceA, "tasks.listBoard", {
+          side: "pro",
+          client: refs.clientBName,
+        }),
+      ),
+      await codeOf(
+        run(f.userA, f.workspaceA, "tasks.listBoard", {
+          side: "pro",
+          category: refs.catBName,
+        }),
+      ),
+    ];
+
+    expect(codes).toEqual([
+      "client_not_found",
+      "category_not_found",
+      "client_not_found",
+      "category_not_found",
+    ]);
+  });
+});
+
+describe("registre d'actions : clients et catégories, écritures, session de A visant B", () => {
+  it("clients.update, clients.archive et clients.unarchive sur le client de B → client_not_found, B inchangé", async () => {
+    const before = await refsStateOf(f.workspaceB);
+
+    const codes = [
+      await codeOf(
+        run(f.userA, f.workspaceA, "clients.update", {
+          id: refs.clientB,
+          name: "intrus",
+        }),
+      ),
+      await codeOf(
+        run(f.userA, f.workspaceA, "clients.archive", { id: refs.clientB }),
+      ),
+      await codeOf(
+        run(f.userA, f.workspaceA, "clients.unarchive", { id: refs.clientB }),
+      ),
+    ];
+
+    expect(codes).toEqual([
+      "client_not_found",
+      "client_not_found",
+      "client_not_found",
+    ]);
+    expect(await refsStateOf(f.workspaceB)).toEqual(before);
+  });
+
+  it("clients.create avec le client de B pour parent, ou l'espace de B → client_not_found, context_not_found, B inchangé", async () => {
+    const before = [
+      await refsStateOf(f.workspaceA),
+      await refsStateOf(f.workspaceB),
+    ];
+
+    const codes = [
+      await codeOf(
+        run(f.userA, f.workspaceA, "clients.create", {
+          name: "intrus",
+          parent: refs.clientBName,
+        }),
+      ),
+      await codeOf(
+        run(f.userA, f.workspaceA, "clients.create", {
+          name: "intrus",
+          context: `ctx-B-${f.run}`,
+        }),
+      ),
+    ];
+
+    expect(codes).toEqual(["client_not_found", "context_not_found"]);
+    expect([
+      await refsStateOf(f.workspaceA),
+      await refsStateOf(f.workspaceB),
+    ]).toEqual(before);
+  });
+
+  it("tasks.saveCategory (renommage), moveCategory, archiveCategory, unarchiveCategory sur la catégorie de B → category_not_found, B inchangé", async () => {
+    const before = await refsStateOf(f.workspaceB);
+
+    const codes = [
+      await codeOf(
+        run(f.userA, f.workspaceA, "tasks.saveCategory", {
+          id: refs.catB,
+          name: "intrus",
+        }),
+      ),
+      await codeOf(
+        run(f.userA, f.workspaceA, "tasks.moveCategory", {
+          id: refs.catB,
+          direction: "down",
+        }),
+      ),
+      await codeOf(
+        run(f.userA, f.workspaceA, "tasks.archiveCategory", { id: refs.catB }),
+      ),
+      await codeOf(
+        run(f.userA, f.workspaceA, "tasks.unarchiveCategory", {
+          id: refs.catB,
+        }),
+      ),
+    ];
+
+    expect(codes).toEqual([
+      "category_not_found",
+      "category_not_found",
+      "category_not_found",
+      "category_not_found",
+    ]);
+    expect(await refsStateOf(f.workspaceB)).toEqual(before);
+  });
+
+  it("tasks.saveCategory (création) et tasks.createStarterCategories dans l'espace de B → context_not_found, B inchangé", async () => {
+    const before = await refsStateOf(f.workspaceB);
+
+    const codes = [
+      await codeOf(
+        run(f.userA, f.workspaceA, "tasks.saveCategory", {
+          context: `ctx-B-${f.run}`,
+          name: "intrus",
+        }),
+      ),
+      await codeOf(
+        run(f.userA, f.workspaceA, "tasks.createStarterCategories", {
+          context: `ctx-B-${f.run}`,
+        }),
+      ),
+    ];
+
+    expect(codes).toEqual(["context_not_found", "context_not_found"]);
+    expect(await refsStateOf(f.workspaceB)).toEqual(before);
+  });
+});
+
+describe("registre d'actions : clients et catégories, écritures, session de B sur le workspace de A", () => {
+  it("clients.update, clients.archive, clients.unarchive avec les identifiants de A → client_not_found, A inchangé", async () => {
+    const before = await refsStateOf(f.workspaceA);
+
+    const codes = [
+      await codeOf(
+        run(f.userB, f.workspaceA, "clients.update", {
+          id: refs.clientA,
+          name: "intrus",
+        }),
+      ),
+      await codeOf(
+        run(f.userB, f.workspaceA, "clients.archive", { id: refs.clientA }),
+      ),
+      await codeOf(
+        run(f.userB, f.workspaceA, "clients.unarchive", { id: refs.clientA }),
+      ),
+    ];
+
+    expect(codes).toEqual([
+      "client_not_found",
+      "client_not_found",
+      "client_not_found",
+    ]);
+    expect(await refsStateOf(f.workspaceA)).toEqual(before);
+  });
+
+  it("les actions de catégories avec les identifiants et l'espace de A → refusées, A inchangé", async () => {
+    const before = await refsStateOf(f.workspaceA);
+
+    const codes = [
+      await codeOf(
+        run(f.userB, f.workspaceA, "tasks.saveCategory", {
+          id: refs.catA,
+          name: "intrus",
+        }),
+      ),
+      await codeOf(
+        run(f.userB, f.workspaceA, "tasks.moveCategory", {
+          id: refs.catA,
+          direction: "down",
+        }),
+      ),
+      await codeOf(
+        run(f.userB, f.workspaceA, "tasks.archiveCategory", { id: refs.catA }),
+      ),
+      await codeOf(
+        run(f.userB, f.workspaceA, "tasks.saveCategory", {
+          context: refs.proAName,
+          name: "intrus",
+        }),
+      ),
+    ];
+
+    expect(codes).toEqual([
+      "category_not_found",
+      "category_not_found",
+      "category_not_found",
+      "context_not_found",
+    ]);
+    expect(await refsStateOf(f.workspaceA)).toEqual(before);
+  });
+});
+
+describe("registre d'actions : clients et catégories, bout en bout, session de A sur son workspace", () => {
+  it("clients.create range le client dans l'espace de A ; tasks.create par nom lui donne le côté Pro, son espace et la catégorie", async () => {
+    const created = (await run(f.userA, f.workspaceA, "clients.create", {
+      name: `neuf-A-${f.run}`,
+      context: refs.proAName,
+    })) as { id: string };
+    const task = (await run(f.userA, f.workspaceA, "tasks.create", {
+      title: "Corriger les balises",
+      client: `NEUF-a-${f.run}`,
+      category: refs.catAName,
+    })) as { id: string };
+
+    const { rows } = await owner.query(
+      "select workspace_id, side, context_id, client_id, category_id from tasks where id = $1",
+      [task.id],
+    );
+    expect(rows).toEqual([
+      {
+        workspace_id: f.workspaceA,
+        side: "pro",
+        context_id: refs.proA,
+        client_id: created.id,
+        category_id: refs.catA,
+      },
+    ]);
+  });
+
+  it("tasks.list filtré par le client et la catégorie de A, par leur nom, rend la tâche de A et aucune de B", async () => {
+    const list = (await run(f.userA, f.workspaceA, "tasks.list", {
+      client: `neuf-A-${f.run}`,
+      category: refs.catAName,
+    })) as { tasks: { id: string; title: string }[] };
+
+    expect(list.tasks.map((task) => task.title)).toEqual([
+      "Corriger les balises",
+    ]);
+    expect(ids(list.tasks)).not.toContain(t.taskB);
+  });
+
+  it("la même tâche, lue avec un client et une catégorie de B par leur nom, ne se voit pas : client_not_found", async () => {
+    const code = await codeOf(
+      run(f.userA, f.workspaceA, "tasks.list", { client: refs.clientBName }),
+    );
+
+    expect(code).toBe("client_not_found");
   });
 });
