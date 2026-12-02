@@ -289,7 +289,12 @@
       "category_private_context": "Categories only exist in a Work space.",
       "category_name_too_long": "A category name is limited to 40 characters.",
       "no_starter_categories": "This space has no default list. Add your categories one by one.",
-      "category_busy": "Another change touched these categories at the same time. Try again."
+      "category_busy": "Another change touched these categories at the same time. Try again.",
+      "client_not_found": "This client no longer exists. Reload the page.",
+      "client_archived": "This client is archived. Unarchive it or choose another one.",
+      "client_context_mismatch": "This client is not in the requested space. A client puts the task on the Work side, in its space.",
+      "category_archived": "This category is archived. Unarchive it or choose another one.",
+      "category_context_mismatch": "This category is not in the task's space. Choose a category of that space."
     },
     "picker": {
       "label": "Search for a task",

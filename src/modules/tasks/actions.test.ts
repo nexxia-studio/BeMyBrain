@@ -772,6 +772,11 @@ describe("actions tasks.* : messages d'erreur", () => {
       category_name_too_long: true,
       no_starter_categories: true,
       category_busy: true,
+      client_not_found: true,
+      client_archived: true,
+      client_context_mismatch: true,
+      category_archived: true,
+      category_context_mismatch: true,
     } satisfies Record<TaskErrorCode, true>) as TaskErrorCode[];
     const french = fr.tasks.errors as Record<string, string>;
     const english = en.tasks.errors as Record<string, string>;
