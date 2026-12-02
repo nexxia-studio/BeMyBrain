@@ -489,6 +489,15 @@
       },
       "due": "Due",
       "tags": "Tags",
+      "client": {
+        "label": "Client",
+        "followsParent": "Follows the parent task",
+        "archived": "{name} (archived)"
+      },
+      "category": {
+        "label": "Category",
+        "archived": "{name} (archived)"
+      },
       "updateFailed": "Change not saved. Try again.",
       "subtasks": {
         "title": "Subtasks",
