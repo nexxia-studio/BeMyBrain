@@ -40,7 +40,11 @@ export async function createStarterCategories(
   const space = await getCategoryContext(workspace, context, tx);
   if (!space) throw new TaskError("context_not_found");
   if (space.kind !== "pro") throw new TaskError("category_private_context");
-  const names = STARTER_CATEGORIES[nameKey(space.name.trim())];
+  const key = nameKey(space.name.trim());
+  // Object.hasOwn : un espace nommé « constructor » ne doit pas remonter au prototype.
+  const names = Object.hasOwn(STARTER_CATEGORIES, key)
+    ? STARTER_CATEGORIES[key]
+    : undefined;
   if (!names) throw new TaskError("no_starter_categories");
 
   // Sérialise deux appels simultanés : le second voit les catégories du premier.
