@@ -7,15 +7,15 @@
 - Mode sombre : bascule Clair / Sombre / Système dans **Réglages > Apparence** (cookie `NEXT_THEME` lu côté serveur, sans flash, aucune écriture en base). Thème clair inchangé (empreinte figée dans `tests/design/tokens.test.ts`). Validé sur iPhone par Antoine. Choix, contrastes AA et captures 390 px : `docs/features/mode-sombre/` (spec « Choix de nuit », `qa-report.md`, `captures/`).
 - Points non corrigés, notés dans `docs/features/mode-sombre/spec.md` (« Points non traités ») : P1 barre d'onglets qui laisse voir du texte derrière elle en clair (la corriger change le clair), état vide « À planifier » du kanban, lanceur d'ajout différent entre Courses et Wishlist/Bucket ; P2 relief du verre en sombre, un seul aplat indigo par écran sur la Wishlist, icônes d'onglets To-do et Listes trop proches, icônes de priorité de la Wishlist minuscules, date mm/dd/yyyy sur Bucket, connexion en sombre, anneau de focus du détail.
 - CI e2e (#31, fusionnée) : suite complète en 4 parties à répartition fixe par fichier (`scripts/ci/e2e-parts.json`, méthode de mise à jour dans l'en-tête de `scripts/ci/e2e-parts.mjs`). Dernier run vert : part la plus longue 35 min, kanban 18 min. Cache Playwright en place, mais « Installer Chromium » prend encore environ 5 min malgré lui (paquets système apt ?). Création de branche Neon : 422 réessayé 10 min (plafond de 10 branches, `docs/gotchas.md`). `test.fixme` sur le scénario 2 du kanban.
-- Migrations : `dev` à niveau ; `test` à 0015, 0016 absente (`pnpm db:migrate:test` permis, à la main d'Antoine).
+- Migrations : `dev` et `test` à niveau (0016 appliquée sur `test` par Antoine le 2026-12-01, vérifié dans Neon : 17 migrations, tables `list_categories`, `wishlist_items`, `bucket_items`).
 
 ## Prochaine étape
-BRAIN-102 : réparer les tests de `e2e/todo-kanban.spec.ts` (quatre échouaient à chaque tentative : « priorité seule », scénario 7, « @desktop scénario 3 », scénario 2 filtre d'espace côté Pro), puis retirer la ligne `test.describe.configure({ retries: 0 })` du fichier et le `test.fixme` du scénario 2. Ensuite : chercher pourquoi Chromium reste à environ 5 min malgré le cache ; `listes-partage.spec.ts` est instable (BRAIN-107).
+BRAIN-102 : réparer les tests de `e2e/todo-kanban.spec.ts` (quatre échouaient dans des runs précédents : « priorité seule », scénario 7, « @desktop scénario 3 », scénario 2 filtre d'espace côté Pro ; ils sont passés au dernier run complet, sans nouvelle tentative : ils dépendent de l'ordre des tests et de l'état du compte e2e, ce n'est pas un bug de l'app), puis retirer la ligne `test.describe.configure({ retries: 0 })` du fichier et le `test.fixme` du scénario 2. Ensuite : chercher pourquoi Chromium reste à environ 5 min malgré le cache ; `listes-partage.spec.ts` est instable (BRAIN-107).
 
 **Reprise** : `/clear`, puis : « Lis docs/handoff.md. Dis-moi où en est BRAIN-102 (kanban) ; ne fusionne rien et ne lance aucune migration. »
 
 ## Règles et tests rouges
-- `pnpm db:migrate:test` permis ; à la main d'Antoine, hôte vérifié avant. Tant qu'il n'est pas joué, les tests de base de 0016 sont rouges en local.
+- `pnpm db:migrate:test` permis ; à la main d'Antoine, hôte vérifié avant.
 - Hors PR : BRAIN-52 (`e2e/todo-aujourdhui.spec.ts`), `pnpm lint` (`qa-screenshots/`), BRAIN-98 (e2e « saisie en bas et bulle au-dessus », desktop, instable), BRAIN-107 (`e2e/listes-partage.spec.ts:404`, nettoyage en échec dans la part 1 seulement ; l'ancien jeton ne lit ni n'écrit, preuve dans la PR #31).
 
 ## Questions ouvertes
