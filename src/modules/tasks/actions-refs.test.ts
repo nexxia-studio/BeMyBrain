@@ -275,6 +275,15 @@ describe("tasks.list et tasks.listBoard : filtres par nom", () => {
     });
   });
 
+  it('seule la valeur exacte "none" est « aucun » : « None » est un nom de client', async () => {
+    findClientByName.mockResolvedValue(null);
+
+    const attempt = run("tasks.list", { client: "None" });
+
+    await expect(attempt).rejects.toMatchObject({ code: "client_not_found" });
+    expect(findClientByName).toHaveBeenCalledWith(WORKSPACE, "None", tx);
+  });
+
   it("un nom de client introuvable est une erreur, jamais un filtre ignoré", async () => {
     findClientByName.mockResolvedValue(null);
 

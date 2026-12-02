@@ -58,7 +58,7 @@ export const CLIENTS_ERROR_MESSAGES: Record<ClientsErrorCode, string> = {
   client_private_context:
     "Clients only exist in a Pro space. Choose a Pro space.",
   context_not_found:
-    "No space has this name. List the spaces and use one of their names exactly as listed.",
+    "No Pro space has this name. List the spaces and use the name of a Pro space exactly as listed.",
   client_busy:
     "Another change touched these clients at the same time. Try again.",
 };
