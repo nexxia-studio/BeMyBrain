@@ -27,13 +27,13 @@ import {
 import {
   boardFilterSchema,
   contextNameSchema,
-  createTaskInputSchema,
+  createTaskActionSchema,
   listTasksFilterSchema,
   moveTaskInputSchema,
   setTaskParentInputSchema,
   taskIdSchema,
   taskRelationInputSchema,
-  updateTaskInputSchema,
+  updateTaskActionSchema,
 } from "./schemas";
 
 // Actions du module tasks (ADR-009), canaux web et assistant. Le workspace, l'utilisateur et l'origine
@@ -129,7 +129,7 @@ export const listTagsAction = defineAction({
 export const createTaskAction = defineAction({
   name: "tasks.create",
   description: "actions.tasks.create",
-  params: createTaskInputSchema,
+  params: createTaskActionSchema,
   access: "write",
   channels,
   run: (ctx, input) => createTask(ctx.workspaceId, input, ctx.origin, ctx.tx),
@@ -138,7 +138,7 @@ export const createTaskAction = defineAction({
 export const updateTaskAction = defineAction({
   name: "tasks.update",
   description: "actions.tasks.update",
-  params: updateTaskInputSchema,
+  params: updateTaskActionSchema,
   access: "write",
   channels,
   run: (ctx, input) => updateTask(ctx.workspaceId, input, ctx.tx),

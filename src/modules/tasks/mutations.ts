@@ -17,11 +17,11 @@ import type { UserTx } from "@/db/client";
 import { taskCategories } from "@/db/schema/clients";
 import { tags, taskRelations, tasks, taskTags } from "@/db/schema/tasks";
 import { actionOrigins, type ActionOrigin } from "@/modules/actions/types";
-import { pgCodeOf } from "@/modules/categories/errors";
 import { lockClient, type ClientRecord } from "@/modules/clients/queries";
 import { sideSchema, uuidSchema } from "@/modules/core/schemas";
 import type { Side } from "@/modules/core/sides";
 
+import { pgCodeOf } from "./categories";
 import { TaskError } from "./errors";
 import {
   findContextByName,
@@ -295,7 +295,7 @@ async function requireUsableCategory(
  * Traduit le refus d'une clé étrangère ou d'un CHECK de client ou de catégorie (23503, 23514) en code métier
  * fixe, sans le texte de Postgres. Les autres erreurs repartent telles quelles.
  */
-async function withRefErrors<T>(run: () => Promise<T>): Promise<T> {
+export async function withRefErrors<T>(run: () => Promise<T>): Promise<T> {
   try {
     return await run();
   } catch (error) {
@@ -612,6 +612,8 @@ export async function updateTask(
               : undefined,
           ),
         );
+      // Annonce seulement : l'écran dit « catégorie retirée » ; ne change rien à l'écriture. Vrai si au moins une
+      // tâche active de la famille portait une catégorie qui va être vidée (la parente garde celle fournie).
       categoryCleared = (cleared?.n ?? 0) > 0;
     }
     // Une seule instruction pour la famille (voir en tête du fichier).
