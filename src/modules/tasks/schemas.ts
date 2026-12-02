@@ -93,6 +93,7 @@ export const listTasksFilterSchema = z.strictObject({
     ),
   contextId: z
     .uuid()
+    .transform((value) => value.toLowerCase())
     .optional()
     .describe("Only tasks of this space (UUID). Omit for all spaces."),
   statusCategories: z
@@ -159,6 +160,7 @@ export const boardFilterSchema = z.strictObject({
   ),
   contextId: z
     .uuid()
+    .transform((value) => value.toLowerCase())
     .optional()
     .describe("Only tasks of this space (UUID). Omit for all spaces."),
   clientId: refFilter("client"),
