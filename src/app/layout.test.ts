@@ -34,6 +34,8 @@ vi.mock("next-intl", () => ({ NextIntlClientProvider: () => null }));
 
 import type { ReactElement } from "react";
 
+import { CspSectionGuard } from "@/components/csp/CspSectionGuard";
+
 import RootLayout, { generateViewport } from "./layout";
 
 describe("viewport de l'app", () => {
@@ -104,6 +106,32 @@ describe("marqueur de section sur <html>", () => {
     async (value) => {
       sectionHeader.value = value;
       expect((await htmlProps())["data-csp-section"]).toBeUndefined();
+    },
+  );
+});
+
+describe("garde-fou de section", () => {
+  async function bodyChildren(): Promise<unknown[]> {
+    const tree = (await RootLayout({ children: null })) as ReactElement;
+    const html = tree.props as { children: ReactElement[] };
+    const body = html.children.find((c) => c.type === "body") as ReactElement;
+    return [body.props as { children: unknown }].flatMap((b) =>
+      [b.children].flat(),
+    );
+  }
+  const hasGuard = (nodes: unknown[]) =>
+    nodes.some((n) => (n as ReactElement)?.type === CspSectionGuard);
+
+  it.each(["lists", "default"])("rendu avec la valeur valide %s", async (v) => {
+    sectionHeader.value = v;
+    expect(hasGuard(await bodyChildren())).toBe(true);
+  });
+
+  it.each([null, "", "Lists", "autre"])(
+    "non rendu sans en-tête ou pour la valeur %s",
+    async (v) => {
+      sectionHeader.value = v;
+      expect(hasGuard(await bodyChildren())).toBe(false);
     },
   );
 });

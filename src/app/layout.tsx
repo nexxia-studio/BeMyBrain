@@ -4,6 +4,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getTranslations } from "next-intl/server";
 import { cookies, headers } from "next/headers";
 
+import { CspSectionGuard } from "@/components/csp/CspSectionGuard";
 import { SignaturePrehideScript } from "@/components/signature/SignaturePrehideScript";
 import { CSP_SECTION_HEADER, parseCspSection } from "@/lib/csp-section";
 import {
@@ -95,6 +96,8 @@ export default async function RootLayout({
         <SignaturePrehideScript />
       </head>
       <body className="min-h-full flex flex-col">
+        {/* Sans section valide (page invitée, requête hors proxy) : aucun garde-fou. */}
+        {cspSection !== undefined && <CspSectionGuard />}
         <NextIntlClientProvider>{children}</NextIntlClientProvider>
       </body>
     </html>

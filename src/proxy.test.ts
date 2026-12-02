@@ -356,19 +356,7 @@ describe("politique de sécurité du contenu posée par le proxy", () => {
     const forRender = (response: Response) =>
       response.headers.get(`x-middleware-request-${CSP_SECTION_HEADER}`);
 
-    it("écrase une valeur `lists` forgée par le client sur une page ordinaire : `default`", async () => {
-      const response = await proxy(forgedRequest("/login", "lists"));
-
-      expect(forRender(response)).toBe("default");
-    });
-
-    it("écrase une valeur forgée par le client sur une URL à extension : `default`", async () => {
-      const response = await proxy(forgedRequest("/lists/x.png", "lists"));
-
-      expect(forRender(response)).toBe("default");
-    });
-
-    it("pose `lists` sur /lists/shopping connecté, et `default` si le client forge `default`", async () => {
+    const stubValidSession = () =>
       vi.stubGlobal(
         "fetch",
         vi.fn(async () =>
@@ -390,11 +378,36 @@ describe("politique de sécurité du contenu posée par le proxy", () => {
         ),
       );
 
+    it("écrase une valeur `lists` forgée par le client sur une page ordinaire : `default`", async () => {
+      const response = await proxy(forgedRequest("/login", "lists"));
+
+      expect(forRender(response)).toBe("default");
+    });
+
+    it("écrase une valeur forgée par le client sur une URL à extension : `default`", async () => {
+      const response = await proxy(forgedRequest("/lists/x.png", "lists"));
+
+      expect(forRender(response)).toBe("default");
+    });
+
+    it("pose `lists` sur /lists/shopping connecté, et `default` si le client forge `default`", async () => {
+      stubValidSession();
+
       const response = await proxy(
         forgedRequest("/lists/shopping", "default", `${SESSION_COOKIE}=opaque`),
       );
 
       expect(forRender(response)).toBe("lists");
+    });
+
+    it("écrase `lists` forgé sur /dashboard avec une session valide : `default`", async () => {
+      stubValidSession();
+
+      const response = await proxy(
+        forgedRequest("/dashboard", "lists", `${SESSION_COOKIE}=opaque`),
+      );
+
+      expect(forRender(response)).toBe("default");
     });
 
     it("retire une valeur forgée sur la page invitée /l/<jeton>", async () => {

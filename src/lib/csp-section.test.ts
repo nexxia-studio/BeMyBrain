@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   CSP_SECTION_HEADER,
   cspSection,
+  documentSectionMismatch,
   parseCspSection,
 } from "./csp-section";
 
@@ -64,5 +65,23 @@ describe("parseCspSection", () => {
 
   it("l'en-tête interne a un nom fixe", () => {
     expect(CSP_SECTION_HEADER).toBe("x-bmb-csp-section");
+  });
+});
+
+describe("documentSectionMismatch", () => {
+  it.each([
+    ["lists", "/lists/shopping", false],
+    ["default", "/dashboard", false],
+    ["default", "/lists/shopping", true],
+    ["lists", "/dashboard", true],
+    ["default", "/lists/x.y", false],
+    ["default", "/lists/%2e", false],
+    [undefined, "/dashboard", true],
+    [undefined, "/lists/shopping", true],
+    ["", "/dashboard", true],
+    ["Lists", "/lists/shopping", true],
+    ["autre", "/dashboard", true],
+  ])("document %s sur %s : écart %s", (documentSection, path, expected) => {
+    expect(documentSectionMismatch(documentSection, path)).toBe(expected);
   });
 });

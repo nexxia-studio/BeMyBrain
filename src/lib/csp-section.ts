@@ -22,3 +22,13 @@ export function parseCspSection(
 ): CspSection | undefined {
   return value === "lists" || value === "default" ? value : undefined;
 }
+
+// Vrai si le document ne peut pas servir ce chemin : marqueur absent ou inconnu, ou section différente.
+// Le chemin est celui de usePathname(), passé tel quel (jamais décodé).
+export function documentSectionMismatch(
+  documentSection: string | null | undefined,
+  pathname: string,
+): boolean {
+  const parsed = parseCspSection(documentSection);
+  return parsed === undefined || parsed !== cspSection(pathname);
+}
