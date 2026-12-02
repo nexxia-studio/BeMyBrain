@@ -107,6 +107,17 @@ describe("pastille Client", () => {
     ).toBeTruthy();
   });
 
+  it("« Gérer les clients » en bas du menu mène aux Réglages", async () => {
+    renderChip();
+    await open();
+
+    expect(
+      screen
+        .getByRole("link", { name: "Gérer les clients" })
+        .getAttribute("href"),
+    ).toBe("/settings/clients");
+  });
+
   it("« Aucun » retire le client", async () => {
     const { onChange } = renderChip({ value: GEMOLOGY });
     await open();
