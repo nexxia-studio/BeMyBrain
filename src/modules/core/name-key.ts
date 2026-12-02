@@ -1,9 +1,12 @@
 // Comparaison de noms (clients, catégories), sans zod ni React : importable par un composant client.
 // Même règle que la colonne SQL `clients.name_key` :
-// lower(regexp_replace(normalize(name, NFD), '[̀-ͯ]', '', 'g')).
+// lower(regexp_replace(normalize(name, NFD), '[\u0300-\u036f]', '', 'g')).
 // L'ordre compte : NFD, retrait des marques, puis minuscules (İstanbul → istanbul).
 export function nameKey(value: string): string {
-  return value.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
 }
 
 // nameKey sans espaces ni ponctuation.
@@ -13,18 +16,19 @@ export function compactKey(value: string): string {
 
 export type NameMatch = "exact" | "prefix";
 
-// exact : même clé ; prefix : préfixe du nom entier, d'un de ses mots ou de sa forme compacte.
+// exact : même clé ou même forme compacte ; prefix : préfixe du nom entier, d'un de ses mots ou de sa forme compacte.
 export function matchName(query: string, name: string): NameMatch | null {
   const q = nameKey(query).trim();
   if (q === "") return null;
   const key = nameKey(name).trim();
   if (q === key) return "exact";
+  const compactQuery = compactKey(query);
+  if (compactQuery !== "" && compactQuery === compactKey(name)) return "exact";
   if (key.startsWith(q)) return "prefix";
   if (
     key.split(/[\s\p{P}]+/u).some((word) => word !== "" && word.startsWith(q))
   )
     return "prefix";
-  const compactQuery = compactKey(query);
   if (compactQuery !== "" && compactKey(name).startsWith(compactQuery))
     return "prefix";
   return null;

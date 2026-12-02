@@ -55,7 +55,7 @@ describe("matchName", () => {
     expect(matchName("cosm", "HElo Cosmetics")).toBe("prefix");
   });
   it("modifssite trouve Modifs site", () => {
-    expect(matchName("modifssite", "Modifs site")).not.toBeNull();
+    expect(matchName("modifssite", "Modifs site")).toBe("exact");
   });
   it("Ouate est exacte et préfixe de Ouate France", () => {
     expect(matchName("Ouate", "Ouate")).toBe("exact");
@@ -81,6 +81,16 @@ describe("rankMatches", () => {
       "e",
       "c",
       "a",
+    ]);
+  });
+  it("une forme compacte égale passe devant un récent", () => {
+    const list = [
+      { id: "r", name: "Modifs site web" },
+      { id: "x", name: "Modifs site" },
+    ];
+    expect(rankMatches("modifssite", list, ["r"]).map((i) => i.id)).toEqual([
+      "x",
+      "r",
     ]);
   });
   it("sans recherche utile, rien", () => {
