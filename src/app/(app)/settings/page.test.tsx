@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { createTranslator, NextIntlClientProvider } from "next-intl";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -120,5 +120,22 @@ describe("page Réglages", () => {
       (screen.getByRole("radio", { name: "Système" }) as HTMLInputElement)
         .checked,
     ).toBe(true);
+  });
+
+  it("propose la section To-do Pro avec les liens vers Clients et Catégories", async () => {
+    await renderPage();
+
+    const section = screen.getByRole("region", { name: "To-do Pro" });
+
+    expect(
+      within(section)
+        .getByRole("link", { name: "Clients" })
+        .getAttribute("href"),
+    ).toBe("/settings/clients");
+    expect(
+      within(section)
+        .getByRole("link", { name: "Catégories" })
+        .getAttribute("href"),
+    ).toBe("/settings/categories");
   });
 });

@@ -165,6 +165,12 @@
       "dark": "Dark",
       "system": "System"
     },
+    "todoPro": {
+      "title": "To-do Pro",
+      "description": "Manage the clients and categories of your Pro spaces.",
+      "clients": "Clients",
+      "categories": "Categories"
+    },
     "account": {
       "title": "Account"
     }
@@ -174,14 +180,22 @@
       "listContexts": "List the spaces (clients, projects, areas of life) of one side: private (personal life) or pro (work). Use it to get the exact space names before filtering or filing tasks by space. Returns each space with its id, name, side and position.",
       "setLocale": "Switch the app interface language to French or English. Use it only when the user asks to change the language of the app. Returns the language now applied."
     },
+    "clients": {
+      "list": "List the clients of the workspace, brands grouped under their parent client, ordered by name. Use it to find a client name before creating or filtering tasks by client. Returns each client with id, name, context (space name), parentId, parentName, brandCount (active brands) and archived; archived clients are left out unless includeArchived is true.",
+      "listRecent": "List the five clients whose active tasks were created most recently. Use it to suggest clients for a new task. Returns each client with id, name, context (space name), parentId and archived.",
+      "create": "Create a client in a Pro space, or a brand under a parent client. Use it when the user adds a client from the app; the name is unique in the workspace. Returns the created client, or an error among invalid_params, name_too_long, client_name_taken (with the id of the archived client when the name belongs to one: unarchive it with clients.unarchive and that id), client_not_found, client_depth, client_context_mismatch, client_parent_archived, client_private_context and context_not_found.",
+      "update": "Rename a client, give it a new parent client, or detach it from its parent with parent null. Use it to edit a client from the app. Returns the updated client, or an error such as client_not_found, client_name_taken, client_depth, client_context_mismatch or client_parent_archived.",
+      "archive": "Archive a client; its active brands are archived with it. Use it when a client is no longer worked on. Returns the archived client, or the error client_not_found.",
+      "unarchive": "Unarchive a client, with the brands archived at the same time as it. Use it to bring back an archived client, for instance after client_name_taken or client_archived. Returns the client, or an error among client_not_found and client_parent_archived (unarchive the parent first)."
+    },
     "tasks": {
-      "list": "List active tasks, subtasks included unless topLevelOnly is true, filtered by side, space name, status categories, tag, latest due date or text in the title. Completed and canceled tasks are excluded unless requested. Use it to find tasks and their ids, or with side, query and topLevelOnly to pick a parent task. Returns the tasks sorted by due date then priority, and truncated: true when more tasks match than the limit.",
+      "list": "List active tasks, subtasks included unless topLevelOnly is true, filtered by side, space name, status categories, tag, latest due date or text in the title. Completed and canceled tasks are excluded unless requested. Use it to find tasks and their ids, or with side, query and topLevelOnly to pick a parent task. Returns the tasks sorted by due date then priority, and truncated: true when more tasks match than the limit. The client and category filters take an exact name (a parent client includes its brands) or \"none\" for tasks without; an unknown or archived name is an error (client_not_found, category_not_found, client_archived, category_archived), never ignored. Each task carries its client (id, name, parentName, archived) and its category (id, name, archived).",
       "get": "Get one active task by its id, with its notes, tags, active subtasks, relations (blocks, blockedBy and related: the other tasks, active and on the same side) and blocked (true when the task is open and an open task blocks it). Use it to see the current state of a task before changing it. Returns the task, or the error not_found when it does not exist or is in the trash.",
       "listDueToday": "List the open tasks that are overdue or due today in the user time zone, on both sides, subtasks included. Use it to answer what needs to be done today. Returns the tasks sorted by due date, due time and priority.",
       "listTrash": "List the tasks in the trash, subtasks included, most recently trashed first. Use it to find a task to restore. Returns each task with the time it was moved to the trash.",
       "listTags": "List all tag names of the workspace. Use it to reuse an existing tag instead of creating a near duplicate. Returns each tag with its id and name.",
-      "create": "Create a task, or a subtask of a top-level task with parentId. Use it when the user wants to note something to do. A top-level task needs a side or a space name; a subtask takes the side and space of its parent, and its priority unless a priority is given (0 included); tags are not inherited and later priority changes are not propagated. Unknown tag names are created. Returns the created task with its tags.",
-      "update": "Change the title, notes, side, space, status category, priority, due date or due time of an active task. Use it to edit an existing task; add or remove tags by name with addTags and removeTags, other tags are kept. The side and space of a subtask follow its parent and cannot be changed. Returns the updated task.",
+      "create": "Create a task, or a subtask of a top-level task with parentId. Use it when the user wants to note something to do. A top-level task needs a side or a space name; a subtask takes the side and space of its parent, and its priority unless a priority is given (0 included); tags are not inherited and later priority changes are not propagated. Unknown tag names are created. Returns the created task with its tags. Set a client and a category by their exact name: the client puts the task on the pro side, in the space of the client, and the category is looked up in the space of the task (context_required when the task has no space). An unknown or archived name is an error (client_not_found, client_archived, category_not_found, category_archived).",
+      "update": "Change the title, notes, side, space, status category, priority, due date or due time of an active task. Use it to edit an existing task; add or remove tags by name with addTags and removeTags, other tags are kept. The side and space of a subtask follow its parent and cannot be changed. Returns the updated task. Set or remove (null) the client and the category by their exact name; a client of another space moves the task and its subtasks to that space, clears their categories and the result carries categoryCleared: true. Changing the space without client or category clears both.",
       "complete": "Mark an active task as completed. Use it when the user says a task is done. Its subtasks keep their status. Returns the updated task.",
       "moveToTrash": "Move an active task to the trash, together with its active subtasks. Use it when the user wants to remove a task; nothing is deleted and tasks.restore brings it back. Returns the task id and the number of subtasks moved with it.",
       "restore": "Restore a task from the trash, with the subtasks moved to the trash at the same time. Use it to bring back a task removed by mistake. A subtask whose parent is in the trash cannot be restored alone. Returns the restored task.",
@@ -189,7 +203,13 @@
       "setParent": "Attach an active task to a parent task, move it to another parent, or detach it with parentId null so that it becomes a top-level task again. Use it to turn a task into a subtask or back: only one level is allowed, the parent must be an active top-level task on the same side (private or pro), and the task keeps its status, position, priority, tags and relations. The task takes the space of the parent and loses its space when the parent has none; detaching does not give it back. Returns the updated task, or the error not_found when the task or the parent does not exist or when the task is in the trash; refused when parentId equals taskId (invalid_params), when the task has active subtasks (has_subtasks: detach them first), when it has no active subtask but subtasks in the trash (has_trashed_subtasks: the trash cannot be emptied, so restore each one with tasks.restore, then detach it with parentId null; tasks.listTrash lists them), or when the parent is itself a subtask (subtask_depth), on the other side (cross_side_parent) or in the trash (parent_in_trash).",
       "addRelation": "Link two active tasks on the same side (private or pro), subtasks included. Use it to record that a task blocks another or that two tasks are related: kind is read from taskId to otherTaskId, so blocks means taskId blocks otherTaskId, blocked_by means taskId is blocked by otherTaskId, and related is symmetric. Returns the task taskId with its relations, unchanged and without error when the relation already exists, or the error not_found when one of the two tasks does not exist or is in the trash; refused when otherTaskId equals taskId (invalid_params), when the two tasks are on different sides (cross_side_relation) or when the opposite blocking relation already exists (relation_conflict).",
       "removeRelation": "Remove a relation between two active tasks, described like in tasks.addRelation (blocked_by from A to B removes B blocks A). Use it when a task no longer blocks another or is no longer related to it. Returns the task taskId with its remaining relations, or the error not_found when the relation does not exist or when one of the two tasks is in the trash: restore that task with tasks.restore first, then remove the relation.",
-      "listBoard": "Get the board of one side (private or pro): one column per status category, in board order (backlog, unstarted, started, completed, canceled). Use it to see tasks by status or to find the neighbouring cards before tasks.move; a subtask is a card of its own unless includeSubtasks is false, and hideCompletedSubtasks leaves completed subtasks out. Returns each column with its tasks in display order, its total and truncated: true when it holds more tasks than returned; open columns return up to 200 cards in manual order, completed and canceled the 20 most recently closed unless completedLimit or canceledLimit says otherwise."
+      "listBoard": "Get the board of one side (private or pro): one column per status category, in board order (backlog, unstarted, started, completed, canceled). Use it to see tasks by status or to find the neighbouring cards before tasks.move; a subtask is a card of its own unless includeSubtasks is false, and hideCompletedSubtasks leaves completed subtasks out. Returns each column with its tasks in display order, its total and truncated: true when it holds more tasks than returned; open columns return up to 200 cards in manual order, completed and canceled the 20 most recently closed unless completedLimit or canceledLimit says otherwise. The client and category filters take an exact name (a parent client includes its brands) or \"none\"; an unknown or archived name is an error, never ignored. Each card carries its client (id, name, parentName, archived) and its category (id, name, archived).",
+      "listCategories": "List the task categories of one Pro space, or of all Pro spaces, in display order. Use it to find a category name before creating or filtering tasks by category. Returns each category with id, context (space name), name, position and archived; archived categories are left out unless includeArchived is true.",
+      "saveCategory": "Create a task category at the end of the list of a Pro space, or rename one. Use it when the user manages categories from the app. Returns the category, or an error such as category_name_taken (with the id of the archived category when the name belongs to one: unarchive it with tasks.unarchiveCategory and that id), category_name_too_long, category_private_context, category_not_found or context_not_found.",
+      "moveCategory": "Move a task category up or down in the list of its space. Use it to reorder categories. Returns the category (unchanged at the end of the list), or the error category_not_found.",
+      "archiveCategory": "Archive a task category: it stays on its tasks but is no longer offered. Use it to retire a category. Returns the category, or the error category_not_found.",
+      "unarchiveCategory": "Unarchive a task category; it takes back its place in the list. Use it to bring back an archived category. Returns the category, or the error category_not_found.",
+      "createStarterCategories": "Create the default categories of a Pro space that has none yet. Use it from the empty categories screen. Returns the created categories, an empty list when the space already has a category (nothing is done, no error), or an error such as no_starter_categories or context_not_found."
     },
     "shopping": {
       "listItems": "Get the shopping list grouped by aisle, checked items last in each aisle. Use it to see what is on the list and to get item ids before checking or changing an item. Returns the list id (null if the list was never created), its name, its rev and the non-empty aisles with their items (id, label, aisleKey, checkedAt, addedByGuest).",
@@ -248,6 +268,10 @@
       "openTodoKeywords": "tasks list to-do todo",
       "openTrash": "Trash",
       "openTrashKeywords": "tasks deleted restore",
+      "manageClients": "Manage clients",
+      "manageClientsKeywords": "clients brands projects settings",
+      "manageCategories": "Manage categories",
+      "manageCategoriesKeywords": "categories tasks order settings",
       "switchLocale": {
         "fr": "Switch to French",
         "en": "Switch to English"
@@ -283,7 +307,19 @@
       "has_trashed_subtasks": "This task has a subtask in the trash. Restore it, then detach it: the trash cannot be emptied.",
       "cross_side_parent": "The parent task is on the other side. Pick a parent on the same side.",
       "cross_side_relation": "These two tasks are not on the same side (Personal, Work). Pick a task on the same side.",
-      "relation_conflict": "A blocking relation already exists the other way round between these two tasks: a task cannot block the one that blocks it. Remove it first."
+      "relation_conflict": "A blocking relation already exists the other way round between these two tasks: a task cannot block the one that blocks it. Remove it first.",
+      "category_not_found": "This category no longer exists. Reload the page.",
+      "category_name_taken": "A category in this space already has this name.",
+      "category_private_context": "Categories only exist in a Work space.",
+      "category_name_too_long": "A category name is limited to 40 characters.",
+      "no_starter_categories": "This space has no default list. Add your categories one by one.",
+      "category_busy": "Another change touched these categories at the same time. Try again.",
+      "client_not_found": "This client no longer exists. Reload the page.",
+      "client_archived": "This client is archived. Unarchive it or choose another one.",
+      "client_context_mismatch": "This client is not in the requested space. A client puts the task on the Work side, in its space.",
+      "category_archived": "This category is archived. Unarchive it or choose another one.",
+      "category_context_mismatch": "This category is not in the task's space. Choose a category of that space.",
+      "context_required": "The space is needed to find this category."
     },
     "picker": {
       "label": "Search for a task",
@@ -327,6 +363,36 @@
         "loading": "Loading tags…",
         "loadFailed": "Tags not loaded. You can create some.",
         "limit": "{max} tags at most."
+      },
+      "client": {
+        "label": "Client",
+        "none": "None",
+        "menuLabel": "Client: {current}",
+        "search": "Search for a client",
+        "recent": "Recent",
+        "create": "Create client “{name}” in {space}",
+        "createFailed": "Client not created. Try again.",
+        "loading": "Loading clients…",
+        "loadFailed": "Clients not loaded. You can create one.",
+        "noMatch": "No client “{name}”",
+        "manage": "Manage clients"
+      },
+      "category": {
+        "label": "Category",
+        "none": "None",
+        "menuLabel": "Category: {current}",
+        "search": "Search for a category",
+        "create": "Create category “{name}” in {space}",
+        "createFailed": "Category not created. Try again.",
+        "loading": "Loading categories…",
+        "loadFailed": "Categories not loaded. You can create one.",
+        "noMatch": "No category “{name}”",
+        "manage": "Manage categories"
+      },
+      "notice": {
+        "proSpace": "Task on the Pro side · {space}",
+        "categoryRemoved": "Category removed: it belongs to {space}",
+        "clientRemoved": "Client removed: it belongs to {space}"
       }
     },
     "view": {
@@ -373,6 +439,8 @@
       "subtasks": "{done, plural, one {# subtask done} other {# subtasks done}} out of {total}",
       "parent": "Subtask of",
       "tags": "Tags",
+      "client": "Client",
+      "category": "Category",
       "empty": "Nothing to do on this side. Jot down what's on your mind so you can stop thinking about it.",
       "add": "Add a task",
       "emptyFiltered": "Nothing in this space",
@@ -385,6 +453,32 @@
         "title": "Tasks unavailable",
         "body": "The list couldn't be loaded. Try again in a moment.",
         "retry": "Try again"
+      }
+    },
+    "filters": {
+      "client": {
+        "label": "Client",
+        "menuLabel": "Client: {current}",
+        "all": "All",
+        "none": "No client",
+        "manage": "Manage clients"
+      },
+      "category": {
+        "label": "Category",
+        "menuLabel": "Category: {current}",
+        "all": "All",
+        "none": "No category",
+        "manage": "Manage categories"
+      },
+      "active": "Active filters",
+      "remove": "Remove filter {name}",
+      "empty": {
+        "client": "Nothing for {name}",
+        "clientNone": "Nothing without a client",
+        "category": "Nothing in the category {name}",
+        "categoryNone": "Nothing without a category",
+        "allClients": "See all clients",
+        "allCategories": "See all categories"
       }
     },
     "detail": {
@@ -425,6 +519,15 @@
       },
       "due": "Due",
       "tags": "Tags",
+      "client": {
+        "label": "Client",
+        "followsParent": "Follows the parent task",
+        "archived": "{name} (archived)"
+      },
+      "category": {
+        "label": "Category",
+        "archived": "{name} (archived)"
+      },
       "updateFailed": "Change not saved. Try again.",
       "subtasks": {
         "title": "Subtasks",
@@ -465,6 +568,84 @@
     "card": {
       "subtasksOpen": "{count} open",
       "subtasksOpenLabel": "{done, plural, one {# subtask done} other {# subtasks done}} out of {total}, {open} still open"
+    }
+  },
+  "taskCategories": {
+    "title": "Categories",
+    "loading": "Loading categories",
+    "error": {
+      "title": "Categories unavailable",
+      "body": "The categories could not be loaded. Your tasks are safe.",
+      "retry": "Try again"
+    },
+    "spacesLabel": "Space",
+    "archivedToggle": "Archived",
+    "add": "Add a category",
+    "starter": "Create the starter categories",
+    "empty": "No categories in {space}",
+    "emptyActive": "No active categories in {space}",
+    "noSpaces": "No Pro space yet.",
+    "archivedMark": "archived",
+    "listLabel": "Categories of {space}",
+    "notSaved": "Not saved. Try again.",
+    "menu": {
+      "trigger": "Actions for “{name}”",
+      "moveUp": "Move up",
+      "moveDown": "Move down",
+      "archive": "Archive",
+      "unarchive": "Unarchive"
+    },
+    "sheet": {
+      "createTitle": "New category",
+      "editTitle": "Rename category",
+      "inSpace": "Space: {space}",
+      "nameLabel": "Name",
+      "create": "Create",
+      "save": "Save",
+      "unarchive": "Unarchive {name}"
+    }
+  },
+  "clients": {
+    "title": "Clients",
+    "loading": "Loading clients",
+    "error": {
+      "title": "Clients unavailable",
+      "body": "The clients could not be loaded. Your tasks are safe.",
+      "retry": "Try again"
+    },
+    "archivedToggle": "Archived",
+    "add": "Add a client",
+    "empty": "No clients in {space}",
+    "noSpaces": "No Pro space yet.",
+    "openTasks": "{count, plural, =0 {No open tasks} one {# open task} other {# open tasks}}",
+    "archivedMark": "archived",
+    "brandsLabel": "Brands of {name}",
+    "sheet": {
+      "createTitle": "New client",
+      "editTitle": "Edit client",
+      "inSpace": "Space: {space}",
+      "nameLabel": "Name",
+      "parentLabel": "Parent client",
+      "parentNone": "None",
+      "parentHasBrands": "This client has brands: it cannot become a brand.",
+      "create": "Create",
+      "save": "Save",
+      "archive": "Archive",
+      "archiveWithBrands": "{count, plural, one {Archiving this client also archives its brand.} other {Archiving this client also archives its # brands.}}",
+      "unarchive": "Unarchive {name}",
+      "notSaved": "Not saved. Try again."
+    },
+    "errors": {
+      "invalid_params": "Invalid data. Check what you entered.",
+      "name_too_long": "A client name is limited to 80 characters.",
+      "client_not_found": "This client no longer exists. Reload the page.",
+      "client_name_taken": "A client already has this name.",
+      "client_depth": "A brand cannot have brands. Choose a parent that is not a brand itself.",
+      "client_context_mismatch": "A brand is always in the space of its parent.",
+      "client_parent_archived": "The parent client is archived. Unarchive it first.",
+      "client_private_context": "Clients only exist in a Work space.",
+      "context_not_found": "Space not found.",
+      "client_busy": "Another change touched these clients at the same time. Try again."
     }
   },
   "trash": {

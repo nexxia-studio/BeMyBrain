@@ -68,6 +68,7 @@ import {
   TASK_LIST_MAX_LIMIT,
 } from "@/modules/tasks/sides";
 
+import { type EmptyFilter, EMPTY_FILTER_LINK_CLASSES } from "./empty-filter";
 import { ShowAllSpacesButton } from "./ShowAllSpacesButton";
 import { TaskCard } from "./TaskCard";
 
@@ -130,6 +131,8 @@ type TaskBoardProps = {
   filtered: boolean;
   /** Périmètre lu (côté, espace, options de sous-tâches) : une carte gardée de mémoire ne vaut que pour lui. */
   scopeKey: string;
+  /** Filtre client ou catégorie actif : message du tableau vide et lien qui le retire (prime sur l'espace). */
+  emptyFilter?: EmptyFilter | null;
 };
 
 export function TaskBoard({
@@ -142,6 +145,7 @@ export function TaskBoard({
   side,
   filtered,
   scopeKey,
+  emptyFilter = null,
 }: TaskBoardProps) {
   const t = useTranslations("tasks.board");
   const tList = useTranslations("tasks.list");
@@ -349,7 +353,19 @@ export function TaskBoard({
       <div className="relative" aria-busy={pendingCount > 0}>
         {boardEmpty && (
           <div className="mb-3 flex flex-col items-start gap-3 sm:flex-row sm:items-center">
-            {filtered ? (
+            {emptyFilter ? (
+              <>
+                <p className="max-w-prose text-body text-foreground">
+                  {emptyFilter.text}
+                </p>
+                <Link
+                  href={emptyFilter.href}
+                  className={EMPTY_FILTER_LINK_CLASSES}
+                >
+                  {emptyFilter.linkLabel}
+                </Link>
+              </>
+            ) : filtered ? (
               <>
                 <p className="max-w-prose text-body text-foreground">
                   {tList("emptyFiltered")}

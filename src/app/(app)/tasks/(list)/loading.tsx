@@ -45,17 +45,27 @@ import {
 } from "@/components/tasks/task-list-layout";
 import { TaskBoardFrost } from "@/components/tasks/TaskBoardFrost";
 import { ViewSwitch } from "@/components/tasks/ViewSwitch";
-import { readBoardOptions, readTasksView } from "@/lib/preferences";
+import { readBoardOptions, readSide, readTasksView } from "@/lib/preferences";
 import { cn } from "@/lib/utils";
 
 /** Lignes du givre : assez pour remplir un écran de téléphone, toujours les mêmes. */
 const FROST_ROWS = [1, 2, 3, 4, 5, 6];
 
 export default async function TasksLoading() {
-  const [t, view] = await Promise.all([
+  const [t, view, side] = await Promise.all([
     getTranslations("tasks.list"),
     readTasksView(),
+    readSide(),
   ]);
+  // Menus Client et Catégorie (côté Pro) : leur place est gardée par deux pastilles vides, inertes et masquées
+  // (`PageHeader` les rend ainsi sous `filterInert`) ; les vrais menus arrivent avec les données.
+  const filters =
+    side === "pro" ? (
+      <>
+        <div className="h-11 w-24 rounded-full" />
+        <div className="h-11 w-28 rounded-full" />
+      </>
+    ) : undefined;
   const viewSwitch = (
     <div aria-hidden="true" inert className="invisible">
       <ViewSwitch view={view} />
@@ -74,7 +84,12 @@ export default async function TasksLoading() {
     ]);
     return (
       <main aria-busy="true" className="flex flex-1 flex-col gap-grid">
-        <PageHeader title={t("title")} filterInert actions={viewSwitch} />
+        <PageHeader
+          title={t("title")}
+          filterInert
+          filters={filters}
+          actions={viewSwitch}
+        />
         {status}
         <div aria-hidden="true" inert className="invisible">
           <BoardOptions
@@ -95,6 +110,7 @@ export default async function TasksLoading() {
       <PageHeader
         title={t("title")}
         filterInert
+        filters={filters}
         actions={
           <>
             {viewSwitch}

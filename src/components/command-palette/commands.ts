@@ -9,7 +9,9 @@ import {
   type LucideIcon,
   Plus,
   SquarePen,
+  Tags,
   Trash2,
+  Users,
 } from "lucide-react";
 
 import {
@@ -23,6 +25,10 @@ import type { CurrentScope } from "@/lib/context-filter";
 import type { Side } from "@/modules/core/sides";
 import { TASK_TITLE_MAX } from "@/modules/tasks/sides";
 
+/** Écrans de gestion de To-do Pro (Réglages). */
+export const CLIENTS_PATH = "/settings/clients";
+export const CATEGORIES_PATH = "/settings/categories";
+
 /** Liste des tâches et corbeille de l'app (pages des tâches 14 et 16 du plan todo-unifiee). */
 export { TASKS_PATH, TRASH_PATH };
 
@@ -30,7 +36,12 @@ export { TASKS_PATH, TRASH_PATH };
 export type PaletteScope = CurrentScope;
 
 /** Clés de `palette.commands` des commandes des tâches. */
-type TaskCommandKey = "newTask" | "openTodo" | "openTrash";
+type TaskCommandKey =
+  | "newTask"
+  | "openTodo"
+  | "openTrash"
+  | "manageClients"
+  | "manageCategories";
 
 export type NavigationCommand = {
   kind: "navigate";
@@ -47,7 +58,11 @@ export type NavigationCommand = {
       /** Clé de `palette.commands` dans messages/*.json. */
       labelKey: Exclude<TaskCommandKey, "newTask">;
       /** Clé de `palette.commands` : mots cherchés en plus du libellé. */
-      keywordsKey: "openTodoKeywords" | "openTrashKeywords";
+      keywordsKey:
+        | "openTodoKeywords"
+        | "openTrashKeywords"
+        | "manageClientsKeywords"
+        | "manageCategoriesKeywords";
     }
 );
 
@@ -153,6 +168,22 @@ export function paletteGroups(
           labelKey: "openTrash",
           keywordsKey: "openTrashKeywords",
           icon: Trash2,
+        },
+        {
+          kind: "navigate",
+          id: `navigate:${CLIENTS_PATH}`,
+          href: CLIENTS_PATH,
+          labelKey: "manageClients",
+          keywordsKey: "manageClientsKeywords",
+          icon: Users,
+        },
+        {
+          kind: "navigate",
+          id: `navigate:${CATEGORIES_PATH}`,
+          href: CATEGORIES_PATH,
+          labelKey: "manageCategories",
+          keywordsKey: "manageCategoriesKeywords",
+          icon: Tags,
         },
       ],
     },

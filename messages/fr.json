@@ -165,6 +165,12 @@
       "dark": "Sombre",
       "system": "Système"
     },
+    "todoPro": {
+      "title": "To-do Pro",
+      "description": "Gère les clients et les catégories de tes espaces Pro.",
+      "clients": "Clients",
+      "categories": "Catégories"
+    },
     "account": {
       "title": "Compte"
     }
@@ -174,14 +180,22 @@
       "listContexts": "Lister les espaces d'un côté, Privé ou Pro",
       "setLocale": "Changer la langue de l'interface"
     },
+    "clients": {
+      "list": "Lister les clients, les marques rangées sous leur client parent, avec leur espace et leur nombre de marques",
+      "listRecent": "Lister les cinq clients dont une tâche active a été créée le plus récemment",
+      "create": "Créer un client dans un espace Pro, ou une marque sous un client parent",
+      "update": "Modifier un client : le renommer, lui donner un autre parent ou le détacher de son parent",
+      "archive": "Archiver un client, avec ses marques actives",
+      "unarchive": "Désarchiver un client, avec les marques archivées en même temps que lui"
+    },
     "tasks": {
-      "list": "Lister les tâches actives, sous-tâches comprises, filtrées par côté, espace, statut, tag, échéance ou texte du titre",
+      "list": "Lister les tâches actives, sous-tâches comprises, filtrées par côté, espace, client, catégorie, statut, tag, échéance ou texte du titre",
       "get": "Afficher une tâche avec ses notes, ses tags, ses sous-tâches et ses relations",
       "listDueToday": "Lister les tâches en retard ou dues aujourd'hui, des deux côtés",
       "listTrash": "Lister les tâches de la corbeille",
       "listTags": "Lister les tags",
-      "create": "Créer une tâche ou une sous-tâche",
-      "update": "Modifier une tâche : titre, notes, côté, espace, statut, priorité, échéance, tags",
+      "create": "Créer une tâche ou une sous-tâche, avec un client et une catégorie facultatifs",
+      "update": "Modifier une tâche : titre, notes, côté, espace, client, catégorie, statut, priorité, échéance, tags",
       "complete": "Marquer une tâche comme faite",
       "moveToTrash": "Mettre une tâche et ses sous-tâches à la corbeille",
       "restore": "Restaurer une tâche de la corbeille avec ses sous-tâches",
@@ -189,7 +203,13 @@
       "setParent": "Rattacher une tâche à une tâche parente, changer de parente ou la détacher",
       "addRelation": "Relier deux tâches du même côté : bloque, bloquée par ou liée à",
       "removeRelation": "Retirer une relation entre deux tâches",
-      "listBoard": "Afficher le tableau d'un côté : les tâches par statut, colonne par colonne"
+      "listBoard": "Afficher le tableau d'un côté : les tâches par statut, colonne par colonne, filtrables par client et catégorie",
+      "listCategories": "Lister les catégories de tâches d'un espace Pro, ou de tous les espaces Pro, dans leur ordre",
+      "saveCategory": "Créer une catégorie de tâches en fin de liste d'un espace Pro, ou la renommer",
+      "moveCategory": "Monter ou descendre une catégorie de tâches dans la liste de son espace",
+      "archiveCategory": "Archiver une catégorie de tâches : elle reste sur ses tâches mais n'est plus proposée",
+      "unarchiveCategory": "Désarchiver une catégorie de tâches, qui reprend sa place",
+      "createStarterCategories": "Créer les catégories de départ d'un espace Pro qui n'en a pas encore"
     },
     "shopping": {
       "listItems": "Afficher la liste de courses, rangée par rayon, avec les articles cochés en bas de chaque rayon",
@@ -248,6 +268,10 @@
       "openTodoKeywords": "tâches liste to-do todo",
       "openTrash": "Corbeille",
       "openTrashKeywords": "tâches supprimées restaurer",
+      "manageClients": "Gérer les clients",
+      "manageClientsKeywords": "clients marques projets réglages",
+      "manageCategories": "Gérer les catégories",
+      "manageCategoriesKeywords": "catégories tâches ordre réglages",
       "switchLocale": {
         "fr": "Passer en français",
         "en": "Passer en anglais"
@@ -283,7 +307,19 @@
       "has_trashed_subtasks": "Cette tâche a une sous-tâche à la corbeille. Restaure-la, puis détache-la : la corbeille ne se vide pas.",
       "cross_side_parent": "La tâche parente est de l'autre côté. Choisis une parente du même côté.",
       "cross_side_relation": "Ces deux tâches ne sont pas du même côté (Privé, Pro). Choisis une tâche du même côté.",
-      "relation_conflict": "Un blocage existe déjà dans l'autre sens entre ces deux tâches : une tâche ne bloque pas celle qui la bloque. Retire-le d'abord."
+      "relation_conflict": "Un blocage existe déjà dans l'autre sens entre ces deux tâches : une tâche ne bloque pas celle qui la bloque. Retire-le d'abord.",
+      "category_not_found": "Cette catégorie n'existe plus. Recharge la page.",
+      "category_name_taken": "Une catégorie de cet espace porte déjà ce nom.",
+      "category_private_context": "Les catégories n'existent que dans un espace Pro.",
+      "category_name_too_long": "Le nom d'une catégorie tient en 40 caractères au plus.",
+      "no_starter_categories": "Cet espace n'a pas de liste de départ. Ajoute tes catégories une par une.",
+      "category_busy": "Une autre modification touchait ces catégories en même temps. Réessaie.",
+      "client_not_found": "Ce client n'existe plus. Recharge la page.",
+      "client_archived": "Ce client est archivé. Désarchive-le ou choisis-en un autre.",
+      "client_context_mismatch": "Ce client n'est pas dans l'espace demandé. Un client place la tâche côté Pro, dans son espace.",
+      "category_archived": "Cette catégorie est archivée. Désarchive-la ou choisis-en une autre.",
+      "category_context_mismatch": "Cette catégorie n'est pas dans l'espace de la tâche. Choisis une catégorie de cet espace.",
+      "context_required": "Il faut préciser l'espace pour trouver cette catégorie."
     },
     "picker": {
       "label": "Chercher une tâche",
@@ -327,6 +363,36 @@
         "loading": "Chargement des tags…",
         "loadFailed": "Tags non chargés. Tu peux en créer.",
         "limit": "{max} tags au plus."
+      },
+      "client": {
+        "label": "Client",
+        "none": "Aucun",
+        "menuLabel": "Client : {current}",
+        "search": "Chercher un client",
+        "recent": "Récents",
+        "create": "Créer le client « {name} » dans {space}",
+        "createFailed": "Client non créé. Réessaie.",
+        "loading": "Chargement des clients…",
+        "loadFailed": "Clients non chargés. Tu peux en créer.",
+        "noMatch": "Aucun client « {name} »",
+        "manage": "Gérer les clients"
+      },
+      "category": {
+        "label": "Catégorie",
+        "none": "Aucune",
+        "menuLabel": "Catégorie : {current}",
+        "search": "Chercher une catégorie",
+        "create": "Créer la catégorie « {name} » dans {space}",
+        "createFailed": "Catégorie non créée. Réessaie.",
+        "loading": "Chargement des catégories…",
+        "loadFailed": "Catégories non chargées. Tu peux en créer.",
+        "noMatch": "Aucune catégorie « {name} »",
+        "manage": "Gérer les catégories"
+      },
+      "notice": {
+        "proSpace": "Tâche côté Pro · {space}",
+        "categoryRemoved": "Catégorie retirée : elle appartient à {space}",
+        "clientRemoved": "Client retiré : il appartient à {space}"
       }
     },
     "view": {
@@ -373,6 +439,8 @@
       "subtasks": "{done, plural, one {# sous-tâche terminée} other {# sous-tâches terminées}} sur {total}",
       "parent": "Sous-tâche de",
       "tags": "Tags",
+      "client": "Client",
+      "category": "Catégorie",
       "empty": "Rien à faire de ce côté. Note ici ce qui te passe par la tête, pour ne plus y penser.",
       "add": "Ajouter une tâche",
       "emptyFiltered": "Rien dans cet espace",
@@ -385,6 +453,32 @@
         "title": "Tâches indisponibles",
         "body": "La liste n'a pas pu être chargée. Réessaie dans un instant.",
         "retry": "Réessayer"
+      }
+    },
+    "filters": {
+      "client": {
+        "label": "Client",
+        "menuLabel": "Client : {current}",
+        "all": "Tous",
+        "none": "Sans client",
+        "manage": "Gérer les clients"
+      },
+      "category": {
+        "label": "Catégorie",
+        "menuLabel": "Catégorie : {current}",
+        "all": "Toutes",
+        "none": "Sans catégorie",
+        "manage": "Gérer les catégories"
+      },
+      "active": "Filtres actifs",
+      "remove": "Retirer le filtre {name}",
+      "empty": {
+        "client": "Rien pour {name}",
+        "clientNone": "Rien sans client",
+        "category": "Rien dans la catégorie {name}",
+        "categoryNone": "Rien sans catégorie",
+        "allClients": "Voir tous les clients",
+        "allCategories": "Voir toutes les catégories"
       }
     },
     "detail": {
@@ -425,6 +519,15 @@
       },
       "due": "Échéance",
       "tags": "Tags",
+      "client": {
+        "label": "Client",
+        "followsParent": "Suit la tâche parente",
+        "archived": "{name} (archivé)"
+      },
+      "category": {
+        "label": "Catégorie",
+        "archived": "{name} (archivée)"
+      },
       "updateFailed": "Modification non enregistrée. Réessaie.",
       "subtasks": {
         "title": "Sous-tâches",
@@ -465,6 +568,84 @@
     "card": {
       "subtasksOpen": "{count, plural, one {# ouverte} other {# ouvertes}}",
       "subtasksOpenLabel": "{done, plural, one {# sous-tâche terminée} other {# sous-tâches terminées}} sur {total}, {open, plural, one {# encore ouverte} other {# encore ouvertes}}"
+    }
+  },
+  "taskCategories": {
+    "title": "Catégories",
+    "loading": "Chargement des catégories",
+    "error": {
+      "title": "Catégories indisponibles",
+      "body": "Les catégories n'ont pas pu être chargées. Tes tâches sont en sécurité.",
+      "retry": "Réessayer"
+    },
+    "spacesLabel": "Espace",
+    "archivedToggle": "Archivées",
+    "add": "Ajouter une catégorie",
+    "starter": "Créer les catégories de départ",
+    "empty": "Aucune catégorie dans {space}",
+    "emptyActive": "Aucune catégorie active dans {space}",
+    "noSpaces": "Aucun espace Pro pour l'instant.",
+    "archivedMark": "archivée",
+    "listLabel": "Catégories de {space}",
+    "notSaved": "Pas enregistré. Réessaie.",
+    "menu": {
+      "trigger": "Actions pour « {name} »",
+      "moveUp": "Monter",
+      "moveDown": "Descendre",
+      "archive": "Archiver",
+      "unarchive": "Désarchiver"
+    },
+    "sheet": {
+      "createTitle": "Nouvelle catégorie",
+      "editTitle": "Renommer la catégorie",
+      "inSpace": "Espace : {space}",
+      "nameLabel": "Nom",
+      "create": "Créer",
+      "save": "Enregistrer",
+      "unarchive": "Désarchiver {name}"
+    }
+  },
+  "clients": {
+    "title": "Clients",
+    "loading": "Chargement des clients",
+    "error": {
+      "title": "Clients indisponibles",
+      "body": "Les clients n'ont pas pu être chargés. Tes tâches sont en sécurité.",
+      "retry": "Réessayer"
+    },
+    "archivedToggle": "Archivés",
+    "add": "Ajouter un client",
+    "empty": "Aucun client dans {space}",
+    "noSpaces": "Aucun espace Pro pour l'instant.",
+    "openTasks": "{count, plural, =0 {Aucune tâche ouverte} one {# tâche ouverte} other {# tâches ouvertes}}",
+    "archivedMark": "archivé",
+    "brandsLabel": "Marques de {name}",
+    "sheet": {
+      "createTitle": "Nouveau client",
+      "editTitle": "Modifier le client",
+      "inSpace": "Espace : {space}",
+      "nameLabel": "Nom",
+      "parentLabel": "Client parent",
+      "parentNone": "Aucun",
+      "parentHasBrands": "Ce client a des marques : il ne peut pas devenir une marque.",
+      "create": "Créer",
+      "save": "Enregistrer",
+      "archive": "Archiver",
+      "archiveWithBrands": "{count, plural, one {Archiver ce client archive aussi sa marque.} other {Archiver ce client archive aussi ses # marques.}}",
+      "unarchive": "Désarchiver {name}",
+      "notSaved": "Pas enregistré. Réessaie."
+    },
+    "errors": {
+      "invalid_params": "Données refusées. Vérifie la saisie.",
+      "name_too_long": "Le nom d'un client tient en 80 caractères au plus.",
+      "client_not_found": "Ce client n'existe plus. Recharge la page.",
+      "client_name_taken": "Un client porte déjà ce nom.",
+      "client_depth": "Une marque ne peut pas avoir de marques. Choisis un parent qui n'est pas lui-même une marque.",
+      "client_context_mismatch": "Une marque est toujours dans l'espace de son parent.",
+      "client_parent_archived": "Le client parent est archivé. Désarchive-le d'abord.",
+      "client_private_context": "Les clients n'existent que dans un espace Pro.",
+      "context_not_found": "Espace introuvable.",
+      "client_busy": "Une autre modification touchait ces clients en même temps. Réessaie."
     }
   },
   "trash": {
