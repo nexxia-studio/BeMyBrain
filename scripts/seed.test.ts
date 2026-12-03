@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 
 import { createPool } from "@/db/pool";
 import { createPooledDb, runTransaction } from "@/db/transaction-retry";
@@ -21,6 +21,10 @@ import {
 
 // Seed contre la branche Neon test, connexion propriétaire (comme le vrai seed).
 // Chaque test utilise des propriétaires aléatoires ; tout ce qui leur appartient est supprimé à la fin.
+
+// Un seed fait une trentaine d'écritures (catégories de départ comprises) : deux appels dépassent les 5 s par défaut
+// sur la base éphémère de la CI, environ cinq fois plus lente (CI du 2026-12-03). Délai comme les autres tests de base.
+vi.setConfig({ testTimeout: 20_000 });
 
 const ownerUrl = process.env.DATABASE_TEST_URL;
 const backendUrl = process.env.DATABASE_TEST_AUTHENTICATED_URL;
@@ -100,7 +104,7 @@ async function categoriesOf(workspaceId: string, contextName: string) {
 }
 
 describe("seed rejouable", () => {
-  it("le seed crée les 5 catégories de Nexxia et les 3 de Trustup ; relancé, il n'en crée aucune ; une catégorie renommée reste renommée", async () => {
+  it("le seed crée les 5 catégories de Nexxia et les 3 de Trustup, aucune dans Privé", async () => {
     const owner = newOwner();
 
     const { workspaceId } = await seedWorkspace(transaction, {
@@ -114,11 +118,18 @@ describe("seed rejouable", () => {
       STARTER_CATEGORIES.trustup,
     );
     expect(await categoriesOf(workspaceId, "Privé")).toEqual([]);
+  });
 
+  it("relancé, le seed n'en crée aucune et une catégorie renommée reste renommée", async () => {
+    const owner = newOwner();
+    const { workspaceId } = await seedWorkspace(transaction, {
+      ownerUserId: owner,
+    });
     await pool.query(
       "update task_categories set name = 'Référencement' where workspace_id = $1 and name = 'SEO'",
       [workspaceId],
     );
+
     await seedWorkspace(transaction, { ownerUserId: owner });
 
     expect(await categoriesOf(workspaceId, "Nexxia")).toEqual([
