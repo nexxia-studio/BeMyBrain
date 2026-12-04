@@ -65,7 +65,7 @@ const PATTERNS = [
 ];
 
 /** Formes sous lesquelles une valeur peut apparaître : brute, échappée JSON, encodée URL. */
-function variants(value) {
+export function variants(value) {
   return [
     ...new Set([
       value,

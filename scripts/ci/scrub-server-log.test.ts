@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { collectSecrets } from "./scrub-blob.mjs";
-import { scrubServerLog } from "./scrub-server-log.mjs";
+import { extraSecrets, scrubServerLog } from "./scrub-server-log.mjs";
 
 const env = {
   E2E_USER_EMAIL: "e2e-42-1-p1@example.test",
@@ -70,5 +70,39 @@ describe("scrubServerLog", () => {
     }
     expect(status).toBe(1);
     expect(existsSync(output)).toBe(false);
+  });
+
+  it("masque un mot de passe en JSON échappé, y compris celui d'une URL de base (hexadécimal)", () => {
+    const guest = "deadbeefcafe0123456789ab";
+    const all = [
+      ...secrets,
+      ...extraSecrets({
+        DATABASE_GUEST_URL: `postgresql://app_guest:${guest}@ep-x-123.eu.neon.tech/db`,
+      }),
+    ];
+    const out = scrubServerLog(
+      `{\\"password\\":\\"abcd1234efgh\\"} et brut ${guest}`,
+      all,
+    );
+    expect(out).not.toContain("abcd1234efgh");
+    expect(out).not.toContain(guest);
+  });
+
+  it("masque un hôte Neon après une URL encodée", () => {
+    const out = scrubServerLog(
+      "cb https%3A%2F%2Fep-cool-name-123.c-2.eu.aws.neon.tech%2Fauth et x%40ep-autre-456.neon.tech",
+      secrets,
+    );
+    expect(out).not.toContain("ep-cool");
+    expect(out).not.toContain("ep-autre");
+  });
+
+  it("échoue fermé si une valeur sensible reste sous forme base64", () => {
+    const b64 = Buffer.from(
+      `${env.E2E_USER_EMAIL}:${env.E2E_USER_PASSWORD}`,
+    ).toString("base64");
+    expect(() =>
+      scrubServerLog(`Authorization: Basic ${b64}`, secrets),
+    ).toThrow(/base64/);
   });
 });

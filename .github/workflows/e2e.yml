@@ -452,6 +452,14 @@ jobs:
             head -n 90 "$f"
             echo "::endgroup::"
           done
+      # Serveur arrêté avant la copie du journal : une écriture coupée laisserait le début d'une valeur.
+      - name: Arrêter le serveur
+        if: always()
+        env:
+          NODE_OPTIONS: ""
+          BASH_ENV: ""
+        run: |
+          if [ -f "$RUNNER_TEMP/next.pid" ]; then kill "$(cat "$RUNNER_TEMP/next.pid")" || true; fi
       # Journal complet de `next start` en artefact (1 jour) : nettoyé puis vérifié par scrub-server-log.mjs (échec fermé,
       # même règle que les blobs : dépôt public). Le nettoyage précède l'envoi, qui n'a lieu que s'il a réussi.
       - name: Nettoyer le journal du serveur
@@ -498,11 +506,4 @@ jobs:
           if [ -f "$RUNNER_TEMP/next.log" ]; then
             tail -n 80 "$RUNNER_TEMP/next.log" | sed -E 's#postgres(ql)?://[^ ]*#[url masquée]#g; s#(password[^:=]*[:=] *)[^ ,}]*#\1[masqué]#g; s#ep-[a-z0-9-]+[a-z0-9.-]*#[hôte masqué]#g'
           fi
-      - name: Arrêter le serveur
-        if: always()
-        env:
-          NODE_OPTIONS: ""
-          BASH_ENV: ""
-        run: |
-          if [ -f "$RUNNER_TEMP/next.pid" ]; then kill "$(cat "$RUNNER_TEMP/next.pid")" || true; fi
       # Hors suite full découpée (smoke, run ciblé historique), aucun rapport ni artefact envoyé.
