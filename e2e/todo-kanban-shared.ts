@@ -5,7 +5,7 @@ import {
   type Locator,
   type Page,
   test as base,
-} from "@playwright/test";
+} from "./fixtures";
 
 import fr from "../messages/fr.json";
 import { signIn } from "./session";

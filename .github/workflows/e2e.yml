@@ -349,6 +349,7 @@ jobs:
         id: e2e_desktop
         env:
           E2E_BASE_URL: http://localhost:3100
+          E2E_NETWORK_SUMMARY: "1"
           PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/e2e-desktop-mobile.json
           PLAYWRIGHT_BLOB_OUTPUT_DIR: ${{ runner.temp }}/blob-desktop-mobile
           PLAYWRIGHT_BLOB_OUTPUT_NAME: report-${{ inputs.shard }}-desktop-mobile.zip
@@ -373,6 +374,7 @@ jobs:
         id: e2e_langue
         env:
           E2E_BASE_URL: http://localhost:3100
+          E2E_NETWORK_SUMMARY: "1"
           PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/e2e-langue.json
           PLAYWRIGHT_BLOB_OUTPUT_DIR: ${{ runner.temp }}/blob-langue
           PLAYWRIGHT_BLOB_OUTPUT_NAME: report-${{ inputs.shard }}-langue.zip
@@ -435,6 +437,50 @@ jobs:
           path: ${{ runner.temp }}/blob-report
           retention-days: 1
           if-no-files-found: ignore
+      # Résumé réseau des échecs (BRAIN-119) : la fixture de e2e/fixtures.ts écoute les événements du contexte (aucune trace
+      # Playwright, `trace: "off"` partout) et écrit `reseau.txt` seulement pour un test en échec : méthode, chemin sans
+      # paramètre, statut, durée, marque RSC, jeton /l/… masqué. Imprimé ici, jamais envoyé en artefact.
+      - name: Résumé réseau des échecs
+        if: always() && steps.account.outcome == 'success'
+        env:
+          NODE_OPTIONS: ""
+          BASH_ENV: ""
+        run: |
+          for f in "$RUNNER_TEMP"/pw-*/*/reseau.txt; do
+            [ -f "$f" ] || continue
+            echo "::group::$(basename "$(dirname "$f")" | cut -c1-110)"
+            head -n 90 "$f"
+            echo "::endgroup::"
+          done
+      # Serveur arrêté avant la copie du journal : une écriture coupée laisserait le début d'une valeur.
+      - name: Arrêter le serveur
+        if: always()
+        env:
+          NODE_OPTIONS: ""
+          BASH_ENV: ""
+        run: |
+          if [ -f "$RUNNER_TEMP/next.pid" ]; then kill "$(cat "$RUNNER_TEMP/next.pid")" || true; fi
+      # Journal complet de `next start` en artefact (1 jour) : nettoyé puis vérifié par scrub-server-log.mjs (échec fermé,
+      # même règle que les blobs : dépôt public). Le nettoyage précède l'envoi, qui n'a lieu que s'il a réussi.
+      - name: Nettoyer le journal du serveur
+        id: scrub_server_log
+        if: always() && steps.account.outcome == 'success' && inputs.shard > 0
+        env:
+          NODE_OPTIONS: ""
+          BASH_ENV: ""
+        run: |
+          mkdir -p "$RUNNER_TEMP/server-log"
+          if [ -f "$RUNNER_TEMP/next.log" ]; then
+            node scripts/ci/scrub-server-log.mjs "$RUNNER_TEMP/next.log" "$RUNNER_TEMP/server-log/next.log"
+          fi
+      - name: Envoyer le journal du serveur
+        if: always() && inputs.shard > 0 && steps.scrub_server_log.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: server-log-${{ inputs.shard }}
+          path: ${{ runner.temp }}/server-log
+          retention-days: 1
+          if-no-files-found: ignore
       # État de la page à l'échec (capture ARIA de Playwright, texte seulement, aucune image ni trace) : 60 lignes
       # par test en échec, URL, hôtes et mots de passe masqués par sed. Le compte e2e est jetable.
       - name: Contexte des échecs e2e
@@ -460,11 +506,4 @@ jobs:
           if [ -f "$RUNNER_TEMP/next.log" ]; then
             tail -n 80 "$RUNNER_TEMP/next.log" | sed -E 's#postgres(ql)?://[^ ]*#[url masquée]#g; s#(password[^:=]*[:=] *)[^ ,}]*#\1[masqué]#g; s#ep-[a-z0-9-]+[a-z0-9.-]*#[hôte masqué]#g'
           fi
-      - name: Arrêter le serveur
-        if: always()
-        env:
-          NODE_OPTIONS: ""
-          BASH_ENV: ""
-        run: |
-          if [ -f "$RUNNER_TEMP/next.pid" ]; then kill "$(cat "$RUNNER_TEMP/next.pid")" || true; fi
       # Hors suite full découpée (smoke, run ciblé historique), aucun rapport ni artefact envoyé.
