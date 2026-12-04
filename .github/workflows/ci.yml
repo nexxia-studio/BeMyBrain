@@ -48,7 +48,7 @@ jobs:
   tests:
     name: Tests (branche Neon éphémère)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     # NEON_API_KEY n'existe que dans l'étape de création, AVANT pnpm install (une dépendance compromise
     # pourrait écrire NODE_OPTIONS, BASH_ENV ou PATH dans $GITHUB_ENV / $GITHUB_PATH et se faire charger
     # par une étape suivante), et dans le job delete-ci-branch, sans installation.

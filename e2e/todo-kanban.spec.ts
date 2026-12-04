@@ -1,9 +1,8 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 
 import fr from "../messages/fr.json";
 import { signIn } from "./session";
 import {
-  addSubtask,
   boardCard,
   boardColumn,
   detailDialog,
@@ -13,17 +12,19 @@ import {
   quickAddTitle,
   setTaskPriority,
   submitQuickAdd,
-  trashTasks,
-  uniqueTitle,
   userDay,
 } from "./todo";
 import {
-  PREFIX,
   STATUS,
   BOARD,
+  budget,
+  test,
   created,
+  mark,
+  titleOf,
   start,
   make,
+  makeSubtask,
   isWide,
   overlay,
   boardOf,
@@ -65,22 +66,6 @@ test.use({ locale: "fr-FR" });
 // plus long (sous-tâches, options, rechargements), au-delà du délai par défaut de 30 s ; 60 s laissent de la marge
 // sans masquer un test qui dérive.
 test.describe.configure({ timeout: 60_000 });
-// BRAIN-102 : quatre tests de ce fichier échouent à chaque tentative ; avec les nouvelles tentatives de la suite
-// complète, la part dépassait le délai du job. Pas de nouvelle tentative ici. À RETIRER (cette ligne) quand BRAIN-102
-// est réglé.
-test.describe.configure({ retries: 0 });
-
-test.beforeEach(async () => {
-  created.length = 0;
-});
-
-test.afterEach(async ({ page, context }) => {
-  // Geste interrompu par un échec : bouton relâché, réseau rétabli, avant le ménage.
-  await page.mouse.up().catch(() => {});
-  await context.setOffline(false);
-  if (created.length > 0) await trashTasks(page, created);
-});
-
 // ---------- Scénario 1 : faire avancer une tâche
 
 test("@smoke scénario 1 : une carte déposée de « À faire » dans « En cours » (souris au milieu de la colonne, doigt sur l'onglet) y est encore après rechargement", async ({
@@ -101,56 +86,69 @@ test("@smoke scénario 1 : une carte déposée de « À faire » dans « En cour
 
 // ---------- Scénario 2 : ranger une colonne
 
-// Quarantaine (BRAIN-102) : ce test échoue dans les parts de la suite complète (carte non saisie, ajout de
-// sous-tâche > 15 s, élément sans boîte : une cause différente à chaque essai) ; il passe seul mais dure 76 à 86 s
-// pour un délai de 60 s. Corps inchangé ; à rétablir en `test(` quand BRAIN-102 est réglé.
-test.fixme("scénario 2 : trois cartes réordonnées dans « À faire », dont une sous-tâche, gardent leur ordre au rechargement et quand les sous-tâches sont masquées puis réaffichées", async ({
-  page,
-}) => {
-  const messages = await start(page);
+// Scénario 2, en deux tests (BRAIN-102) : le test d'origine faisait sept créations, six enregistrements, trois
+// rechargements et six mises à la corbeille (76 à 86 s en CI pour un délai de 60 s, 23 s en local). Chaque moitié
+// en fait moins de la moitié. La sous-tâche a pour parente la première carte (une création de moins).
+async function arrangeUnstarted(page: Page) {
   await keyUnstartedColumn(page);
   const first = await make(page, "Ranger un");
   const second = await make(page, "Ranger deux");
-  const parent = await make(page, "Ranger parente");
-  const subtask = await addSubtask(
-    page,
-    parent,
-    uniqueTitle(`${PREFIX} Ranger sous-tâche`),
-  );
-  created.push(subtask);
+  const subtask = await makeSubtask(page, first, "Ranger sous-tâche");
   await openBoard(page);
   if (!isWide(page)) await chooseTab(page, "unstarted");
-  // Arrivées en tête de colonne : la dernière créée est en haut.
   const mine = [first, second, subtask];
+  // Arrivées en tête de colonne : la dernière créée est en haut.
   expect(await orderOf(page, "unstarted", mine)).toEqual([
     subtask,
     second,
     first,
   ]);
+  return { first, second, subtask, mine };
+}
+
+async function dropOnto(page: Page, moved: string, onto: string) {
+  await saved(page, async () => {
+    if (isWide(page)) {
+      await dragWithMouse(
+        page,
+        await grabPoint(page, moved),
+        await grabPoint(page, onto),
+      );
+    } else {
+      await fingerOnto(page, moved, onto);
+    }
+  });
+}
+
+test("scénario 2 : trois cartes réordonnées dans « À faire », dont une sous-tâche, gardent leur ordre au rechargement", async ({
+  page,
+}) => {
+  budget(15);
+  const messages = await start(page);
+  const { first, second, subtask, mine } = await arrangeUnstarted(page);
 
   // « Ranger un » remonte sur la sous-tâche (il prend sa place), puis la sous-tâche descend sur « Ranger deux ».
-  for (const [moved, onto] of [
-    [first, subtask],
-    [subtask, second],
-  ]) {
-    await saved(page, async () => {
-      if (isWide(page)) {
-        await dragWithMouse(
-          page,
-          await grabPoint(page, moved),
-          await grabPoint(page, onto),
-        );
-      } else {
-        await fingerOnto(page, moved, onto);
-      }
-    });
-  }
+  await dropOnto(page, first, subtask);
+  await dropOnto(page, subtask, second);
   const arranged = await orderOf(page, "unstarted", mine);
   expect(arranged).toEqual([first, second, subtask]);
 
   await reloadBoard(page);
   if (!isWide(page)) await chooseTab(page, "unstarted");
   expect(await orderOf(page, "unstarted", mine)).toEqual(arranged);
+  expect(messages).toEqual([]);
+});
+
+test("scénario 2, sous-tâches masquées puis réaffichées : l'ordre rangé est gardé", async ({
+  page,
+}) => {
+  budget(15);
+  const messages = await start(page);
+  const { first, second, subtask, mine } = await arrangeUnstarted(page);
+
+  await dropOnto(page, first, subtask);
+  const arranged = await orderOf(page, "unstarted", mine);
+  expect(arranged).toEqual([first, subtask, second]);
 
   const subtasks = page.getByRole("switch", {
     name: BOARD.options.subtasks,
@@ -168,6 +166,7 @@ test.fixme("scénario 2 : trois cartes réordonnées dans « À faire », dont u
 test("scénario 2, filtre d'espace (côté Pro) : l'ordre rangé est gardé avec l'espace filtré puis tous les espaces", async ({
   page,
 }) => {
+  budget(14);
   const messages = await start(page, { side: "pro" });
   await keyUnstartedColumn(page);
   const space = await spaceName(page);
@@ -237,7 +236,7 @@ async function makeInSpace(
   due?: string,
 ): Promise<string> {
   const dialog = await openQuickAdd(page);
-  await quickAddTitle(dialog).fill(uniqueTitle(`${PREFIX} ${name}`));
+  await quickAddTitle(dialog).fill(titleOf(name));
   await dialog
     .getByRole("button", {
       name: new RegExp(`^${fr.tasks.quickAdd.context.label}`),
@@ -281,14 +280,10 @@ async function filterSpace(page: Page, name: string | null): Promise<void> {
 test("@desktop scénario 3 : dépôt dans Terminée (carte en tête, compteur de la parente à jour sans recharger), dépôt sur le bandeau Annulée, bandeau déplié, carte ouverte puis ramenée dans « À faire », état du bandeau gardé", async ({
   page,
 }) => {
+  budget(13);
   const messages = await start(page);
   const parent = await make(page, "Finir parente");
-  const subtask = await addSubtask(
-    page,
-    parent,
-    uniqueTitle(`${PREFIX} Finir sous-tâche`),
-  );
-  created.push(subtask);
+  const subtask = await makeSubtask(page, parent, "Finir sous-tâche");
   await openBoard(page);
   const dropped = await make(page, "Annuler");
   const counter = boardCard(page, parent).locator("[data-card-legend]");
@@ -510,16 +505,12 @@ test("@desktop bandeau Annulée déplié puis rechargement immédiat, sans atten
 test("scénario 7 : deux sous-tâches d'une parente Haute naissent en Haute, en cartes avec le titre de la parente ; terminée puis masquée, l'une quitte Terminée ; « Sous-tâches » éteint, il reste la parente à 1/2 ; options gardées au rechargement", async ({
   page,
 }) => {
+  budget(13);
   const messages = await start(page);
   const parent = await make(page, "Parente");
   await setTaskPriority(page, parent, "2");
-  const one = await addSubtask(page, parent, uniqueTitle(`${PREFIX} Fille un`));
-  const two = await addSubtask(
-    page,
-    parent,
-    uniqueTitle(`${PREFIX} Fille deux`),
-  );
-  created.push(one, two);
+  const one = await makeSubtask(page, parent, "Fille un");
+  const two = await makeSubtask(page, parent, "Fille deux");
   await openBoard(page);
   if (!isWide(page)) await chooseTab(page, "unstarted");
   const high = fr.tasks.list.priority["2"];
@@ -528,7 +519,7 @@ test("scénario 7 : deux sous-tâches d'une parente Haute naissent en Haute, en 
     const subtaskCard = inColumn(page, "unstarted", subtask);
     await expect(subtaskCard).toBeVisible();
     await expect(subtaskCard.locator("[data-card-legend]")).toContainText(
-      `${PREFIX} Parente`,
+      mark("Parente"),
     );
     await expect(subtaskCard.getByText(high, { exact: true })).toBeAttached();
   }
@@ -866,9 +857,7 @@ test("@mobile carte réelle à légende longue (espace, échéance, compteur, pr
     userDay(9),
   );
   await setTaskPriority(page, task, "2");
-  created.push(
-    await addSubtask(page, task, uniqueTitle(`${PREFIX} Légende fille`)),
-  );
+  await makeSubtask(page, task, "Légende fille");
   await openBoard(page);
   await chooseTab(page, "unstarted");
   const target = boardCard(page, task);
