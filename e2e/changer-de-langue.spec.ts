@@ -1,4 +1,4 @@
-import { devices, expect, type Page, test } from "@playwright/test";
+import { devices, expect, type Page, test } from "./fixtures";
 
 import en from "../messages/en.json";
 import fr from "../messages/fr.json";

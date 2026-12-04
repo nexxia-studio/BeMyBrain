@@ -4,7 +4,6 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
-  readFileSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -149,26 +148,6 @@ describe("scrubBlob", () => {
     expect(message).toMatch(/binaire/);
     expect(message).not.toContain(env.E2E_USER_PASSWORD);
     expect(existsSync(`${zip}.clean`)).toBe(false);
-  });
-  it("retire du blob une trace Playwright (zip imbriqué, compressé : le mot de passe n'y est pas lisible)", () => {
-    const dir = tmp();
-    const inner = tmp();
-    writeFileSync(
-      join(inner, "trace.network"),
-      `fill ${env.E2E_USER_PASSWORD}\n`.repeat(50),
-    );
-    const traceZip = join(inner, "trace.zip");
-    execFileSync("zip", ["-q", "-X", traceZip, "trace.network"], {
-      cwd: inner,
-    });
-    const zip = makeBlob(dir, {
-      "resources/trace-abc.zip": readFileSync(traceZip),
-      "report.jsonl": "{}\n",
-    });
-    scrubBlob(zip, collectSecrets(env));
-    const names = execFileSync("unzip", ["-Z1", zip]).toString();
-    expect(names).not.toContain("trace-abc.zip");
-    expect(names).toContain("report.jsonl");
   });
   it("échoue sur un fichier qui n'est pas un zip", () => {
     const dir = tmp();

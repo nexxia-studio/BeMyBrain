@@ -47,10 +47,9 @@ export default defineConfig({
   reporter: process.env.CI ? "github" : "list",
   use: {
     baseURL,
-    // Aucune trace publiée : tous les projets se connectent, et une trace enregistre les champs remplis (mot de
-    // passe compris) ; Playwright ne sait pas les masquer. Seule la CI pose E2E_TRACE_SUMMARY : la trace reste
-    // sur le runner, `scripts/ci/e2e-trace-net.mjs` n'en imprime que le résumé réseau (jamais envoyée en artefact).
-    trace: process.env.E2E_TRACE_SUMMARY ? "retain-on-failure" : "off",
+    // Aucune trace : tous les projets se connectent, et une trace enregistre les champs remplis (mot de
+    // passe compris) ; Playwright ne sait pas les masquer.
+    trace: "off",
   },
   projects: [
     {

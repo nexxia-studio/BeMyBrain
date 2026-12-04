@@ -126,17 +126,6 @@ export function isClean(text, secrets) {
   );
 }
 
-/** Signature d'un zip (PK\x03\x04) ; un zip vide commence par PK\x05\x06. */
-function isNestedZip(buffer) {
-  return (
-    buffer.length >= 4 &&
-    buffer[0] === 0x50 &&
-    buffer[1] === 0x4b &&
-    ((buffer[2] === 0x03 && buffer[3] === 0x04) ||
-      (buffer[2] === 0x05 && buffer[3] === 0x06))
-  );
-}
-
 function listFiles(dir) {
   const out = [];
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -168,14 +157,6 @@ export function scrubBlob(zipPath, secrets) {
     let changed = 0;
     for (const file of listFiles(work)) {
       const buffer = readFileSync(file);
-      // Un zip imbriqué est une trace Playwright (pièce jointe copiée par le reporter blob) : ses données sont
-      // compressées, donc invisibles à la recherche de valeurs, et elle contient les champs remplis (mot de passe
-      // compris). Retirée du blob, jamais envoyée.
-      if (isNestedZip(buffer)) {
-        rmSync(file);
-        changed += 1;
-        continue;
-      }
       if (buffer.includes(0)) {
         if (secrets.some((s) => buffer.includes(s))) {
           throw new Error(
@@ -223,7 +204,6 @@ export function verifyBlob(zipPath, secrets) {
     }
     for (const file of listFiles(check)) {
       const buffer = readFileSync(file);
-      if (isNestedZip(buffer)) throw new Error("Zip imbriqué restant (trace).");
       if (buffer.includes(0)) {
         if ([...secrets, ...encoded].some((s) => buffer.includes(s)))
           throw new Error("Valeur sensible restante (fichier binaire).");
