@@ -62,7 +62,7 @@ describe("scrubServerLog", () => {
     let status = 0;
     try {
       execFileSync("node", ["scripts/ci/scrub-server-log.mjs", input, output], {
-        env: { PATH: process.env.PATH } as NodeJS.ProcessEnv,
+        env: { PATH: process.env.PATH, NODE_ENV: "test" },
         stdio: "ignore",
       });
     } catch (error) {
