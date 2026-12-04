@@ -1,14 +1,16 @@
 import {
+  type BrowserContext,
   type CDPSession,
   expect,
   type Locator,
   type Page,
-  test,
+  test as base,
 } from "@playwright/test";
 
 import fr from "../messages/fr.json";
 import { signIn } from "./session";
 import {
+  addSubtask,
   boardCard,
   boardColumn,
   type BoardPreferences,
@@ -16,10 +18,28 @@ import {
   quickAddTask,
   setBoardPreferences,
   sweepTasks,
-  uniqueTitle,
+  takeQuickAdded,
+  trashTasks,
 } from "./todo";
 
 export const PREFIX = "KBe2e";
+
+/**
+ * `test` du tableau : le ménage de fin de test (`cleanUp`) est le démontage d'une fixture automatique, qui a son
+ * propre délai. Dans un `afterEach`, il puiserait dans le délai du test (60 s en CI) : un test long ou arrêté par
+ * le délai n'avait plus de temps pour sa corbeille (BRAIN-102, « Tâches non mises à la corbeille »). Mêmes garanties
+ * qu'un `afterEach` : joué après un succès, un échec ou un délai dépassé.
+ */
+export const test = base.extend<{ tidy: void }>({
+  tidy: [
+    async ({ page, context }, use) => {
+      beginTest();
+      await use();
+      await cleanUp(page, context);
+    },
+    { auto: true, timeout: 120_000 },
+  ],
+});
 export const STATUS = fr.tasks.detail.status;
 export const BOARD = fr.tasks.board;
 
@@ -29,6 +49,79 @@ export type Category = keyof typeof STATUS & string;
 export const created: string[] = [];
 /** Restes du préfixe balayés une fois par lancement. */
 let swept = false;
+/**
+ * Marque du test en cours (fin de son identifiant, propre au test, + horodatage) : tous ses titres la portent, aucun autre test ne
+ * la porte. Elle est en FIN de titre : une marque en tête allongeait les titres « courts » au point de passer à deux
+ * lignes (le test « priorité seule » mesure des retours à la ligne). `KBe2e` reste en tête pour le balayage.
+ */
+let tag = "";
+let counter = 0;
+
+/** Marque propre au test en cours ; vide avant `start`. */
+export function testTag(): string {
+  return tag;
+}
+
+/** Début d'un titre de tâche du test en cours (`KBe2e <nom> <marque>`), sans le numéro d'ordre : pour la retrouver dans un texte. */
+export function mark(name: string): string {
+  return `${PREFIX} ${name} ${tag}`;
+}
+
+/** Titre d'une tâche du test en cours : unique, même avec deux fois le même nom. */
+export function titleOf(name: string): string {
+  return `${mark(name)}${++counter}`;
+}
+
+/**
+ * Délai d'un test long, d'après sa durée MESURÉE en local (corps du test, ménage exclu : fixture `tidy`). La CI est
+ * environ 4 fois plus lente (base éphémère, runner à 2 cœurs : 4,1 min en local contre 16,2 min en CI pour ce
+ * fichier, 2026-12-02) : délai = 5 × la durée locale, jamais en dessous des 60 s par défaut de la CI. Un test qui
+ * ne dérive pas n'a pas besoin de cet appel.
+ */
+export function budget(localSeconds: number): void {
+  test.setTimeout(Math.max(test.info().timeout, localSeconds * 5_000));
+}
+
+/** Remise à zéro avant chaque test : plus aucune tâche ni marque du test précédent. */
+export function beginTest(): void {
+  created.length = 0;
+  takeQuickAdded();
+  tag = "";
+  counter = 0;
+}
+
+/**
+ * Ménage de fin de test, même après un échec : geste interrompu relâché, réseau rétabli, puis corbeille de tout ce
+ * que le test a créé (identifiants notés ET créés par l'ajout rapide sans avoir été notés). Un test en échec balaye
+ * en plus tout ce qui porte sa marque : un identifiant jamais rendu à `created` (échec en plein ajout) ne reste pas
+ * dans le compte e2e. Le ménage qui échoue lève, après avoir tenté le balayage.
+ * Limite connue : le balayage lit la vue Liste, qui cache les sous-tâches sans échéance ; une sous-tâche créée mais
+ * jamais notée (échec de `addSubtask` après la création) n'y est pas rattrapée.
+ */
+export async function cleanUp(
+  page: Page,
+  context: BrowserContext,
+): Promise<void> {
+  await page.mouse.up().catch(() => {});
+  await context.setOffline(false);
+  const info = test.info();
+  const failed = info.status !== info.expectedStatus;
+  const ids = [...new Set([...created, ...takeQuickAdded()])];
+  let cause: unknown;
+  try {
+    if (ids.length > 0) await trashTasks(page, ids);
+  } catch (error) {
+    cause = error;
+  }
+  if ((failed || cause !== undefined) && tag !== "") {
+    try {
+      await sweepTasks(page, PREFIX, tag);
+    } catch (error) {
+      cause ??= error;
+    }
+  }
+  if (cause !== undefined) throw cause;
+}
 
 export function watchConsole(page: Page): string[] {
   const messages: string[] = [];
@@ -43,12 +136,17 @@ export function watchConsole(page: Page): string[] {
   return messages;
 }
 
-/** Connexion, balayage des restes (une fois), préférences du tableau, puis `/tasks` ; rend la console relevée. */
+/**
+ * Marque du test, connexion, balayage des restes (une fois), préférences du tableau remises à leurs valeurs de
+ * départ (filtre d'espace compris), puis `/tasks` ; rend la console relevée.
+ */
 export async function start(
   page: Page,
   preferences: BoardPreferences = {},
 ): Promise<string[]> {
+  tag = `${test.info().testId.slice(-4)}${Date.now().toString(36).slice(-5)}-`;
   await signIn(page);
+  await page.context().clearCookies({ name: /^bmb_contexts_/ });
   if (!swept) {
     swept = true;
     await sweepTasks(page, PREFIX);
@@ -61,9 +159,20 @@ export async function start(
 
 /** Crée une tâche par l'ajout rapide (colonne « À faire ») et attend sa carte. */
 export async function make(page: Page, name: string): Promise<string> {
-  const id = await quickAddTask(page, uniqueTitle(`${PREFIX} ${name}`));
+  const id = await quickAddTask(page, titleOf(name));
   created.push(id);
   await expect(boardCard(page, id)).toBeAttached();
+  return id;
+}
+
+/** Sous-tâche créée par le détail de sa parente, notée pour la corbeille dès sa création. */
+export async function makeSubtask(
+  page: Page,
+  parentId: string,
+  name: string,
+): Promise<string> {
+  const id = await addSubtask(page, parentId, titleOf(name));
+  created.push(id);
   return id;
 }
 

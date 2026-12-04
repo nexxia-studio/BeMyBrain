@@ -10,8 +10,8 @@
 //      durées déjà notées gardées pour les autres (un blob manquant ne les perd pas), parts recalculées ;
 //   3. relire le diff : `pnpm vitest run scripts/ci/e2e-parts.test.ts` refuse un fichier sans part, une part vide
 //      ou un fichier inconnu.
-// Attention : `todo-kanban.spec.ts` (2500 s) est une BORNE BASSE posée à la main (part annulée au délai) ; une mesure
-// issue d'une part encore annulée la tronquerait : ne la reprendre que d'un run dont les 4 parts ont fini.
+// Attention : une part annulée au délai tronque ses mesures : ne reprendre que les durées d'un run dont les 4 parts ont fini
+// (le kanban a été mesuré ainsi le 2026-12-02 : 742 s, run 46900992002, après avoir été une borne basse de 2500 s).
 // Un fichier absent du JSON ne tourne dans AUCUNE part : le test le vérifie.
 //
 // Usage : node scripts/ci/e2e-parts.mjs <rapport.json>...   (écrit le nouveau JSON sur la sortie standard)

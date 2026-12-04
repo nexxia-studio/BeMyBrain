@@ -39,6 +39,9 @@
 5. `/handoff` en fin de session : `scribe` met à jour docs/ et donne la commande de reprise.
 6. Agents sans Bash restrictif : « lecture seule » est une convention écrite dans chaque agent, pas une barrière technique. Les commandes destructives sont bloquées dans `.claude/settings.json`.
 
+## Git
+- Une PR qui ne termine pas un ticket ne met pas son numéro (BRAIN-xx) dans son titre ni dans le nom de sa branche : Linear fermerait le ticket à la fusion. Dans la description, écrire "Refs BRAIN-xx".
+
 ## Docs (lire avant d'agir, mettre à jour après)
 - Index : @docs/README.md
 - État courant et prochaine étape : @docs/handoff.md

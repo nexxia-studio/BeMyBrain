@@ -354,9 +354,14 @@ export async function addSubtask(
 
 /**
  * Restes d'un parcours interrompu : toute tâche active dont le titre commence par `prefix`, des deux côtés,
- * terminées et annulées comprises, est mise à la corbeille. Renvoie le nombre de tâches trouvées.
+ * terminées et annulées comprises, est mise à la corbeille (si `contains` est donné, seulement celles dont le titre
+ * contient aussi ce texte : alphanumérique, jamais un motif). Renvoie le nombre de tâches trouvées.
  */
-export async function sweepTasks(page: Page, prefix: string): Promise<number> {
+export async function sweepTasks(
+  page: Page,
+  prefix: string,
+  contains = "",
+): Promise<number> {
   const found = new Set<string>();
   for (const side of ["private", "pro"] as const) {
     await setBoardPreferences(page, { view: "list", side });
@@ -365,7 +370,9 @@ export async function sweepTasks(page: Page, prefix: string): Promise<number> {
       page.getByRole("heading", { level: 1, name: fr.tasks.list.title }),
     ).toBeVisible();
     await page.waitForLoadState("networkidle");
-    const links = page.getByRole("link", { name: new RegExp(`^${prefix} `) });
+    const links = page.getByRole("link", {
+      name: new RegExp(`^${prefix} .*${contains}`),
+    });
     for (const href of await links.evaluateAll((all) =>
       all.map((link) => link.getAttribute("href")),
     )) {
