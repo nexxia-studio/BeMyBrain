@@ -120,7 +120,7 @@ export function scrubText(text, secrets) {
 }
 
 /** Vrai si le texte est déjà propre : plus aucune valeur, et le nettoyage ne change plus rien. */
-function isClean(text, secrets) {
+export function isClean(text, secrets) {
   return (
     !secrets.some((s) => text.includes(s)) && scrubText(text, secrets) === text
   );

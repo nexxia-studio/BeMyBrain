@@ -1,0 +1,42 @@
+// @vitest-environment node
+import { describe, expect, it } from "vitest";
+
+import { collectSecrets } from "./scrub-blob.mjs";
+import { scrubServerLog } from "./scrub-server-log.mjs";
+
+const env = {
+  E2E_USER_EMAIL: "e2e-42-1-p1@example.test",
+  E2E_USER_PASSWORD: "p4ss-w0rd-s3cret-valeur",
+  SEED_OWNER_USER_ID: "11111111-2222-3333-4444-555555555555",
+};
+const secrets = collectSecrets(env);
+
+describe("scrubServerLog", () => {
+  it("masque valeurs d'environnement, URL, hôtes, courriels, jetons et en-têtes Bearer", () => {
+    const jwt = "eyJhbGciOi.eyJzdWIiOiIx.c2lnbmF0dXJl";
+    const raw = [
+      `compte ${env.E2E_USER_EMAIL} mot de passe ${env.E2E_USER_PASSWORD}`,
+      "postgres://u:pw@ep-cool-name-123.eu-central-1.aws.neon.tech/db?sslmode=require",
+      "hôte ep-cool-name-123-pooler.eu-central-1.aws.neon.tech",
+      `jeton ${jwt} et Authorization: Bearer abc.def-ghi`,
+      "autre personne@exemple.fr",
+      "ligne anodine : GET /tasks 200",
+    ].join("\n");
+    const out = scrubServerLog(raw, secrets);
+    for (const bad of [
+      env.E2E_USER_EMAIL,
+      env.E2E_USER_PASSWORD,
+      "pw@ep-",
+      "ep-cool",
+      jwt,
+      "abc.def-ghi",
+      "personne@exemple.fr",
+    ])
+      expect(out).not.toContain(bad);
+    expect(out).toContain("ligne anodine : GET /tasks 200");
+  });
+
+  it("échoue sans variable obligatoire", () => {
+    expect(() => collectSecrets({})).toThrow(/obligatoires absentes/);
+  });
+});

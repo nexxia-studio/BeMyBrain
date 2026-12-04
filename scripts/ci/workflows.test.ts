@@ -126,10 +126,12 @@ describe.each(["e2e.yml", "e2e-complet.yml"])("conventions de %s", (name) => {
     ];
     expect(uploads.length).toBe((code.match(/upload-artifact/g) ?? []).length);
     for (const [, withBlock] of uploads) {
+      // Deux artefacts admis : les blobs nettoyés et le journal du serveur nettoyé (BRAIN-119). Jamais de trace.
       expect(withBlock).toMatch(
-        /name: blob-report-\$\{\{ inputs\.shard \}\}\n/,
+        /name: (?:blob-report|server-log)-\$\{\{ inputs\.shard \}\}\n/,
       );
       expect(withBlock).toMatch(/retention-days: 1\n/);
+      expect(withBlock).not.toMatch(/trace|pw-/i);
     }
     // Aucun rapport HTML (erreurs et captures ARIA lisibles par tous), nulle part.
     expect(code).not.toMatch(
@@ -139,12 +141,19 @@ describe.each(["e2e.yml", "e2e-complet.yml"])("conventions de %s", (name) => {
     let from = 0;
     for (const m of code.matchAll(/uses: actions\/upload-artifact@/g)) {
       const before = code.slice(from, m.index);
-      expect(before).toContain("node scripts/ci/scrub-blob.mjs");
+      const isLog = code.slice(m.index, m.index + 300).includes("server-log-");
+      expect(before).toContain(
+        isLog
+          ? "node scripts/ci/scrub-server-log.mjs"
+          : "node scripts/ci/scrub-blob.mjs",
+      );
       from = m.index + 1;
     }
     if (uploads.length > 0) {
       expect(code).toMatch(/id: scrub\n/);
       expect(code).toContain("steps.scrub.outcome == 'success'");
+      expect(code).toMatch(/id: scrub_server_log\n/);
+      expect(code).toContain("steps.scrub_server_log.outcome == 'success'");
     }
     expect(source).not.toMatch(/write-all|: write/);
   });
