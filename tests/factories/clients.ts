@@ -3,7 +3,7 @@ import type { Pool } from "@neondatabase/serverless";
 import type { CoreFixture } from "./core";
 
 // Clients et catégories des tests de la migration 0017, posés avec le rôle propriétaire (DATABASE_TEST_URL).
-// Supprimés par deleteClientsFixture, à appeler AVANT deleteCoreFixture (FK vers contexts).
+// Supprimés par deleteClientsFixture, que deleteCoreFixture appelle seul (après les tâches, avant les contextes).
 
 /** Supprime clients (marques comprises : une seule requête pour la FK parente) et catégories des deux workspaces. */
 export async function deleteClientsFixture(
