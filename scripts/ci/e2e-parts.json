@@ -125,6 +125,10 @@
       "part": 4,
       "seconds": 120
     },
+    "e2e/todo-pro-selecteurs.spec.ts": {
+      "part": 3,
+      "seconds": 420
+    },
     "e2e/todo-relations.spec.ts": {
       "part": 2,
       "seconds": 244
