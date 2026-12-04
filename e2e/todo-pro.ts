@@ -51,6 +51,11 @@ export function proTitle(base: string): string {
 }
 
 const createdTasks: string[] = [];
+
+/** Note une tâche créée hors de `addProTask` : `cleanup()` la met à la corbeille. */
+export function trackTask(id: string) {
+  createdTasks.push(id);
+}
 const createdClients: string[] = [];
 const createdCategories: { name: string; space: string }[] = [];
 

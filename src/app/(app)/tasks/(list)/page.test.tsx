@@ -163,6 +163,7 @@ describe("page /tasks, filtres client et catégorie", () => {
   });
 
   it("id inconnu ou incompatible avec l'espace filtré : aucun filtre, sans erreur", async () => {
+    currentSearch.value = `client=${GEMOLOGY}&category=pas-un-uuid`;
     loadCurrentScope.mockResolvedValue({ ...PRO, contextId: TRUSTUP.id });
 
     await renderPage({ client: GEMOLOGY, category: "pas-un-uuid" });
@@ -170,6 +171,8 @@ describe("page /tasks, filtres client et catégorie", () => {
     const filter = loadTaskList.mock.calls[0]![2];
     expect(filter).not.toHaveProperty("clientId");
     expect(filter).not.toHaveProperty("categoryId");
+    // L'adresse est nettoyée par le routeur seulement (jamais les cookies de côté et d'espace).
+    expect(routerReplace).toHaveBeenCalled();
   });
 
   it("côté Privé : menus absents, filtres de l'adresse ignorés, aucune lecture de clients", async () => {
