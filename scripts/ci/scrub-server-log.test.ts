@@ -1,6 +1,11 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import { collectSecrets } from "./scrub-blob.mjs";
 import { scrubServerLog } from "./scrub-server-log.mjs";
 
@@ -38,5 +43,32 @@ describe("scrubServerLog", () => {
 
   it("échoue sans variable obligatoire", () => {
     expect(() => collectSecrets({})).toThrow(/obligatoires absentes/);
+  });
+
+  it("masque un mot de passe de pilote Postgres et un mot de passe Neon isolé", () => {
+    const out = scrubServerLog(
+      "error { password: 'npg_AbC123xyz', host: 'x' } puis npg_Z9y8X7w6V5",
+      secrets,
+    );
+    expect(out).not.toContain("npg_");
+    expect(out).toContain("host: 'x'");
+  });
+
+  it("n'écrit aucun fichier de sortie quand une variable obligatoire manque", () => {
+    const dir = mkdtempSync(join(tmpdir(), "scrub-log-"));
+    const input = join(dir, "next.log");
+    const output = join(dir, "out.log");
+    writeFileSync(input, "ligne");
+    let status = 0;
+    try {
+      execFileSync("node", ["scripts/ci/scrub-server-log.mjs", input, output], {
+        env: { PATH: process.env.PATH } as NodeJS.ProcessEnv,
+        stdio: "ignore",
+      });
+    } catch (error) {
+      status = (error as { status: number }).status;
+    }
+    expect(status).toBe(1);
+    expect(existsSync(output)).toBe(false);
   });
 });

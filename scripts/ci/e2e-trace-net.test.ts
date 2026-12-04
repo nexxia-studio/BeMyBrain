@@ -37,3 +37,12 @@ describe("summarizeNetwork", () => {
     expect(lines.join("\n")).not.toContain("secret");
   });
 });
+
+describe("summarizeNetwork, jeton de partage", () => {
+  it("masque le jeton d'un lien invité dans le chemin", () => {
+    const { lines } = summarizeNetwork(
+      entry("http://localhost:3100/l/AbCdEfGhIjKlMnOpQrStUv_-12", 500, 10),
+    );
+    expect(lines).toEqual(["GET /l/*** RSC -> 500 10 ms"]);
+  });
+});

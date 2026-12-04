@@ -36,7 +36,7 @@ export function summarizeNetwork(text) {
     if (!(status >= 300 || status <= 0 || ms > SLOW_MS || failure)) continue;
     let path = "?";
     try {
-      path = new URL(snap.request.url).pathname;
+      path = new URL(snap.request.url).pathname.replace(/\/l\/[^/]+/, "/l/***");
     } catch {
       // chemin inconnu
     }

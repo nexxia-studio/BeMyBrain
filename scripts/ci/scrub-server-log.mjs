@@ -15,6 +15,9 @@ const EXTRA_PATTERNS = [
   [/[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/g, MASK],
   [/eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.?[A-Za-z0-9_-]*/g, MASK],
   [/(Bearer\s+)[A-Za-z0-9._~+/=-]+/gi, `$1${MASK}`],
+  // Erreur brute du pilote Postgres (`password: 'npg_…'`) et mots de passe Neon isolés.
+  [/(password[^:=\n]{0,20}[:=]\s*)['"]?[^\s,'"}]+['"]?/gi, `$1${MASK}`],
+  [/npg_[A-Za-z0-9]+/g, MASK],
 ];
 
 /** @param {string} text @param {string[]} secrets */
