@@ -29,6 +29,7 @@ import {
   openClients,
   pickRef,
   proTitle,
+  trackTask,
   refChip,
   TRUSTUP,
   uniqueName,
@@ -109,7 +110,20 @@ test("scénario 3 : client et catégorie se posent aux pastilles sans rien taper
     }),
   ).toBeVisible();
   await quickAddTitle(dialog).fill(title);
-  await submitQuickAdd(dialog);
+  const id = await submitQuickAdd(dialog);
+  trackTask(id);
+
+  // « Après Ajouter », même tiroir : client gardé, catégorie revenue à « Aucune » (rafale pour un même client).
+  await expect(refChip(dialog, "client")).toHaveAttribute(
+    "aria-label",
+    t("tasks.quickAdd.client.menuLabel", { current: client }),
+  );
+  await expect(refChip(dialog, "category")).toHaveAttribute(
+    "aria-label",
+    t("tasks.quickAdd.category.menuLabel", {
+      current: fr.tasks.quickAdd.category.none,
+    }),
+  );
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
 
@@ -118,15 +132,6 @@ test("scénario 3 : client et catégorie se posent aux pastilles sans rien taper
   const row = page.getByRole("listitem").filter({ has: taskLink(page, title) });
   await expect(row).toContainText(client);
   await expect(row).toContainText(category);
-
-  // Après l'ajout, client gardé et catégorie vidée (rafale pour un même client).
-  const again = await openQuickAdd(page);
-  await expect(refChip(again, "client")).toHaveAttribute(
-    "aria-label",
-    t("tasks.quickAdd.client.menuLabel", { current: client }),
-  );
-  await page.keyboard.press("Escape");
-  await expect(again).toBeHidden();
 
   // Côté Privé : choisir un client emmène la tâche côté Pro, avec le message.
   await switchSide(page, "private");
@@ -251,6 +256,7 @@ test("une adresse filtrée ne lit ni n'écrit les cookies de côté et d'espace"
   page,
   context,
 }) => {
+  const violations = await watchCspViolations(page);
   const client = uniqueName("Gemology");
   const category = uniqueName("SEO");
   await signIn(page);
@@ -320,11 +326,13 @@ test("une adresse filtrée ne lit ni n'écrit les cookies de côté et d'espace"
   expect(
     setCookies.filter((value) => /bmb_(side|contexts_)/.test(value)),
   ).toEqual([]);
+  expect(violations).toEqual([]);
 });
 
 test("l'adresse d'un client archivé ou inconnu affiche la liste sans filtre, sans erreur", async ({
   page,
 }) => {
+  const violations = await watchCspViolations(page);
   const client = uniqueName("Gemology");
   await signIn(page);
   await createClient(page, client, NEXXIA);
@@ -358,6 +366,7 @@ test("l'adresse d'un client archivé ou inconnu affiche la liste sans filtre, sa
       }),
     );
   }
+  expect(violations).toEqual([]);
 });
 
 test("@desktop scénario 9 : passer une tâche « client · catégorie » dans Trustup vide client et catégorie et le dit", async ({
@@ -411,6 +420,9 @@ test("@desktop scénario 9 : passer une tâche « client · catégorie » dans T
   await expect(detail.getByTestId("detail-category-notice")).toContainText(
     t("tasks.quickAdd.notice.categoryRemoved", { space: NEXXIA }),
   );
+  await expect(detail.getByTestId("detail-category-notice")).toContainText(
+    t("tasks.quickAdd.notice.clientRemoved", { space: NEXXIA }),
+  );
   expect(violations).toEqual([]);
 });
 
@@ -418,10 +430,13 @@ test("@desktop scénario 9 : passer une tâche « client · catégorie » dans T
 // aucune donnée active ne reste de ces parcours.
 test("fin de fichier : l'espace Trustup est vide de tâches, aucune donnée active ne reste", async ({
   page,
+  context,
 }) => {
   await signIn(page);
   await openProList(page);
   await filterContext(page, TRUSTUP);
   await expect(page.getByText(fr.tasks.list.emptyFiltered)).toBeVisible();
+  // Retour à « tous espaces » : la lecture de fin balaie aussi Nexxia (sinon une tâche Nexxia resterait invisible).
+  await context.clearCookies({ name: "bmb_contexts_pro" });
   await expectNoActiveLeftovers(page);
 });
