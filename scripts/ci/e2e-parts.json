@@ -117,6 +117,14 @@
       "part": 3,
       "seconds": 100
     },
+    "e2e/todo-pro-gestion.spec.ts": {
+      "part": 2,
+      "seconds": 240
+    },
+    "e2e/todo-pro-langue.spec.ts": {
+      "part": 4,
+      "seconds": 120
+    },
     "e2e/todo-relations.spec.ts": {
       "part": 2,
       "seconds": 244
