@@ -5,7 +5,7 @@ import {
   type Request,
   type Response,
   test,
-} from "@playwright/test";
+} from "./fixtures";
 
 import fr from "../messages/fr.json";
 import { probeRemoteImage, watchCspViolations } from "./csp";
