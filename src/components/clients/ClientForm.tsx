@@ -116,7 +116,10 @@ export function ClientForm({
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const cleaned = name.trim();
-    if (cleaned === "") return;
+    if (cleaned === "") {
+      setError(t("nameRequired"));
+      return;
+    }
     const parentName =
       parentId === "" ? null : (byId.get(parentId)?.name ?? null);
     if (client === null) {

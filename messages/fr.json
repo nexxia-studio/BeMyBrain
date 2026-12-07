@@ -600,6 +600,7 @@
       "editTitle": "Renommer la catégorie",
       "inSpace": "Espace : {space}",
       "nameLabel": "Nom",
+      "nameRequired": "Donne un nom.",
       "create": "Créer",
       "save": "Enregistrer",
       "unarchive": "Désarchiver {name}"
@@ -625,6 +626,7 @@
       "editTitle": "Modifier le client",
       "inSpace": "Espace : {space}",
       "nameLabel": "Nom",
+      "nameRequired": "Donne un nom.",
       "parentLabel": "Client parent",
       "parentNone": "Aucun",
       "parentHasBrands": "Ce client a des marques : il ne peut pas devenir une marque.",
