@@ -67,6 +67,8 @@ export function ClientForm({
   const t = useTranslations("clients.sheet");
   const tErrors = useTranslations("clients.errors");
   const errorId = useId();
+  const nameId = useId();
+  const parentFieldId = useId();
   const client = target.mode === "edit" ? target.client : null;
   const [pending, startTransition] = useTransition();
   const [name, setName] = useState(client?.name ?? "");
@@ -141,11 +143,15 @@ export function ClientForm({
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-3">
-      <label className="flex flex-col gap-1.5">
-        <span className="text-small font-medium text-muted-foreground">
+      <div className="flex flex-col gap-1.5">
+        <label
+          htmlFor={nameId}
+          className="text-small font-medium text-muted-foreground"
+        >
           {t("nameLabel")}
-        </span>
+        </label>
         <input
+          id={nameId}
           ref={nameRef}
           type="text"
           value={name}
@@ -160,17 +166,21 @@ export function ClientForm({
           }}
           className={FIELD_CLASSES}
         />
-      </label>
+      </div>
       {hasBrands ? (
         <p className="text-small text-muted-foreground">
           {t("parentHasBrands")}
         </p>
       ) : (
-        <label className="flex flex-col gap-1.5">
-          <span className="text-small font-medium text-muted-foreground">
+        <div className="flex flex-col gap-1.5">
+          <label
+            htmlFor={parentFieldId}
+            className="text-small font-medium text-muted-foreground"
+          >
             {t("parentLabel")}
-          </span>
+          </label>
           <select
+            id={parentFieldId}
             value={parentId}
             disabled={pending}
             onChange={(event) => setParentId(event.target.value)}
@@ -183,7 +193,7 @@ export function ClientForm({
               </option>
             ))}
           </select>
-        </label>
+        </div>
       )}
       {error !== null && (
         <p

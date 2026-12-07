@@ -81,6 +81,16 @@ function setup(target: SheetTarget, actions: Partial<ClientActions> = {}) {
 const create: SheetTarget = { mode: "create", space: NEXXIA };
 
 describe("ClientSheet", () => {
+  it("le label du menu parent ne l'enveloppe pas (nom accessible sans les options)", () => {
+    setup(create);
+
+    const select = screen.getByLabelText("Client parent") as HTMLSelectElement;
+    const label = select.labels?.[0];
+
+    expect(label?.textContent).toBe("Client parent");
+    expect(label?.contains(select)).toBe(false);
+  });
+
   it("propose comme parent les clients du même espace, actifs et sans parent", () => {
     setup(create);
 
