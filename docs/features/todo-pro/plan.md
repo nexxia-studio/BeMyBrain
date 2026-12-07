@@ -40,6 +40,7 @@
 ## Gestes d'Antoine
 - Tâche 1 : aucun. Elle lit `DATABASE_TEST_URL` de `.env` (rôle propriétaire de `test`), et l'hôte est vérifié avant, sans l'afficher.
 - Après la fusion de la PR A : `pnpm db:migrate:test` (à la main d'Antoine, hôte vérifié), puis `pnpm db:migrate` sur `dev` (gotcha « e2e qui surveillent la console »). En production, la migration passe par la CI (ADR-010) ; le seed est lancé en production par `migrate-production.yml` (`pnpm db:seed`) : les catégories de départ de Nexxia et de Trustup sont créées à la fusion, sans geste (décision CTO du 2026-12-03, qui remplace la décision Q1). Le bouton de l'écran vide ne sert plus qu'à un espace vidé ou à un nouveau compte.
+- 2026-12-07 : `dev` a reçu 0017 et 0018 **avant la fusion** de la PR A (`pnpm db:migrate`, exception ponctuelle autorisée par Antoine pour jouer la critique et le `/qa` en local ; hôte comparé à celui de la branche `dev` sans l'afficher, 19 migrations ensuite, tables `clients`, `task_categories` et colonne `tasks.client_id` vérifiées). Le geste « `pnpm db:migrate` sur `dev` » d'après fusion n'est donc plus à faire pour 0017 et 0018. Ne fait pas jurisprudence. **0017 et 0018 sont figées** : toute correction de schéma passe par une nouvelle migration. `test` et la production n'ont pas été touchées.
 - Validation iPhone avant la fusion de chaque PR, sur la preview.
 
 ## Blocs de relecture
