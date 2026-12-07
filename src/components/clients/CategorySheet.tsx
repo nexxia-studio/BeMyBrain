@@ -101,6 +101,7 @@ function CategoryForm({
   const tErrors = useTranslations("tasks.errors");
   const tScreen = useTranslations("taskCategories");
   const errorId = useId();
+  const nameId = useId();
   const category = target.mode === "edit" ? target.category : null;
   const [pending, startTransition] = useTransition();
   const [name, setName] = useState(category?.name ?? "");
@@ -151,11 +152,15 @@ function CategoryForm({
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-3">
-      <label className="flex flex-col gap-1.5">
-        <span className="text-small font-medium text-muted-foreground">
+      <div className="flex flex-col gap-1.5">
+        <label
+          htmlFor={nameId}
+          className="text-small font-medium text-muted-foreground"
+        >
           {t("nameLabel")}
-        </span>
+        </label>
         <input
+          id={nameId}
           ref={nameRef}
           type="text"
           value={name}
@@ -170,7 +175,7 @@ function CategoryForm({
           }}
           className={FIELD_CLASSES}
         />
-      </label>
+      </div>
       {error !== null && (
         <p
           id={errorId}
