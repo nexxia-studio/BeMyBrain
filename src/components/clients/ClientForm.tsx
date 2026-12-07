@@ -154,7 +154,10 @@ export function ClientForm({
           autoComplete="off"
           enterKeyHint="done"
           aria-describedby={error !== null ? errorId : undefined}
-          onChange={(event) => setName(event.target.value)}
+          onChange={(event) => {
+            setName(event.target.value);
+            setError(null);
+          }}
           className={FIELD_CLASSES}
         />
       </label>
