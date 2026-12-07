@@ -216,10 +216,15 @@ describe("workflow réutilisable e2e.yml", () => {
     );
   });
 
-  it("délai de 15 min en smoke, 60 min en full entier (45 min par part)", () => {
+  it("délai de 15 min en smoke, 60 min en full (entier ou par part), 50 min pour Playwright", () => {
     expect(e2e).toMatch(
-      /\n {4}timeout-minutes: \$\{\{ inputs\.suite == 'full' && \(inputs\.shard > 0 && 45 \|\| 60\) \|\| 15 \}\}\n/,
+      /\n {4}timeout-minutes: \$\{\{ inputs\.suite == 'full' && 60 \|\| 15 \}\}\n/,
     );
+    const playwright = e2e.slice(
+      e2e.indexOf("- name: E2E ordinateur et mobile"),
+      e2e.indexOf("- name: E2E langue"),
+    );
+    expect(playwright).toMatch(/\n {8}timeout-minutes: 50\n/);
   });
 
   it("la clé d'API Neon n'existe que dans l'étape de création, avant pnpm install", () => {
@@ -336,12 +341,12 @@ describe("workflow réutilisable e2e.yml", () => {
     expect(step).not.toMatch(/secrets\./);
   });
 
-  it("branche de part : TTL court (2 h) et délai de 45 min quand la suite est découpée", () => {
+  it("branche de part : TTL court (2 h) et délai de 60 min quand la suite est découpée", () => {
     expect(e2e).toContain(
       "TTL_HOURS: ${{ inputs.create_branch && inputs.shard == 0 && 3 || 2 }}",
     );
     expect(e2e).toContain(
-      "timeout-minutes: ${{ inputs.suite == 'full' && (inputs.shard > 0 && 45 || 60) || 15 }}",
+      "timeout-minutes: ${{ inputs.suite == 'full' && 60 || 15 }}",
     );
   });
 

@@ -1,8 +1,9 @@
 // `test` de Playwright avec un résumé réseau des échecs (BRAIN-119). Aucune trace Playwright : la fixture écoute
-// les événements du contexte (request, response, requestfailed) et n'écrit `reseau.txt` dans le dossier de sortie du
-// test que si le test échoue. Active seulement si E2E_NETWORK_SUMMARY est posée (CI e2e). Ne couvre pas un contexte
+// les événements du contexte (request, response, requestfailed) et les navigations du cadre principal de chaque page
+// (framenavigated, document comme historique), chacun daté depuis le début du test, et n'écrit `reseau.txt` dans le
+// dossier de sortie du test que si le test échoue. Active seulement si E2E_NETWORK_SUMMARY est posée (CI e2e). Ne couvre pas un contexte
 // créé à la main par `browser.newContext()`.
-import { test as base, type Request } from "@playwright/test";
+import { type Page, test as base, type Request } from "@playwright/test";
 import { writeFileSync } from "node:fs";
 
 import { type NetEntry, summarize } from "./network-summary";
@@ -16,6 +17,7 @@ export const test = base.extend<{ networkSummary: undefined }>({
         await use(undefined);
         return;
       }
+      const begin = Date.now();
       const started = new Map<Request, number>();
       const entries: NetEntry[] = [];
       const describe = (request: Request) => ({
@@ -23,6 +25,20 @@ export const test = base.extend<{ networkSummary: undefined }>({
         url: request.url(),
         rsc: request.headers()["rsc"] !== undefined,
       });
+      const watchNavigations = (page: Page) =>
+        page.on("framenavigated", (frame) => {
+          if (frame !== page.mainFrame()) return;
+          entries.push({
+            method: "",
+            url: frame.url(),
+            rsc: false,
+            kind: "navigation",
+            ms: 0,
+            at: Date.now() - begin,
+          });
+        });
+      context.pages().forEach(watchNavigations);
+      context.on("page", watchNavigations);
       context.on("request", (request) => started.set(request, Date.now()));
       context.on("response", (response) => {
         const request = response.request();
@@ -33,6 +49,7 @@ export const test = base.extend<{ networkSummary: undefined }>({
           kind: "response",
           status: response.status(),
           ms: t0 === undefined ? 0 : Date.now() - t0,
+          at: Date.now() - begin,
         });
       });
       context.on("requestfailed", (request) => {
@@ -43,6 +60,7 @@ export const test = base.extend<{ networkSummary: undefined }>({
           kind: "failed",
           failure: request.failure()?.errorText,
           ms: t0 === undefined ? 0 : Date.now() - t0,
+          at: Date.now() - begin,
         });
       });
       await use(undefined);
@@ -53,6 +71,7 @@ export const test = base.extend<{ networkSummary: undefined }>({
           ...describe(request),
           kind: "pending",
           ms: now - t0,
+          at: t0 - begin,
         });
       }
       writeFileSync(testInfo.outputPath("reseau.txt"), summarize(entries));

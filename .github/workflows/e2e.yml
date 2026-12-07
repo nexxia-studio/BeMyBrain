@@ -52,7 +52,7 @@ jobs:
   e2e:
     name: E2E (branche Neon éphémère)
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ inputs.suite == 'full' && (inputs.shard > 0 && 45 || 60) || 15 }}
+    timeout-minutes: ${{ inputs.suite == 'full' && 60 || 15 }}
     steps:
       - name: Refuser une PR de fork
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
@@ -347,6 +347,9 @@ jobs:
       # Bloquant : le smoke a été vu vert deux fois de suite (BRAIN-75, 2026-11-30), l'échec ne passe plus en silence.
       - name: E2E ordinateur et mobile
         id: e2e_desktop
+        # Sous le délai du job (60 min) : une part trop longue échoue ici, et les étapes d'après (rapports, journal,
+        # résumé réseau) tournent encore au lieu d'être annulées avec le job (BRAIN-119).
+        timeout-minutes: 50
         env:
           E2E_BASE_URL: http://localhost:3100
           E2E_NETWORK_SUMMARY: "1"
