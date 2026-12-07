@@ -65,6 +65,11 @@ export async function openClients(page: Page) {
   await expect(
     page.getByRole("heading", { level: 1, name: fr.clients.title }),
   ).toBeVisible();
+  // Le titre s'affiche déjà dans le squelette de chargement : sans cette attente, `count()` d'une ligne vaut 0
+  // et le nettoyage saute le client.
+  await expect(
+    page.getByRole("switch", { name: fr.clients.archivedToggle }),
+  ).toBeVisible();
 }
 
 /** Ligne d'un client (ou d'une marque) de Réglages > Clients. */
@@ -78,8 +83,15 @@ export async function openCategories(page: Page, space: string) {
   await expect(
     page.getByRole("heading", { level: 1, name: fr.taskCategories.title }),
   ).toBeVisible();
+  // Le titre s'affiche déjà dans le squelette de chargement : attendre le contenu avant de chercher les segments,
+  // sinon on les croit absents et le clic est sauté.
+  await expect(
+    page.getByRole("switch", { name: fr.taskCategories.archivedToggle }),
+  ).toBeVisible();
+  // exact : « Espace » est aussi un morceau de « Espaces affichés » (filtre de l'en-tête).
   const segments = page.getByRole("group", {
     name: fr.taskCategories.spacesLabel,
+    exact: true,
   });
   if ((await segments.count()) > 0) {
     const segment = segments.getByRole("button", { name: space, exact: true });
