@@ -4,6 +4,7 @@
 // Menu de la ligne d'une catégorie : bouton « … » de 44 px à droite de la ligne (hors du bouton qui ouvre la
 // feuille de renommage), menu de Base UI opaque comme les autres (placement et styles de `chip-styles`).
 // Active : Monter (désactivé sur la première), Descendre (désactivé sur la dernière active), Archiver.
+// Placé sous le bouton « … » (retourné au-dessus en bas d'écran par la collision) : on voit sur quelle ligne on agit.
 // Archivée : Désarchiver seulement. Boutons accessibles, pas de glisser (spec, décision Q7). Aucun appel serveur
 // ici : l'appelant reçoit le choix.
 import { Menu } from "@base-ui/react/menu";
@@ -57,6 +58,8 @@ export function CategoryRowMenu({
       <Menu.Portal>
         <Menu.Positioner
           {...chipPositionerProps}
+          side="bottom"
+          sideOffset={4}
           align="end"
           className={chipPositionerClass}
         >

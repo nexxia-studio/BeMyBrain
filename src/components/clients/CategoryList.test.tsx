@@ -14,6 +14,19 @@ import type { TaskCategory } from "@/modules/tasks/queries";
 import messages from "../../../messages/fr.json";
 import { CategoryList, type CategoryActions } from "./CategoryList";
 
+// Consigne de placement passée à Base UI (la géométrie n'existe pas en jsdom, voir ChoiceChip.test.tsx).
+const positionerProps = vi.hoisted(() => [] as Record<string, unknown>[]);
+vi.mock("@base-ui/react/menu", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@base-ui/react/menu")>();
+  const { createElement } = await import("react");
+  const Original = actual.Menu.Positioner;
+  function Positioner(props: Record<string, unknown>) {
+    positionerProps.push(props);
+    return createElement(Original, props);
+  }
+  return { ...actual, Menu: { ...actual.Menu, Positioner } };
+});
+
 const refresh = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh }),
@@ -134,6 +147,19 @@ describe("CategoryList", () => {
       id: "c-dev",
       direction: "down",
     });
+  });
+
+  it("ouvre le menu de ligne sous le bouton « … », retourné par collision", async () => {
+    setup([NEXXIA]);
+
+    await openMenu("SEO");
+
+    expect(positionerProps.at(-1)).toMatchObject({
+      side: "bottom",
+      sideOffset: 4,
+      align: "end",
+    });
+    expect(positionerProps.at(-1)).not.toHaveProperty("sideFlip", false);
   });
 
   it("archive par le menu, et désarchive une archivée", async () => {
