@@ -600,6 +600,7 @@
       "editTitle": "Rename category",
       "inSpace": "Space: {space}",
       "nameLabel": "Name",
+      "nameRequired": "Add a name.",
       "create": "Create",
       "save": "Save",
       "unarchive": "Unarchive {name}"
@@ -625,6 +626,7 @@
       "editTitle": "Edit client",
       "inSpace": "Space: {space}",
       "nameLabel": "Name",
+      "nameRequired": "Add a name.",
       "parentLabel": "Parent client",
       "parentNone": "None",
       "parentHasBrands": "This client has brands: it cannot become a brand.",

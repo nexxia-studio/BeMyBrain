@@ -137,7 +137,10 @@ function CategoryForm({
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const cleaned = name.trim();
-    if (cleaned === "") return;
+    if (cleaned === "") {
+      setError(t("nameRequired"));
+      return;
+    }
     if (category === null) {
       run(() => actions.save({ context: target.space.name, name: cleaned }));
       return;
