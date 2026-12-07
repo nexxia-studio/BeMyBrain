@@ -18,6 +18,7 @@ import {
   parseUpdateInput,
 } from "@/modules/wishlist/schemas";
 import { attachImage } from "@/modules/wishlist/service";
+import { siteTitle } from "@/modules/wishlist/site-title";
 
 import { runWebAction } from "../../web-action";
 
@@ -179,8 +180,9 @@ export async function previewLink(url: string): Promise<PreviewLinkResult> {
 /**
  * Ajoute un souhait. Ordre : validation, aperçu du lien (hors transaction, 4 s au plus), puis création par
  * `wishlist.addItem` (une transaction courte), puis image dans une seconde transaction. Aucune transaction
- * ouverte pendant l'appel réseau ; l'échec de l'aperçu ou de l'image crée le souhait sans image. Le titre
- * n'est pré-rempli par l'aperçu que si le champ est vide ; sans titre ni aperçu de titre, refus normal
+ * ouverte pendant l'appel réseau ; l'échec de l'aperçu ou de l'image crée le souhait sans image. Titre :
+ * saisi, sinon celui de l'aperçu (champ vide seulement), sinon le nom du site du lien (`siteTitle`, passé
+ * ensuite par la validation normale du titre) ; sans lien, ou si le nom du site est vide, refus normal
  * (invalid_params), aucun souhait vide.
  */
 export async function addWishlistItem(
@@ -202,12 +204,14 @@ export async function addWishlistItem(
   }
 
   const preview = link ? await previewOf(session.userId, link) : null;
-  // Titre d'aperçu : gardé seulement s'il est valide ; sinon le titre reste vide et le module refuse.
+  // Titre d'aperçu, sinon nom du site ; vide après coup : le titre reste vide et le module refuse.
   const emptyTitle =
     link !== undefined &&
     typeof raw.title === "string" &&
     raw.title.trim() === "";
-  const title = emptyTitle ? (preview?.title ?? "") : raw.title;
+  const title = emptyTitle
+    ? preview?.title || siteTitle(link ?? "")
+    : raw.title;
 
   const out = await run(token, session.workspaceId, "wishlist.addItem", {
     ...raw,
