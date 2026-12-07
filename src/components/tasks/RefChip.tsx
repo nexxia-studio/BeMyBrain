@@ -279,7 +279,18 @@ export function RefChip({
                           type="button"
                           aria-pressed={row.selected}
                           onClick={() => pickRow(row)}
-                          className={cn(chipItemClass, row.indent && "pl-8")}
+                          title={
+                            row.detail
+                              ? [row.label, DETAIL_SEPARATOR, row.detail].join(
+                                  " ",
+                                )
+                              : row.label
+                          }
+                          className={cn(
+                            chipItemClass,
+                            "min-h-11",
+                            row.indent && "pl-8",
+                          )}
                           {...itemProps(row.key)}
                         >
                           <span className="flex size-4 shrink-0 items-center">
@@ -291,7 +302,7 @@ export function RefChip({
                               />
                             )}
                           </span>
-                          <span className="min-w-0 break-words">
+                          <span className="min-w-0 truncate">
                             {row.label}
                             {row.detail && (
                               <>
