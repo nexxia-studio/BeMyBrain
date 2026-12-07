@@ -99,6 +99,69 @@ beforeEach(() => {
 });
 
 describe("addWishlistItem", () => {
+  describe("titre de repli", () => {
+    const ROLEX = "https://www.rolex.com/watches/day-date/m228239-0033";
+
+    it("titre vide + aperçu en échec : le nom du site", async () => {
+      fetchLinkPreview.mockResolvedValue({ ok: false });
+
+      const out = await actions.addWishlistItem({ title: "", url: ROLEX });
+
+      expect(out.ok).toBe(true);
+      expect(addItem).toHaveBeenCalledTimes(1);
+      expect(addItem.mock.calls[0][1]).toMatchObject({ title: "rolex.com" });
+    });
+
+    it("titre vide + aperçu avec titre : le titre de l'aperçu", async () => {
+      const out = await actions.addWishlistItem({ title: "  ", url: ROLEX });
+
+      expect(out.ok).toBe(true);
+      expect(addItem.mock.calls[0][1]).toMatchObject({
+        title: "Titre de la page",
+      });
+    });
+
+    it("titre vide + aperçu sans titre lisible : le nom du site", async () => {
+      fetchLinkPreview.mockResolvedValue({
+        ok: true,
+        title: "",
+        imageUrl: null,
+      });
+
+      await actions.addWishlistItem({ title: "", url: ROLEX });
+
+      expect(addItem.mock.calls[0][1]).toMatchObject({ title: "rolex.com" });
+    });
+
+    it("titre saisi + aperçu en échec : le titre saisi", async () => {
+      fetchLinkPreview.mockResolvedValue({ ok: false });
+
+      await actions.addWishlistItem({ title: "Ma montre", url: ROLEX });
+
+      expect(addItem.mock.calls[0][1]).toMatchObject({ title: "Ma montre" });
+    });
+
+    it("sans lien, un titre vide reste refusé", async () => {
+      const out = await actions.addWishlistItem({ title: "" });
+
+      expect(out.ok).toBe(false);
+      expect(addItem).not.toHaveBeenCalled();
+    });
+
+    it("l'ajout avec titre réussit après un aperçu en échec", async () => {
+      fetchLinkPreview.mockResolvedValue({ ok: false });
+
+      expect(await actions.previewLink(ROLEX)).toEqual({ ok: false });
+      const out = await actions.addWishlistItem({
+        title: "Montre",
+        url: ROLEX,
+      });
+
+      expect(out.ok).toBe(true);
+      expect(addItem.mock.calls[0][1]).toMatchObject({ title: "Montre" });
+    });
+  });
+
   it("l'échec de l'aperçu crée le souhait sans image et sans erreur bloquante", async () => {
     fetchLinkPreview.mockResolvedValue({ ok: false });
 
@@ -136,7 +199,7 @@ describe("addWishlistItem", () => {
     expect(addItem.mock.calls[1]![1].title).toBe("Titre de la page");
   });
 
-  it("titre vide et aperçu sans titre : erreur de validation, aucun souhait", async () => {
+  it("titre vide et aperçu sans titre : le nom du site est proposé, un refus du module reste un refus", async () => {
     fetchLinkPreview.mockResolvedValue({
       ok: true,
       title: null,
@@ -149,7 +212,7 @@ describe("addWishlistItem", () => {
     const out = await actions.addWishlistItem({ title: "", url: LINK });
 
     expect(out).toEqual({ ok: false, code: "invalid_params" });
-    expect(addItem.mock.calls[0]![1].title).toBe("");
+    expect(addItem.mock.calls[0]![1].title).toBe("boutique.example");
   });
 
   it("titre vide sans lien : refusé avant tout réseau", async () => {
