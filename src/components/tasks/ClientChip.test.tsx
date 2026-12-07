@@ -107,6 +107,29 @@ describe("pastille Client", () => {
     ).toBeTruthy();
   });
 
+  it("une marque et son parent tiennent sur une ligne tronquée, nom complet en title, 44 px partout", async () => {
+    renderChip();
+    const search = await open();
+    fireEvent.change(search, { target: { value: "gemo" } });
+
+    const row = screen.getByRole("button", {
+      name: /^Gemology · HElo Cosmetics/,
+    });
+    expect(row.getAttribute("title")).toBe("Gemology · HElo Cosmetics");
+    expect(row.querySelector("span.truncate")).not.toBeNull();
+    expect(row.classList.contains("min-h-11")).toBe(true);
+  });
+
+  it("les lignes de la section Récents ont aussi 44 px minimum et un nom tronqué", async () => {
+    renderChip();
+    await open();
+
+    const recent = screen.getAllByRole("button", { name: "Ouate" })[0]!;
+    expect(recent.classList.contains("min-h-11")).toBe(true);
+    expect(recent.getAttribute("title")).toBe("Ouate");
+    expect(recent.querySelector("span.truncate")).not.toBeNull();
+  });
+
   it("« Gérer les clients » en bas du menu mène aux Réglages", async () => {
     renderChip();
     await open();
