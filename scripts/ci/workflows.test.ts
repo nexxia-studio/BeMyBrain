@@ -126,25 +126,49 @@ describe.each(["e2e.yml", "e2e-complet.yml"])("conventions de %s", (name) => {
     ];
     expect(uploads.length).toBe((code.match(/upload-artifact/g) ?? []).length);
     for (const [, withBlock] of uploads) {
+      // Deux artefacts admis : les blobs nettoyés et le journal du serveur nettoyé (BRAIN-119). Jamais de trace.
       expect(withBlock).toMatch(
-        /name: blob-report-\$\{\{ inputs\.shard \}\}\n/,
+        /name: (?:blob-report|server-log)-\$\{\{ inputs\.shard \}\}\n/,
       );
       expect(withBlock).toMatch(/retention-days: 1\n/);
+      expect(withBlock).not.toMatch(/trace|pw-/i);
     }
     // Aucun rapport HTML (erreurs et captures ARIA lisibles par tous), nulle part.
     expect(code).not.toMatch(
       /playwright-report|PLAYWRIGHT_HTML|reporter=html|,html/,
     );
-    // Le nettoyage précède CHAQUE envoi, et l'envoi n'a lieu que s'il a réussi.
-    let from = 0;
-    for (const m of code.matchAll(/uses: actions\/upload-artifact@/g)) {
-      const before = code.slice(from, m.index);
-      expect(before).toContain("node scripts/ci/scrub-blob.mjs");
-      from = m.index + 1;
+    // Chaque envoi est lié à SON nettoyage : nom, dossier envoyé et condition exacts, et le nettoyage le précède.
+    const steps = code.split(/\n(?= {6}- name: )/);
+    const uploadSteps = steps.filter((st) => st.includes("upload-artifact"));
+    expect(uploadSteps.length).toBe(uploads.length);
+    const pairs = {
+      "blob-report": {
+        path: "path: ${{ runner.temp }}/blob-report\n",
+        guard: "steps.scrub.outcome == 'success'",
+        script: "node scripts/ci/scrub-blob.mjs",
+      },
+      "server-log": {
+        path: "path: ${{ runner.temp }}/server-log\n",
+        guard: "steps.scrub_server_log.outcome == 'success'",
+        script: "node scripts/ci/scrub-server-log.mjs",
+      },
+    } as const;
+    for (const st of uploadSteps) {
+      const kind =
+        /name: (blob-report|server-log)-\$\{\{ inputs\.shard \}\}\n/.exec(
+          st,
+        )?.[1] as keyof typeof pairs;
+      expect(kind).toBeDefined();
+      const pair = pairs[kind];
+      expect(st).toContain(pair.path);
+      expect(st).toMatch(/\n {8}if: [^\n]*/);
+      expect(/\n {8}if: ([^\n]*)/.exec(st)?.[1]).toContain(pair.guard);
+      const idx = code.indexOf(st);
+      expect(code.slice(0, idx)).toContain(pair.script);
     }
     if (uploads.length > 0) {
       expect(code).toMatch(/id: scrub\n/);
-      expect(code).toContain("steps.scrub.outcome == 'success'");
+      expect(code).toMatch(/id: scrub_server_log\n/);
     }
     expect(source).not.toMatch(/write-all|: write/);
   });
@@ -477,10 +501,8 @@ describe("workflow réutilisable e2e.yml", () => {
   });
 
   it("affiche la fin du journal du serveur en cas d'échec, masquée", () => {
-    const step = e2e.slice(
-      at("- name: Journal du serveur (échec)"),
-      e2e.lastIndexOf("- name: Arrêter le serveur"),
-    );
+    // Dernière étape : le serveur est arrêté plus tôt (avant la copie du journal envoyé, BRAIN-119).
+    const step = e2e.slice(at("- name: Journal du serveur (échec)"));
 
     expect(step).toContain("failure()");
     expect(step).toContain("tail -n");
@@ -490,7 +512,10 @@ describe("workflow réutilisable e2e.yml", () => {
 
   it("arrête le serveur par son PID, même en échec, jamais par pkill", () => {
     expect(e2e).not.toMatch(/pkill|killall/);
-    const stop = e2e.slice(e2e.lastIndexOf("- name: Arrêter le serveur"));
+    const from = e2e.lastIndexOf("- name: Arrêter le serveur");
+    const stop = e2e.slice(from, e2e.indexOf("      # ", from));
+    // Arrêté avant le nettoyage du journal envoyé en artefact.
+    expect(from).toBeLessThan(at("- name: Nettoyer le journal du serveur"));
 
     expect(stop).toContain("if: always()");
     expect(stop).toMatch(/kill "\$\(cat /);

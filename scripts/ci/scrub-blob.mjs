@@ -65,7 +65,7 @@ const PATTERNS = [
 ];
 
 /** Formes sous lesquelles une valeur peut apparaître : brute, échappée JSON, encodée URL. */
-function variants(value) {
+export function variants(value) {
   return [
     ...new Set([
       value,
@@ -120,7 +120,7 @@ export function scrubText(text, secrets) {
 }
 
 /** Vrai si le texte est déjà propre : plus aucune valeur, et le nettoyage ne change plus rien. */
-function isClean(text, secrets) {
+export function isClean(text, secrets) {
   return (
     !secrets.some((s) => text.includes(s)) && scrubText(text, secrets) === text
   );

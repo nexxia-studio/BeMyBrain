@@ -1,4 +1,4 @@
-import { type BrowserContext, expect, type Page, test } from "@playwright/test";
+import { type BrowserContext, expect, type Page, test } from "./fixtures";
 
 import fr from "../messages/fr.json";
 import { credentials, signIn } from "./session";
