@@ -203,6 +203,12 @@ describe("CategoryList", () => {
 
     expect(within(dialog).getByRole("alert").textContent).toBe("Donne un nom.");
     expect(actions.save).not.toHaveBeenCalled();
+
+    fireEvent.change(within(dialog).getByLabelText("Nom"), {
+      target: { value: "F" },
+    });
+
+    expect(within(dialog).queryByRole("alert")).toBeNull();
   });
 
   it("ajoute dans l'espace du segment actif, par son nom", async () => {
