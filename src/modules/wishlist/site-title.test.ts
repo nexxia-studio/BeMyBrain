@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { TITLE_MAX } from "./schemas";
 import { siteTitle } from "./site-title";
 
 describe("siteTitle", () => {
@@ -29,6 +30,17 @@ describe("siteTitle", () => {
 
   it("rend l'IP littérale telle quelle", () => {
     expect(siteTitle("https://93.184.216.34/x")).toBe("93.184.216.34");
+  });
+
+  it("retire le point final du nom", () => {
+    expect(siteTitle("https://www.rolex.com./x")).toBe("rolex.com");
+  });
+
+  it("tronque un nom plus long que TITLE_MAX", () => {
+    const label = "a".repeat(60);
+    const title = siteTitle(`https://${label}.${label}.${label}.example/`);
+    expect(Array.from(title)).toHaveLength(TITLE_MAX);
+    expect(title.startsWith(`${label}.`)).toBe(true);
   });
 
   it("rend une chaîne vide pour un lien inanalysable ou un hôte vide", () => {

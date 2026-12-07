@@ -42,8 +42,12 @@ Un lien collé dans la Wishlist ne doit jamais arrêter la fonction serveur, que
 - **Correctif du plantage** : callback de `lookup` différé par `process.nextTick` plutôt que désactiver `autoSelectFamily` ou poser un écouteur sur la socket : c'est la cause, et c'est le contrat de `dns.lookup` (toujours asynchrone).
 - **Ordre des adresses** : IPv4 d'abord, IPv6 ensuite, ordre du DNS gardé dans chaque famille (tri stable). Pas d'exclusion de l'IPv6 : un site IPv6 seul reste lisible là où l'IPv6 sortante existe.
 - **Délai** : inchangé (4 s pour tout). Un échec immédiat d'IPv6 ne consomme presque rien.
-- **Titre de repli** : `hostname` du lien canonique, préfixe `www.` retiré (un seul, insensible à la casse), converti en Unicode (`domainToUnicode`) pour un domaine international, passé ensuite par la validation normale du titre (120 caractères). Seulement quand le titre est vide ET que l'aperçu n'a pas donné de titre. Lien sur IP littérale : l'IP sert de titre (cas rare, déjà admis par la lecture sécurisée).
+- **Titre de repli** : `hostname` du lien canonique, préfixe `www.` retiré (un seul, insensible à la casse), converti en Unicode (`domainToUnicode`) pour un domaine international, point final retiré, tronqué à 120 caractères (un nom long ne doit pas faire refuser un titre non saisi), puis validation normale du titre. Seulement quand le titre est vide ET que l'aperçu n'a pas donné de titre. Lien sur IP littérale : l'IP sert de titre (cas rare, déjà admis par la lecture sécurisée).
 - **Test du plantage** : vraie socket vers une adresse dont le `connect()` échoue aussitôt (choisie par le test via `deps.connect`, hors des adresses vérifiées), écouteur `uncaughtException` posé pendant le test. Si l'adresse ne déclenche pas d'échec immédiat sur la CI Linux, le verrou d'asynchronisme de `lookup` reste la garde.
+
+## Points non traités
+- Nom de site à caractères trompeurs (homoglyphes, ex. cyrillique imitant « apple ») affiché en Unicode comme titre de repli : risque jugé faible (lien collé par l'utilisateur lui-même ; un titre d'aperçu peut déjà dire n'importe quoi). Parade possible plus tard : garder le punycode quand un label mêle plusieurs écritures.
+- Ordre des files `nextTick` de Node : le correctif suppose que le rappel de `lookup` passe avant l'émission d'erreur de la socket (vrai en Node 24 et 25, verrouillé par les tests). À revérifier à chaque montée de version majeure de Node.
 
 ## Questions ouvertes
 - Aucune. À vérifier par Antoine : le lien Rolex sur la preview Vercel avant fusion.

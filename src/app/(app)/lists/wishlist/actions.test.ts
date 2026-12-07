@@ -121,6 +121,18 @@ describe("addWishlistItem", () => {
       });
     });
 
+    it("titre vide + aperçu sans titre lisible : le nom du site", async () => {
+      fetchLinkPreview.mockResolvedValue({
+        ok: true,
+        title: "",
+        imageUrl: null,
+      });
+
+      await actions.addWishlistItem({ title: "", url: ROLEX });
+
+      expect(addItem.mock.calls[0][1]).toMatchObject({ title: "rolex.com" });
+    });
+
     it("titre saisi + aperçu en échec : le titre saisi", async () => {
       fetchLinkPreview.mockResolvedValue({ ok: false });
 

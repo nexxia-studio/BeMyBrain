@@ -281,7 +281,10 @@ describe("fetchLinkPreview : connexion qui échoue aussitôt", () => {
     async (host) => {
       const uncaught: unknown[] = [];
       const onUncaught = (error: unknown) => uncaught.push(error);
-      const listeners = process.rawListeners("uncaughtException");
+      // rawListeners : un écouteur posé par `once` revient tel quel.
+      const listeners = process.rawListeners(
+        "uncaughtException",
+      ) as NodeJS.UncaughtExceptionListener[];
       process.removeAllListeners("uncaughtException");
       process.on("uncaughtException", onUncaught);
       try {
