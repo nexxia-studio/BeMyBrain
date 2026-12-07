@@ -11,6 +11,7 @@ import { contexts, workspaceMembers, workspaces } from "../src/db/schema/core";
 import { parseEnv, type EnvSource } from "../src/db/parse-env";
 import { assertNotProductionTarget } from "../src/db/production-guard";
 import { loadEnvFileIfPresent } from "../src/lib/load-env-file";
+import { createStarterCategories } from "../src/modules/tasks/starter-categories";
 
 export const DEFAULT_WORKSPACE_NAME = "BeMyBrain";
 
@@ -34,7 +35,8 @@ export type SeedTransaction = <T>(
 
 /**
  * Retrouve le workspace dont `ownerUserId` est owner, sinon le crée avec son appartenance owner
- * et les contextes par défaut. Rejouable : un second passage ne crée ni ne modifie rien.
+ * et les contextes par défaut. Rejouable : un second passage ne recrée pas le workspace ; il pose seulement les catégories de départ
+ * manquantes d'un espace pro qui n'en a aucune.
  * Les contextes ne sont posés qu'à la création du workspace : un contexte renommé, réordonné
  * ou supprimé par l'utilisateur n'est jamais recréé ni remis en place.
  */
@@ -59,7 +61,10 @@ export async function seedWorkspace(
       )
       .orderBy(asc(workspaceMembers.createdAt))
       .limit(1);
-    if (existing) return { workspaceId: existing.workspaceId, created: false };
+    if (existing) {
+      await seedStarterCategories(existing.workspaceId, tx);
+      return { workspaceId: existing.workspaceId, created: false };
+    }
 
     const [workspace] = await tx
       .insert(workspaces)
@@ -76,8 +81,37 @@ export async function seedWorkspace(
       .values(
         DEFAULT_CONTEXTS.map((c) => ({ ...c, workspaceId: workspace.id })),
       );
+    await seedStarterCategories(workspace.id, tx);
     return { workspaceId: workspace.id, created: true };
   });
+}
+
+/**
+ * Catégories de départ de chaque espace pro, par la même fonction que le bouton de Réglages. Rejouable : elle ne
+ * fait rien pour un espace qui a déjà une catégorie (renommée ou archivée comprise). Un espace pro sans liste de
+ * départ (renommé, ajouté par l'utilisateur) est passé sans échec.
+ * Le module ne charge ni `server-only` ni `next/*` : tsx n'en fournit pas (starter-categories.imports.test.ts).
+ */
+async function seedStarterCategories(
+  workspaceId: string,
+  tx: AdminTx,
+): Promise<void> {
+  const proContexts = await tx
+    .select({ id: contexts.id })
+    .from(contexts)
+    .where(and(eq(contexts.workspaceId, workspaceId), eq(contexts.kind, "pro")))
+    .orderBy(asc(contexts.position), asc(contexts.id));
+  for (const { id } of proContexts) {
+    try {
+      await createStarterCategories(workspaceId, id, tx);
+    } catch (error) {
+      if (
+        (error as { code?: unknown } | null)?.code === "no_starter_categories"
+      )
+        continue;
+      throw error;
+    }
+  }
 }
 
 const seedEnvSchema = z.object({ SEED_OWNER_USER_ID: z.uuid() });

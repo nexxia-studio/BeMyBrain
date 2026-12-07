@@ -232,6 +232,18 @@ describe("erreurs tasks", () => {
       "cross_side_parent",
       "cross_side_relation",
       "relation_conflict",
+      "category_not_found",
+      "category_name_taken",
+      "category_private_context",
+      "category_name_too_long",
+      "no_starter_categories",
+      "category_busy",
+      "client_not_found",
+      "client_archived",
+      "client_context_mismatch",
+      "category_archived",
+      "category_context_mismatch",
+      "context_required",
     ];
 
     expect(Object.keys(TASK_ERROR_MESSAGES).sort()).toEqual([...codes].sort());
@@ -260,5 +272,31 @@ describe("setTaskParentInputSchema", () => {
 
     expect(description).toContain("has_subtasks");
     expect(description).toContain("has_trashed_subtasks");
+  });
+});
+
+describe("filtres client et catégorie", () => {
+  const ID = "7C8D9E0F-1A2B-4C3D-9E4F-5A6B7C8D9E0F";
+
+  it("liste et tableau acceptent un uuid (mis en minuscules) ou none", () => {
+    expect(
+      listTasksFilterSchema.parse({ clientId: ID, categoryId: "none" }),
+    ).toMatchObject({ clientId: ID.toLowerCase(), categoryId: "none" });
+    expect(
+      boardFilterSchema.parse({
+        side: "pro",
+        clientId: "none",
+        categoryId: ID,
+      }),
+    ).toMatchObject({ clientId: "none", categoryId: ID.toLowerCase() });
+  });
+
+  it("refuse une valeur qui n'est ni un uuid ni none", () => {
+    expect(
+      listTasksFilterSchema.safeParse({ clientId: "gemology" }).success,
+    ).toBe(false);
+    expect(
+      boardFilterSchema.safeParse({ side: "pro", categoryId: 3 }).success,
+    ).toBe(false);
   });
 });

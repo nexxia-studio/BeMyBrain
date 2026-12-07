@@ -48,7 +48,9 @@ export function ShellScopeProvider({
 
   return (
     <ShowPreferenceContext value={show}>
-      <QuickAddProvider scope={scope}>
+      <QuickAddProvider
+        scope={{ ...scope, proContexts: sides.pro.contexts }}
+      >
         <CommandPaletteProvider scope={scope}>
           {children}
         </CommandPaletteProvider>

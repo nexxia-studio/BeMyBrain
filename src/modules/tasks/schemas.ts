@@ -73,6 +73,30 @@ export const dueTimeSchema = z.iso
   .time({ precision: -1 })
   .describe("Due time, local, 24-hour format HH:MM. Requires a due date.");
 
+/** Filtre client ou catégorie : un uuid, ou `"none"` (sans client, sans catégorie). Un uuid inconnu est ignoré à la lecture. */
+const refFilter = (what: "client" | "category") =>
+  z
+    .union([
+      z.literal("none"),
+      z.uuid().transform((value) => value.toLowerCase()),
+    ])
+    .optional()
+    .describe(
+      `Only tasks of this ${what} (UUID), or "none" for tasks without ${what}. An unknown, archived or other-space ${what} is ignored.`,
+    );
+
+/** Nom de client ou de catégorie reçu d'une action : borne large, la résolution (nom exact) se fait dans l'action. */
+const REF_NAME_INPUT_MAX = 200;
+const refName = () => z.string().trim().min(1).max(REF_NAME_INPUT_MAX);
+
+/** Filtre d'action par NOM (ou `"none"`) ; `.describe()` en dernier sur le schéma externe (gotcha zod 4). */
+const refNameFilter = (what: "client" | "category", detail: string) =>
+  refName()
+    .optional()
+    .describe(
+      `Only tasks of this ${what}, by its exact name (case and accents ignored, never a prefix), or "none" for tasks without ${what}. ${detail} An unknown or archived ${what} is an error, never ignored.`,
+    );
+
 export const listTasksFilterSchema = z.strictObject({
   side: sideSchema
     .optional()
@@ -81,6 +105,7 @@ export const listTasksFilterSchema = z.strictObject({
     ),
   contextId: z
     .uuid()
+    .transform((value) => value.toLowerCase())
     .optional()
     .describe("Only tasks of this space (UUID). Omit for all spaces."),
   statusCategories: z
@@ -99,6 +124,8 @@ export const listTasksFilterSchema = z.strictObject({
     .describe(
       "Only tasks due on or before this day, format YYYY-MM-DD. Tasks without a due date are excluded.",
     ),
+  clientId: refFilter("client"),
+  categoryId: refFilter("category"),
   query: z
     .string()
     .trim()
@@ -145,8 +172,11 @@ export const boardFilterSchema = z.strictObject({
   ),
   contextId: z
     .uuid()
+    .transform((value) => value.toLowerCase())
     .optional()
     .describe("Only tasks of this space (UUID). Omit for all spaces."),
+  clientId: refFilter("client"),
+  categoryId: refFilter("category"),
   includeSubtasks: z
     .boolean()
     .default(true)
@@ -185,96 +215,172 @@ const tagNamesSchema = z
 
 const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
-export const createTaskInputSchema = z
-  .strictObject({
-    title: taskTitleSchema,
-    notes: taskNotesSchema.optional(),
-    side: sideSchema
+type TagsAndDue = {
+  addTags?: string[];
+  removeTags?: string[];
+  dueDate?: string | null;
+  dueTime?: string | null;
+};
+const noTagInBoth = (v: TagsAndDue) =>
+  !(v.addTags ?? []).some((a) =>
+    (v.removeTags ?? []).some((r) => sameName(a, r)),
+  );
+const noTimeWithoutDate = (v: TagsAndDue) =>
+  !(v.dueDate === null && typeof v.dueTime === "string");
+
+const createTaskObject = z.strictObject({
+  title: taskTitleSchema,
+  notes: taskNotesSchema.optional(),
+  side: sideSchema
+    .optional()
+    .describe(
+      "Side of life: private (personal life) or pro (work). Required for a top-level task without a space; omit for a subtask (it follows its parent).",
+    ),
+  context: contextNameSchema
+    .optional()
+    .describe(
+      "Space name, exactly as listed. The task takes the side of the space. Omit for no space, and for a subtask (it follows its parent).",
+    ),
+  clientId: z
+    .uuid()
+    .optional()
+    .describe(
+      "Client id (UUID). The task goes to the client's space, on the pro side; context must be omitted or be that space. Refused on a subtask (it follows its parent).",
+    ),
+  categoryId: z
+    .uuid()
+    .optional()
+    .describe(
+      "Task category id (UUID), from the space of the task. Never inherited by a subtask.",
+    ),
+  parentId: taskIdSchema
+    .optional()
+    .describe(
+      "Parent task id (UUID) to create a subtask. The parent must be a top-level task. The subtask takes its side and space, and its priority when priority is omitted; tags are not inherited.",
+    ),
+  statusCategory: statusCategorySchema.optional(),
+  priority: prioritySchema
+    .optional()
+    .describe(
+      "Priority: 0 none, 1 urgent, 2 high, 3 medium, 4 low. Omitted: 0 for a top-level task, the parent's priority for a subtask (copied once at creation). Pass 0 to create a subtask with no priority.",
+    ),
+  dueDate: dueDateSchema.optional(),
+  dueTime: dueTimeSchema.optional(),
+  tags: tagNamesSchema
+    .optional()
+    .describe(
+      `Tag names, up to ${TASK_TAGS_PER_WRITE_MAX}, matched case-insensitively; unknown names are created.`,
+    ),
+});
+
+const createTaskRule = (v: { dueTime?: string; dueDate?: string }) =>
+  v.dueTime === undefined || v.dueDate !== undefined;
+
+export const createTaskInputSchema = createTaskObject.refine(createTaskRule);
+
+// Le registre n'expose ni clientId ni categoryId (uuid) : un modèle désigne le client et la catégorie par leur
+// NOM, résolu dans l'action (spec todo-pro, « Registre d'actions »).
+export const createTaskActionSchema = createTaskObject
+  .omit({ clientId: true, categoryId: true })
+  .extend({
+    client: refName()
       .optional()
       .describe(
-        "Side of life: private (personal life) or pro (work). Required for a top-level task without a space; omit for a subtask (it follows its parent).",
+        "Client name, exactly as listed by clients.list (case and accents ignored, never a prefix). The task goes to the client's space, on the pro side; context must be omitted or be that space. Refused on a subtask (it follows its parent).",
       ),
-    context: contextNameSchema
+    category: refName()
       .optional()
       .describe(
-        "Space name, exactly as listed. The task takes the side of the space. Omit for no space, and for a subtask (it follows its parent).",
-      ),
-    parentId: taskIdSchema
-      .optional()
-      .describe(
-        "Parent task id (UUID) to create a subtask. The parent must be a top-level task. The subtask takes its side and space, and its priority when priority is omitted; tags are not inherited.",
-      ),
-    statusCategory: statusCategorySchema.optional(),
-    priority: prioritySchema
-      .optional()
-      .describe(
-        "Priority: 0 none, 1 urgent, 2 high, 3 medium, 4 low. Omitted: 0 for a top-level task, the parent's priority for a subtask (copied once at creation). Pass 0 to create a subtask with no priority.",
-      ),
-    dueDate: dueDateSchema.optional(),
-    dueTime: dueTimeSchema.optional(),
-    tags: tagNamesSchema
-      .optional()
-      .describe(
-        `Tag names, up to ${TASK_TAGS_PER_WRITE_MAX}, matched case-insensitively; unknown names are created.`,
+        "Task category name, exactly as listed by tasks.listCategories, looked up in the space of the task (the client's space, the space named by context, or the parent's space). Never inherited by a subtask.",
       ),
   })
-  .refine((v) => v.dueTime === undefined || v.dueDate !== undefined);
+  .refine(createTaskRule);
 
 export type CreateTaskInput = z.input<typeof createTaskInputSchema>;
 
-export const updateTaskInputSchema = z
-  .strictObject({
-    taskId: taskIdSchema,
-    title: taskTitleSchema.optional(),
-    notes: taskNotesSchema
+const updateTaskObject = z.strictObject({
+  taskId: taskIdSchema,
+  title: taskTitleSchema.optional(),
+  notes: taskNotesSchema
+    .nullable()
+    .optional()
+    .describe(
+      `Free-text notes, up to ${TASK_NOTES_MAX} characters; null clears them.`,
+    ),
+  side: sideSchema
+    .optional()
+    .describe(
+      "New side: private or pro. Without a space, the task leaves its current space. Refused on a subtask.",
+    ),
+  context: contextNameSchema
+    .nullable()
+    .optional()
+    .describe(
+      "New space name, exactly as listed; the task takes the side of the space. null removes the space. Refused on a subtask.",
+    ),
+  clientId: z
+    .uuid()
+    .nullable()
+    .optional()
+    .describe(
+      "Client id (UUID); null removes the client. A client of another space moves the task and its subtasks to that space and clears their categories. Refused on a subtask.",
+    ),
+  categoryId: z
+    .uuid()
+    .nullable()
+    .optional()
+    .describe(
+      "Task category id (UUID), from the space of the task; null removes the category.",
+    ),
+  statusCategory: statusCategorySchema.optional(),
+  priority: prioritySchema.optional(),
+  dueDate: dueDateSchema
+    .nullable()
+    .optional()
+    .describe(
+      "Due date, local calendar day, format YYYY-MM-DD; null removes the due date and time.",
+    ),
+  dueTime: dueTimeSchema
+    .nullable()
+    .optional()
+    .describe(
+      "Due time, local, 24-hour format HH:MM; requires a due date. null removes the time.",
+    ),
+  addTags: tagNamesSchema
+    .optional()
+    .describe(
+      `Tag names to add, up to ${TASK_TAGS_PER_WRITE_MAX}, case-insensitive; existing tags are kept, unknown names are created.`,
+    ),
+  removeTags: tagNamesSchema
+    .optional()
+    .describe(
+      `Tag names to remove from this task, up to ${TASK_TAGS_PER_WRITE_MAX}, case-insensitive; a name the task does not carry is ignored.`,
+    ),
+});
+
+export const updateTaskInputSchema = updateTaskObject
+  .refine(noTagInBoth)
+  .refine(noTimeWithoutDate);
+
+// Voir createTaskActionSchema : client et catégorie par nom, `null` pour les retirer.
+export const updateTaskActionSchema = updateTaskObject
+  .omit({ clientId: true, categoryId: true })
+  .extend({
+    client: refName()
       .nullable()
       .optional()
       .describe(
-        `Free-text notes, up to ${TASK_NOTES_MAX} characters; null clears them.`,
+        "Client name, exactly as listed by clients.list; null removes the client. A client of another space moves the task and its subtasks to that space and clears their categories (categoryCleared: true in the result). Refused on a subtask.",
       ),
-    side: sideSchema
-      .optional()
-      .describe(
-        "New side: private or pro. Without a space, the task leaves its current space. Refused on a subtask.",
-      ),
-    context: contextNameSchema
+    category: refName()
       .nullable()
       .optional()
       .describe(
-        "New space name, exactly as listed; the task takes the side of the space. null removes the space. Refused on a subtask.",
-      ),
-    statusCategory: statusCategorySchema.optional(),
-    priority: prioritySchema.optional(),
-    dueDate: dueDateSchema
-      .nullable()
-      .optional()
-      .describe(
-        "Due date, local calendar day, format YYYY-MM-DD; null removes the due date and time.",
-      ),
-    dueTime: dueTimeSchema
-      .nullable()
-      .optional()
-      .describe(
-        "Due time, local, 24-hour format HH:MM; requires a due date. null removes the time.",
-      ),
-    addTags: tagNamesSchema
-      .optional()
-      .describe(
-        `Tag names to add, up to ${TASK_TAGS_PER_WRITE_MAX}, case-insensitive; existing tags are kept, unknown names are created.`,
-      ),
-    removeTags: tagNamesSchema
-      .optional()
-      .describe(
-        `Tag names to remove from this task, up to ${TASK_TAGS_PER_WRITE_MAX}, case-insensitive; a name the task does not carry is ignored.`,
+        "Task category name, exactly as listed by tasks.listCategories, looked up in the space the task will have; null removes the category.",
       ),
   })
-  .refine(
-    (v) =>
-      !(v.addTags ?? []).some((a) =>
-        (v.removeTags ?? []).some((r) => sameName(a, r)),
-      ),
-  )
-  .refine((v) => !(v.dueDate === null && typeof v.dueTime === "string"));
+  .refine(noTagInBoth)
+  .refine(noTimeWithoutDate);
 
 export type UpdateTaskInput = z.input<typeof updateTaskInputSchema>;
 
@@ -350,3 +456,70 @@ export function parseTaskInput<S extends z.ZodType>(
   if (!result.success) throw new TaskError("invalid_params");
   return result.data;
 }
+
+// Catégories de tâches : entrées strictes (un champ inconnu, workspaceId compris, est refusé).
+
+export const CATEGORY_NAME_MAX = 40;
+
+/** Borne large côté schéma ; la règle exacte (40 caractères après nettoyage) est celle de cleanCategoryName. */
+const CATEGORY_NAME_INPUT_MAX = 400;
+
+/** uuid en minuscules : les comparaisons d'identifiants du module (`===`, ordre des verrous) ne ratent plus sur la casse. */
+const lowerUuid = () => z.uuid().transform((s) => s.toLowerCase());
+
+export const categoryIdSchema = lowerUuid();
+
+export const listTaskCategoriesOptionsSchema = z.strictObject({
+  contextId: lowerUuid().optional(),
+  includeArchived: z.boolean().optional(),
+});
+export type ListTaskCategoriesOptions = z.input<
+  typeof listTaskCategoriesOptionsSchema
+>;
+
+/** Création (`contextId`, sans `id`) ou renommage (`id`, sans `contextId` : une catégorie ne change pas d'espace). */
+export const saveTaskCategoryInputSchema = z.strictObject({
+  id: lowerUuid().optional(),
+  contextId: lowerUuid().optional(),
+  name: z.string().min(1).max(CATEGORY_NAME_INPUT_MAX),
+});
+export type SaveTaskCategoryInput = z.input<typeof saveTaskCategoryInputSchema>;
+
+export const moveTaskCategoryInputSchema = z.strictObject({
+  id: lowerUuid(),
+  direction: z.enum(["up", "down"]),
+});
+export type MoveTaskCategoryInput = z.input<typeof moveTaskCategoryInputSchema>;
+
+/** Filtre de tasks.list : espace, client et catégorie par leur nom (jamais d'uuid). */
+export const listTasksActionSchema = listTasksFilterSchema
+  .omit({ contextId: true, clientId: true, categoryId: true })
+  .extend({
+    context: contextNameSchema
+      .optional()
+      .describe(
+        "Only tasks of this space, by its name exactly as listed. Omit for all spaces.",
+      ),
+    client: refNameFilter(
+      "client",
+      "A parent client includes the tasks of its brands.",
+    ),
+    category: refNameFilter(
+      "category",
+      "Looked up in the space of the context or of the client; without them, in all Pro spaces (context_required when several spaces have this name).",
+    ),
+  });
+
+/** Filtre de tasks.listBoard : `contextId` (uuid de l'écran, voir actions.ts) et client, catégorie par nom. */
+export const boardActionSchema = boardFilterSchema
+  .omit({ clientId: true, categoryId: true })
+  .extend({
+    client: refNameFilter(
+      "client",
+      "A parent client includes the tasks of its brands.",
+    ),
+    category: refNameFilter(
+      "category",
+      "Looked up in the space of contextId or of the client; without them, in all Pro spaces (context_required when several spaces have this name).",
+    ),
+  });

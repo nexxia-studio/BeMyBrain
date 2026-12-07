@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import type { Pool } from "@neondatabase/serverless";
 
+import { deleteClientsFixture } from "./clients";
 import { createTestPool } from "./pool";
 
 // Données des tests d'isolation, créées avec le rôle propriétaire (DATABASE_TEST_URL).
@@ -90,6 +91,9 @@ export async function deleteCoreFixture(
     ids,
   ]);
   await owner.query("delete from tasks where workspace_id = any($1)", [ids]);
+  // Clients et catégories (FK vers contexts) : après les tâches qui les référencent (tasks_client_fk, NO ACTION),
+  // avant les contextes.
+  await deleteClientsFixture(owner, f);
   await owner.query("delete from tags where workspace_id = any($1)", [ids]);
   await owner.query("delete from contexts where workspace_id = any($1)", [ids]);
   await owner.query(
