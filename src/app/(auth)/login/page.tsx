@@ -9,7 +9,7 @@ import { FullReload } from "@/components/auth/FullReload";
 import { LoginForm } from "@/components/auth/LoginForm";
 import { appOrigin, returnPath } from "@/lib/auth/return-path";
 import { HOME_PATH, RESET_PASSWORD_PATH } from "@/lib/auth/routes";
-import { isWishlistPath } from "@/lib/security-headers";
+import { cspSection } from "@/lib/csp-section";
 import { hasActiveSession } from "@/lib/session";
 
 export default async function LoginPage({
@@ -29,9 +29,9 @@ export default async function LoginPage({
     undefined;
   // Déjà connecté (QA-2) → page demandée, sinon tableau de bord. Session refusée ou auth indisponible :
   // hasActiveSession renvoie faux et le formulaire s'affiche (pas de boucle /login ↔ /dashboard).
-  // Wishlist : CSP propre à la route, fixée par document → rechargement complet, jamais une redirection douce
-  // (sinon, juste après la connexion, ce rendu gagne la course contre le rechargement du formulaire).
-  if (signedIn && returnTo && isWishlistPath(returnTo))
+  // Section /lists/* : CSP propre à la section, fixée par document → rechargement complet, jamais une
+  // redirection douce (sinon, juste après la connexion, ce rendu gagne la course contre le rechargement du formulaire).
+  if (signedIn && returnTo && cspSection(returnTo) === "lists")
     return <FullReload to={returnTo} />;
   if (signedIn) redirect(returnTo ?? HOME_PATH);
 

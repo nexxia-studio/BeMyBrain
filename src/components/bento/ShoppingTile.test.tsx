@@ -1,10 +1,19 @@
 import { render, screen, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { buildDashboard } from "@/modules/dashboard/tiles";
 
 import messages from "../../../messages/fr.json";
+
+const linkRendered = vi.hoisted(() => vi.fn());
+// Le tableau de bord est hors de `/lists/*` : entrée par rechargement complet, jamais `next/link`.
+vi.mock("next/link", () => ({
+  default: () => {
+    linkRendered();
+    return null;
+  },
+}));
 
 import { ShoppingTile } from "./ShoppingTile";
 
@@ -57,6 +66,15 @@ describe("tuile Courses", () => {
     const link = within(tile).getByRole("link");
     expect(link.getAttribute("href")).toBe("/lists/shopping");
     expect(link.className).toContain("min-h-11");
+  });
+
+  it("un tap ouvre /lists/shopping par un simple <a>, sans next/link", () => {
+    const tile = renderTile({ count: 2, first: ["pommes", "lait"] });
+
+    const link = within(tile).getByRole("link");
+    expect(link.tagName).toBe("A");
+    expect(link.getAttribute("href")).toBe("/lists/shopping");
+    expect(linkRendered).not.toHaveBeenCalled();
   });
 
   it("tuile vide propre : phrase, pas de chiffre, lien vers la liste", () => {
