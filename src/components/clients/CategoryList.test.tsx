@@ -192,6 +192,19 @@ describe("CategoryList", () => {
     await waitFor(() => expect(refresh).toHaveBeenCalled());
   });
 
+  it("dit de donner un nom quand on crée avec un nom vide, sans rien appeler", () => {
+    setup([NEXXIA]);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Ajouter une catégorie" }),
+    );
+    const dialog = screen.getByRole("dialog", { name: "Nouvelle catégorie" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Créer" }));
+
+    expect(within(dialog).getByRole("alert").textContent).toBe("Donne un nom.");
+    expect(actions.save).not.toHaveBeenCalled();
+  });
+
   it("ajoute dans l'espace du segment actif, par son nom", async () => {
     setup([NEXXIA, TRUSTUP]);
 

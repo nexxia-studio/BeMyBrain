@@ -105,6 +105,18 @@ describe("ClientSheet", () => {
     ).toBeTruthy();
   });
 
+  it("dit de donner un nom quand on crée avec un nom vide, sans rien appeler", () => {
+    const { actions } = setup(create);
+
+    fireEvent.click(screen.getByRole("button", { name: "Créer" }));
+
+    expect(screen.getByRole("alert").textContent).toBe("Donne un nom.");
+    expect(
+      screen.getByLabelText("Nom").getAttribute("aria-describedby"),
+    ).toBe(screen.getByRole("alert").id);
+    expect(actions.create).not.toHaveBeenCalled();
+  });
+
   it("crée un client avec l'espace et le parent désignés par leur nom", async () => {
     const { actions, onDone } = setup(create);
 
