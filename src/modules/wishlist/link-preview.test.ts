@@ -240,7 +240,9 @@ describe("fetchLinkPreview : refus avant toute connexion", () => {
     });
     expect(connected).toEqual([]);
   });
+});
 
+describe("fetchLinkPreview : ordre des adresses", () => {
   it("hôte mixte (AAAA puis A) : l'IPv4 est contactée en premier", async () => {
     handler = html(PAGE);
     const deps = makeDeps({ "double.example.com.": [PUBLIC_V6, PUBLIC_B] });
@@ -279,7 +281,7 @@ describe("fetchLinkPreview : connexion qui échoue aussitôt", () => {
     async (host) => {
       const uncaught: unknown[] = [];
       const onUncaught = (error: unknown) => uncaught.push(error);
-      const listeners = process.listeners("uncaughtException");
+      const listeners = process.rawListeners("uncaughtException");
       process.removeAllListeners("uncaughtException");
       process.on("uncaughtException", onUncaught);
       try {
@@ -313,10 +315,13 @@ describe("fetchLinkPreview : connexion qui échoue aussitôt", () => {
 
     const seen: string[] = [];
     const done = new Promise<void>((ok) => {
-      lookup("shop.example.com", {}, () => {
+      lookup("shop.example.com", {}, (...simple: unknown[]) => {
         seen.push("simple");
-        lookup("shop.example.com", { all: true }, () => {
+        // Seule l'adresse vérifiée (ici la cible locale du test), jamais une résolution.
+        expect(simple).toEqual([null, "127.0.0.1", 4]);
+        lookup("shop.example.com", { all: true }, (...all: unknown[]) => {
           seen.push("all");
+          expect(all).toEqual([null, [{ address: "127.0.0.1", family: 4 }]]);
           ok();
         });
         seen.push("après appel all");
