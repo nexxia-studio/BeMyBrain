@@ -111,10 +111,17 @@ describe("ClientSheet", () => {
     fireEvent.click(screen.getByRole("button", { name: "Créer" }));
 
     expect(screen.getByRole("alert").textContent).toBe("Donne un nom.");
+    expect(screen.getByLabelText("Nom").getAttribute("aria-describedby")).toBe(
+      screen.getByRole("alert").id,
+    );
+    expect(actions.create).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText("Nom"), { target: { value: "O" } });
+
+    expect(screen.queryByRole("alert")).toBeNull();
     expect(
       screen.getByLabelText("Nom").getAttribute("aria-describedby"),
-    ).toBe(screen.getByRole("alert").id);
-    expect(actions.create).not.toHaveBeenCalled();
+    ).toBeNull();
   });
 
   it("crée un client avec l'espace et le parent désignés par leur nom", async () => {
