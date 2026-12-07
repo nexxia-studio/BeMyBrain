@@ -1,6 +1,7 @@
 import "server-only";
 
 import { lookup as dnsLookup } from "node:dns/promises";
+import { isIP } from "node:net";
 import { request, type RequestOptions } from "node:https";
 
 import { cleanText } from "@/modules/core/clean-text";
@@ -126,7 +127,11 @@ async function verifiedAddresses(
   );
   if (found.length === 0 || !found.every(isAllowedAddress))
     throw new Refused("dns");
-  return found;
+  // Tri stable APRÈS la vérification de toutes les adresses : IPv4 d'abord (l'IPv6 est souvent injoignable).
+  return [
+    ...found.filter((ip) => isIP(ip) === 4),
+    ...found.filter((ip) => isIP(ip) !== 4),
+  ];
 }
 
 type Outcome = { redirect: string } | { html: string };
@@ -156,18 +161,23 @@ function fetchOnce(
       "Accept-Encoding": "identity",
       Connection: "close",
     },
+    // Callback TOUJOURS différé : si `connect()` échoue aussitôt (EAFNOSUPPORT, ENETUNREACH…), Node émet
+    // l'erreur avant que ClientRequest ait posé son écouteur, d'où une uncaughtException qui tue le processus.
     lookup: (_name, opts, cb) => {
       const family = target.host.includes(":") ? 6 : 4;
-      if ((opts as { all?: boolean }).all) {
-        (
-          cb as unknown as (
-            e: null,
-            a: { address: string; family: number }[],
-          ) => void
-        )(null, [{ address: target.host, family }]);
-      } else {
-        cb(null, target.host, family);
-      }
+      const all = (opts as { all?: boolean }).all;
+      process.nextTick(() => {
+        if (all) {
+          (
+            cb as unknown as (
+              e: null,
+              a: { address: string; family: number }[],
+            ) => void
+          )(null, [{ address: target.host, family }]);
+        } else {
+          cb(null, target.host, family);
+        }
+      });
     },
   };
 
@@ -248,7 +258,7 @@ async function fetchHop(
 ): Promise<Outcome> {
   const addresses = await verifiedAddresses(hop, signal, deps);
   let last: unknown = new Refused();
-  // Seules des adresses déjà vérifiées sont essayées, dans l'ordre (IPv6 injoignable : on passe à la suivante).
+  // Seules des adresses déjà vérifiées sont essayées, dans l'ordre, IPv4 d'abord (IPv6 injoignable : on passe à la suivante).
   for (const ip of addresses) {
     try {
       return await fetchOnce(hop, ip, signal, deps);
