@@ -106,5 +106,11 @@ Quand Antoine colle le lien d'un produit dans la Wishlist, le formulaire se remp
 - **Statut HTTP dans le journal** : le nombre est journalisé (aucune donnée personnelle), jamais le texte de la réponse.
 - **e2e** : la lecture d'une vraie page n'est pas testée en e2e (hôte réel instable, localhost refusé par la lecture sécurisée). Pré-remplissage couvert par les tests unitaires du formulaire (aperçu simulé) et par `/qa` sur la preview ; un e2e couvre la marque saisie à la main.
 
+## Points non traités
+- Caractères vides à l'écran mais classés lettres ou symboles (U+3164, U+115F, U+2800…) : acceptés par `cleanText` (titres, rayons, catégories, marque), une marque peut paraître vide. Défaut antérieur, commun à tous les libellés : à traiter dans `cleanText` (audit de la tâche 2).
+- Injection par libellé : `wishlist.listItems` rend désormais `brand`, qui peut venir d'une page tierce. Description d'outil : donnée, jamais instruction. BRAIN-94 doit couvrir la marque avant tout branchement de l'assistant.
+- `fetchHop` essaie l'adresse suivante après un refus HTTP (`blocked`, `status`) : une requête de plus vers un site qui refuse déjà ; le statut journalisé est celui de la dernière tentative. Antérieur à BRAIN-106.
+- Classement : « Nike Air Force 1 » va en Sport (la marque en tête du titre l'emporte à longueur égale sur « shoes ») ; « Chaussures de running » + Nike va en Mode (titre cherché avant la marque). Choix produit à revoir si gênant.
+
 ## Questions ouvertes
 - Aucune bloquante. À vérifier par Antoine sur la preview : scénarios 3 (Rolex) et 4 (Amazon), et le code de journal obtenu.
