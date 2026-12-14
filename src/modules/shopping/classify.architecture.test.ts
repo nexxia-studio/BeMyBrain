@@ -37,12 +37,22 @@ const WRITE = new RegExp(
     `|(?:\\binsert\\s+into|\\bupdate|(?<![.\\w])set(?!\\s*\\())\\b[^;]*?\\b${KEY}\\b`,
   "is",
 );
+// Le classement des Courses : chemin qualifié (`shopping/classify`, `aisles/dictionary`) depuis n'importe où, ou
+// import relatif `./classify` depuis le dossier des Courses. Le classement de la Wishlist (`wishlist/classify`) a
+// son propre verrou (src/modules/wishlist/classify.architecture.test.ts).
 const DICTIONARY_IMPORT =
-  /from\s+["'][^"']*(?:aisles\/(?:dictionary|reference-set)|\/classify)["']/;
+  /from\s+["'][^"']*(?:aisles\/(?:dictionary|reference-set)|shopping\/classify)["']/;
+const RELATIVE_CLASSIFY_IMPORT =
+  /from\s+["']\.{1,2}\/(?:[^"']*\/)?classify["']/;
 
 export const writesAisleKey = (source: string) => WRITE.test(source);
-export const importsClassifier = (source: string) =>
-  DICTIONARY_IMPORT.test(source);
+export const importsClassifier = (
+  source: string,
+  rel = "modules/shopping/x.ts",
+) =>
+  DICTIONARY_IMPORT.test(source) ||
+  (rel.startsWith("modules/shopping/") &&
+    RELATIVE_CLASSIFY_IMPORT.test(source));
 
 describe("détecteurs", () => {
   it("repèrent une écriture de aisle_key et un import du classement", () => {
@@ -62,6 +72,18 @@ describe("détecteurs", () => {
     expect(
       importsClassifier('import { DICTIONARY } from "./aisles/dictionary"'),
     ).toBe(true);
+    expect(
+      importsClassifier(
+        'import { classifyAisle } from "./classify";',
+        "modules/shopping/mutations-x.ts",
+      ),
+    ).toBe(true);
+    expect(
+      importsClassifier(
+        'import { classifyAisle } from "../shopping/classify";',
+        "modules/other/x.ts",
+      ),
+    ).toBe(true);
   });
   it("laissent passer une lecture", () => {
     expect(writesAisleKey("overrides.set(keyword, aisle_key)")).toBe(false);
@@ -74,6 +96,18 @@ describe("détecteurs", () => {
     expect(importsClassifier('import type { AisleKey } from "./aisles"')).toBe(
       false,
     );
+    expect(
+      importsClassifier(
+        'import { classifyWishlistCategory } from "@/modules/wishlist/classify";',
+        "app/x.ts",
+      ),
+    ).toBe(false);
+    expect(
+      importsClassifier(
+        'import type { WishlistCategoryKey } from "./classify";',
+        "modules/wishlist/category-dictionary.ts",
+      ),
+    ).toBe(false);
   });
 });
 
@@ -88,7 +122,7 @@ describe("classifyAisle reste le seul décideur du rayon", () => {
 
   it("aucun autre fichier de src/ n'importe le classement ni le dictionnaire", () => {
     const importers = candidates
-      .filter(({ f }) => importsClassifier(readFileSync(f, "utf8")))
+      .filter(({ f, rel }) => importsClassifier(readFileSync(f, "utf8"), rel))
       .map(({ rel }) => rel);
     expect(importers).toEqual([]);
   });
