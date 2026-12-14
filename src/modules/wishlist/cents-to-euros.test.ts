@@ -9,4 +9,12 @@ describe("centsToEuros", () => {
     expect(centsToEuros(0)).toBe("0.00");
     expect(centsToEuros(123456)).toBe("1234.56");
   });
+
+  it("refuse un nombre qui n'est pas un entier positif sûr", () => {
+    for (const bad of [-1, 1.5, Number.NaN, Infinity, 2 ** 53]) {
+      expect(() => centsToEuros(bad)).toThrow(
+        "centsToEuros : centimes entiers positifs attendus",
+      );
+    }
+  });
 });

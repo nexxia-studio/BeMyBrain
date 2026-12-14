@@ -607,6 +607,22 @@ describe("previewLink : journal de la raison d'échec", () => {
 });
 
 describe("previewLink", () => {
+  it("catégorie proposée d'après l'indice de catégorie, titre neutre", async () => {
+    fetchLinkPreview.mockResolvedValue({
+      ok: true,
+      title: "Modèle X1",
+      imageUrl: null,
+      priceCents: null,
+      brand: null,
+      categoryHint: "Electronics > Headphones",
+    });
+
+    expect(await actions.previewLink(LINK)).toMatchObject({
+      ok: true,
+      categoryKey: "tech",
+    });
+  });
+
   it("renvoie titre et image, sans rien écrire", async () => {
     const out = await actions.previewLink(LINK);
 
@@ -763,7 +779,7 @@ describe("addWishlistItem : prix et marque de l'aperçu", () => {
 
     const sent = addItem.mock.calls[0][1];
     expect(sent).not.toHaveProperty("price");
-    expect(sent.brand).not.toBe("Apple");
+    expect(sent.brand).toBe("");
     expect(sent.title).toBe("AirPods Pro 2");
   });
 
