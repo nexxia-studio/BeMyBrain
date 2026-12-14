@@ -200,6 +200,7 @@ describe("migration 0016 : le catalogue Postgres", () => {
     [
       "wishlist_items",
       [
+        "brand",
         "category_id",
         "image_url",
         "price_cents",

@@ -120,6 +120,13 @@
       "when": 1795985389972,
       "tag": "0016_lists_categories_wishlist_bucket",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797285765094,
+      "tag": "0017_wishlist_brand",
+      "breakpoints": true
     }
   ]
 }
