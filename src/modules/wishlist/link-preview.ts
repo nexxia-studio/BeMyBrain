@@ -21,7 +21,10 @@ import {
 import { cleanProductTitle } from "./title-clean";
 
 // Aperçu d'un lien (tâche 41, SSRF) : titre et image lus dans les balises <meta> d'une page distante.
-// Module Node seulement (node:https, node:dns). Aucune erreur détaillée, rien n'est journalisé.
+// Module Node seulement (node:https, node:dns). Aucune erreur détaillée, rien n'est journalisé : codes fixes.
+//
+// En-têtes : ceux d'un navigateur (Safari macOS), sans cookie. Choix d'Antoine du 14/12 (BRAIN-106, spec), qui
+// remplace le piège du 30/11 « ne pas usurper un navigateur » : beaucoup de sites refusent un User-Agent de robot.
 //
 // Choix de connexion : `https.request` avec l'option `lookup` qui rend EXACTEMENT l'adresse déjà vérifiée par
 // `isAllowedAddress` : aucune seconde résolution (anti DNS rebinding), SNI et en-tête Host restent le nom
@@ -33,7 +36,8 @@ const MAX_REDIRECTS = 3;
 const MAX_BYTES = 512 * 1024;
 const MAX_TAG_CHARS = 4000;
 const MAX_TAGS = 2000;
-const USER_AGENT = "BeMyBrain-LinkPreview/1.0";
+const USER_AGENT =
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15";
 
 /**
  * Raison d'un aperçu en échec : code FIXE, jamais l'URL, l'hôte, l'adresse ni le contenu de la page (le journal
@@ -49,6 +53,11 @@ export type PreviewFailure =
   | "not_html"
   | "too_large"
   | "timeout"
+  | "refused"
+  | "reset"
+  | "unreachable"
+  | "tls"
+  | "bot_page"
   | "network";
 
 /** Pourquoi un aperçu réussi n'a pas d'image : aucune balise lisible, ou toutes refusées par les vérifications. */
@@ -67,7 +76,12 @@ export type LinkPreview =
       /** Product.category nettoyée (indice de classement, jamais une clé de catégorie). */
       categoryHint: string | null;
     }
-  | { ok: false; reason: PreviewFailure };
+  | {
+      ok: false;
+      reason: PreviewFailure;
+      /** Statut HTTP (entier 100-599) d'un échec `blocked` ou `status`. */
+      status?: number;
+    };
 
 /** Cible de connexion d'une adresse vérifiée. Réservé aux tests : jamais atteignable par une entrée. */
 export type ConnectTarget = { host: string; port: number; ca?: string };
@@ -80,9 +94,56 @@ export type LinkPreviewDeps = {
 };
 
 class Refused extends Error {
-  constructor(readonly reason: PreviewFailure = "network") {
+  constructor(
+    readonly reason: PreviewFailure = "network",
+    readonly status?: number,
+  ) {
     super("refused");
   }
+}
+
+const TLS_CODE =
+  /^(?:ERR_TLS_|ERR_SSL_|CERT_|UNABLE_TO_|DEPTH_ZERO_|SELF_SIGNED_)/;
+
+/** Classe une erreur réseau par son `code` seulement, jamais par son message. Signal aborté : « timeout ». */
+export function classifyNetworkError(
+  error: unknown,
+  aborted: boolean,
+): PreviewFailure {
+  if (aborted) return "timeout";
+  const code =
+    typeof error === "object" && error !== null
+      ? (error as { code?: unknown }).code
+      : undefined;
+  if (typeof code !== "string") return "network";
+  if (code === "ECONNREFUSED") return "refused";
+  if (code === "ECONNRESET" || code === "EPIPE") return "reset";
+  if (
+    code === "ENETUNREACH" ||
+    code === "EHOSTUNREACH" ||
+    code === "EADDRNOTAVAIL" ||
+    code === "EAFNOSUPPORT"
+  )
+    return "unreachable";
+  if (TLS_CODE.test(code) || code === "HOSTNAME_MISMATCH") return "tls";
+  return "network";
+}
+
+const validStatus = (status: number): number | undefined =>
+  Number.isInteger(status) && status >= 100 && status <= 599
+    ? status
+    : undefined;
+
+// Marqueurs fixes d'une page de contrôle anti-robot (recherche linéaire, insensible à la casse).
+const BOT_MARKERS = ["captcha", "cf-chl", "px-captcha", "_incapsula_"];
+const BOT_TITLES = ["robot check", "access denied"];
+
+function looksLikeBotPage(html: string): boolean {
+  const lower = html.toLowerCase();
+  if (BOT_MARKERS.some((m) => lower.includes(m))) return true;
+  const title = /<title\b[^>]{0,300}>([^<]{0,500})/i.exec(html);
+  const text = title ? title[1].toLowerCase() : "";
+  return BOT_TITLES.some((m) => text.includes(m));
 }
 
 async function defaultResolve(hostname: string): Promise<string[]> {
@@ -172,7 +233,8 @@ function fetchOnce(
     headers: {
       Host: hop.host.kind === "name" ? hop.host.name : hop.url.hostname,
       "User-Agent": USER_AGENT,
-      Accept: "text/html",
+      Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+      "Accept-Language": "fr-BE,fr;q=0.9,en;q=0.8",
       "Accept-Encoding": "identity",
       Connection: "close",
     },
@@ -199,10 +261,10 @@ function fetchOnce(
   return new Promise<Outcome>((ok, ko) => {
     const req = request(options, (res) => {
       const status = res.statusCode ?? 0;
-      const refuse = (reason: PreviewFailure) => {
+      const refuse = (reason: PreviewFailure, httpStatus?: number) => {
         res.destroy();
         req.destroy();
-        ko(new Refused(reason));
+        ko(new Refused(reason, httpStatus));
       };
       if ([301, 302, 303, 307, 308].includes(status)) {
         const location = res.headers.location;
@@ -223,6 +285,7 @@ function fetchOnce(
       if (status < 200 || status > 299) {
         return refuse(
           [401, 403, 429, 503].includes(status) ? "blocked" : "status",
+          validStatus(status),
         );
       }
       if (!/^text\/html(?:\s*;|$)/.test(type)) return refuse("not_html");
@@ -256,11 +319,12 @@ function fetchOnce(
       });
       // Fin du flux sans </head> : page courte lue en entier (déjà bornée à 512 Kio).
       res.on("end", () => finish(true));
-      res.on("error", () => finish(false, "network"));
-      res.on("aborted", () => finish(false, "network"));
+      const cut = () => finish(false, signal.aborted ? "timeout" : "reset");
+      res.on("error", cut);
+      res.on("aborted", cut);
     });
-    req.on("error", () =>
-      ko(new Refused(signal.aborted ? "timeout" : "network")),
+    req.on("error", (error) =>
+      ko(new Refused(classifyNetworkError(error, signal.aborted))),
     );
     req.end();
   });
@@ -713,6 +777,14 @@ export async function fetchLinkPreview(
         );
         const scanned = scanMeta(outcome.html);
         const { siteName, prices } = scanned;
+        // Page de contrôle anti-robot : un marqueur ET aucun titre produit (og:title ni name JSON-LD).
+        if (
+          scanned.title === null &&
+          jsonLdProduct(head, pickProductName) === null &&
+          looksLikeBotPage(outcome.html)
+        ) {
+          return { ok: false, reason: "bot_page" };
+        }
         return {
           ok: true,
           title: previewTitle(
@@ -730,10 +802,12 @@ export async function fetchLinkPreview(
     }
   } catch (error) {
     // Code fixe : jamais le message ni la cause de l'erreur.
-    return {
-      ok: false,
-      reason: error instanceof Refused ? error.reason : "network",
-    };
+    if (error instanceof Refused) {
+      return error.status === undefined
+        ? { ok: false, reason: error.reason }
+        : { ok: false, reason: error.reason, status: error.status };
+    }
+    return { ok: false, reason: "network" };
   } finally {
     clearTimeout(timer);
     controller.abort();

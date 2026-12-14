@@ -535,6 +535,35 @@ describe("previewLink : journal de la raison d'échec", () => {
     },
   );
 
+  it("journalise le statut HTTP après le code, sans l'URL ni l'hôte", async () => {
+    fetchLinkPreview.mockResolvedValue({
+      ok: false,
+      reason: "blocked",
+      status: 403,
+    });
+
+    await actions.previewLink(LINK);
+
+    const lines = warned();
+    expect(lines).toContain("[wishlist] aperçu en échec : blocked 403");
+    expect(lines.join("\n")).not.toContain(new URL(LINK).hostname);
+  });
+
+  it.each([undefined, 42, 600, 403.5, "403"])(
+    "ignore un statut invalide (%s)",
+    async (status) => {
+      fetchLinkPreview.mockResolvedValue({
+        ok: false,
+        reason: "status",
+        status,
+      });
+
+      await actions.previewLink(LINK);
+
+      expect(warned()).toContain("[wishlist] aperçu en échec : status");
+    },
+  );
+
   it("journalise « sans image » avec sa raison quand l'aperçu réussit sans image", async () => {
     fetchLinkPreview.mockResolvedValue({
       ok: true,

@@ -92,7 +92,15 @@ async function previewOf(
     // Journal : codes fixes seulement (PreviewFailure, ImageIssue), jamais l'URL, l'hôte ni le contenu de la
     // page (règle Sentry) ; de quoi distinguer, en production, un site qui bloque d'une page sans image.
     if (!preview.ok) {
-      console.warn("[wishlist]", `aperçu en échec : ${preview.reason}`);
+      const { status } = preview;
+      const code =
+        typeof status === "number" &&
+        Number.isInteger(status) &&
+        status >= 100 &&
+        status <= 599
+          ? `${preview.reason} ${status}`
+          : preview.reason;
+      console.warn("[wishlist]", `aperçu en échec : ${code}`);
       return null;
     }
     if (preview.imageUrl === null)

@@ -17,6 +17,7 @@ import {
   TEST_TLS_KEY,
 } from "../../../tests/fixtures/tls-test-cert";
 import {
+  classifyNetworkError,
   extractPreviewMeta,
   extractProductTitle,
   fetchLinkPreview,
@@ -187,11 +188,11 @@ describe("fetchLinkPreview : lien public", () => {
 
     const h = seenRequests[0].headers;
     expect(h["accept-encoding"]).toBe("identity");
-    expect(h.accept).toBe("text/html");
+    expect(h.accept).toMatch(/^text\/html/);
     expect(h.cookie).toBeUndefined();
     expect(h.authorization).toBeUndefined();
     expect(h.referer).toBeUndefined();
-    expect(h["user-agent"]).toMatch(/^BeMyBrain-LinkPreview\/\d/);
+    expect(h["user-agent"]).toMatch(/^Mozilla\/5\.0 \(Macintosh/);
     expect(seenRequests[0].url).toBe("/a?b=1");
   });
 });
@@ -322,7 +323,7 @@ describe("fetchLinkPreview : connexion qui échoue aussitôt", () => {
           await new Promise((done) => setImmediate(done));
         }
 
-        expect(result).toEqual({ ok: false, reason: "network" });
+        expect(result).toEqual({ ok: false, reason: "unreachable" });
         expect(uncaught.map((e) => (e as { code?: string }).code)).toEqual([]);
       } finally {
         process.removeListener("uncaughtException", onUncaught);
@@ -394,7 +395,7 @@ describe("fetchLinkPreview : anti DNS rebinding", () => {
       makeDeps(),
     );
 
-    expect(result).toEqual({ ok: false, reason: "network" });
+    expect(result).toEqual({ ok: false, reason: "tls" });
   });
 });
 
@@ -575,7 +576,7 @@ describe("fetchLinkPreview : réponse", () => {
 
     expect(
       await fetchLinkPreview("https://shop.example.com/", makeDeps()),
-    ).toEqual({ ok: false, reason: "status" });
+    ).toEqual({ ok: false, reason: "status", status: 404 });
   });
 
   it("abandonne après 4 s au total quand le serveur ne répond pas", async () => {
@@ -888,10 +889,10 @@ describe("fetchLinkPreview : raison de l'échec (code fixe)", () => {
       makeDeps(),
     );
 
-    expect(result).toEqual({ ok: false, reason });
+    expect(result).toEqual({ ok: false, reason, status });
   });
 
-  it("une page de contrôle anti-robot servie en 200 sans balises donne un aperçu sans image", async () => {
+  it("une page de contrôle anti-robot servie en 200 sans titre produit donne la raison « bot_page »", async () => {
     handler = html("<html><head><title>Robot Check</title></head></html>");
 
     const result = await fetchLinkPreview(
@@ -899,7 +900,164 @@ describe("fetchLinkPreview : raison de l'échec (code fixe)", () => {
       makeDeps(),
     );
 
-    expect(result).toMatchObject({ ok: true, imageUrl: null });
+    expect(result).toEqual({ ok: false, reason: "bot_page" });
+  });
+});
+
+describe("fetchLinkPreview : codes d'échec précis (BRAIN-106)", () => {
+  it("un port fermé donne « refused »", async () => {
+    const result = await fetchLinkPreview("https://shop.example.com/", {
+      ...makeDeps(),
+      connect: () => ({ host: "127.0.0.1", port: 1, ca: TEST_TLS_CERT }),
+    });
+
+    expect(result).toEqual({ ok: false, reason: "refused" });
+  });
+
+  it("une socket détruite après les en-têtes donne « reset »", async () => {
+    handler = (_req, res) => {
+      res.writeHead(200, {
+        "content-type": "text/html",
+        "content-length": "5000",
+      });
+      res.write("<html><head><title>x</title>");
+      setTimeout(() => res.destroy(), 30);
+    };
+
+    const result = await fetchLinkPreview(
+      "https://shop.example.com/",
+      makeDeps(),
+    );
+
+    expect(result).toEqual({ ok: false, reason: "reset" });
+  });
+
+  it("un certificat non reconnu donne « tls »", async () => {
+    const result = await fetchLinkPreview("https://shop.example.com/", {
+      ...makeDeps(),
+      connect: () => ({ host: "127.0.0.1", port }),
+    });
+
+    expect(result).toEqual({ ok: false, reason: "tls" });
+  });
+
+  it("un 403 donne « blocked » avec son statut, un 404 « status » avec son statut", async () => {
+    handler = html(PAGE, 403);
+    const blocked = await fetchLinkPreview(
+      "https://shop.example.com/",
+      makeDeps(),
+    );
+    handler = html(PAGE, 404);
+    const missing = await fetchLinkPreview(
+      "https://shop.example.com/",
+      makeDeps(),
+    );
+
+    expect(blocked).toEqual({ ok: false, reason: "blocked", status: 403 });
+    expect(missing).toEqual({ ok: false, reason: "status", status: 404 });
+  });
+
+  it("une page captcha sans titre produit donne « bot_page »", async () => {
+    handler = html(
+      "<html><head><title>Bienvenue</title></head><body><div class='g-recaptcha CAPTCHA'></div></body></html>",
+    );
+
+    const result = await fetchLinkPreview(
+      "https://shop.example.com/",
+      makeDeps(),
+    );
+
+    expect(result).toEqual({ ok: false, reason: "bot_page" });
+  });
+
+  it("une page « Access Denied » sans titre produit donne « bot_page »", async () => {
+    handler = html("<html><head><TITLE>Access Denied</TITLE></head></html>");
+
+    const result = await fetchLinkPreview(
+      "https://shop.example.com/",
+      makeDeps(),
+    );
+
+    expect(result).toEqual({ ok: false, reason: "bot_page" });
+  });
+
+  it("une page avec og:title qui contient le mot captcha reste un aperçu", async () => {
+    handler = html(
+      `<html><head><meta property="og:title" content="Casque"></head><body>captcha</body></html>`,
+    );
+
+    const result = await fetchLinkPreview(
+      "https://shop.example.com/",
+      makeDeps(),
+    );
+
+    expect(result).toMatchObject({ ok: true, title: "Casque" });
+  });
+
+  it("une page sans marqueur ni titre reste un aperçu sans titre", async () => {
+    handler = html("<html><head></head><body>rien</body></html>");
+
+    const result = await fetchLinkPreview(
+      "https://shop.example.com/",
+      makeDeps(),
+    );
+
+    expect(result).toMatchObject({ ok: true, title: null });
+  });
+
+  it("envoie les en-têtes d'un navigateur, sans cookie", async () => {
+    handler = html(PAGE);
+
+    await fetchLinkPreview("https://shop.example.com/", makeDeps());
+
+    const headers = seenRequests[0].headers;
+    expect(headers["user-agent"]).toMatch(/^Mozilla\/5\.0 \(Macintosh.*Safari/);
+    expect(headers["user-agent"]).not.toMatch(/BeMyBrain/);
+    expect(headers["accept-language"]).toBe("fr-BE,fr;q=0.9,en;q=0.8");
+    expect(headers.accept).toBe(
+      "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    );
+    expect(headers["accept-encoding"]).toBe("identity");
+    expect(headers.cookie).toBeUndefined();
+  });
+});
+
+describe("classifyNetworkError", () => {
+  const withCode = (code: string) => Object.assign(new Error("x"), { code });
+
+  it.each([
+    ["ECONNREFUSED", "refused"],
+    ["ECONNRESET", "reset"],
+    ["EPIPE", "reset"],
+    ["ENETUNREACH", "unreachable"],
+    ["EHOSTUNREACH", "unreachable"],
+    ["EADDRNOTAVAIL", "unreachable"],
+    ["EAFNOSUPPORT", "unreachable"],
+    ["ERR_TLS_CERT_ALTNAME_INVALID", "tls"],
+    ["ERR_SSL_WRONG_VERSION_NUMBER", "tls"],
+    ["CERT_HAS_EXPIRED", "tls"],
+    ["UNABLE_TO_VERIFY_LEAF_SIGNATURE", "tls"],
+    ["DEPTH_ZERO_SELF_SIGNED_CERT", "tls"],
+    ["SELF_SIGNED_CERT_IN_CHAIN", "tls"],
+    ["HOSTNAME_MISMATCH", "tls"],
+    ["ETIMEDOUT", "network"],
+    ["EAI_AGAIN", "network"],
+  ])("le code %s donne « %s »", (code, reason) => {
+    expect(classifyNetworkError(withCode(code), false)).toBe(reason);
+  });
+
+  it("un signal aborté donne « timeout » quel que soit le code", () => {
+    expect(classifyNetworkError(withCode("ECONNREFUSED"), true)).toBe(
+      "timeout",
+    );
+  });
+
+  it("ne lit jamais le message : sans code, « network »", () => {
+    expect(classifyNetworkError(new Error("ECONNREFUSED"), false)).toBe(
+      "network",
+    );
+    expect(classifyNetworkError("ECONNREFUSED", false)).toBe("network");
+    expect(classifyNetworkError(null, false)).toBe("network");
   });
 });
 
