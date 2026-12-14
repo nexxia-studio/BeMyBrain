@@ -46,10 +46,51 @@ describe("classifyWishlistCategory", () => {
     });
   });
 
-  it("l'expression la plus longue l'emporte", () => {
-    expect(c(null, "Apple Watch Series 10").key).toBe("tech");
-    expect(c(null, "Montre en acier").key).toBe("clothing");
+  it("l'expression la plus longue l'emporte sur le mot seul", () => {
+    expect(c(null, "Maillot de bain").key).toBe("clothing"); // « maillot » seul = sport
+    expect(c(null, "Batterie externe").key).toBe("tech");
+    expect(c(null, "Tapis de yoga").key).toBe("sport"); // « tapis » seul = home
+    expect(c(null, "Apple Watch Series 10").key).toBe("tech"); // « watch » seul = clothing
+    expect(c(null, "Montre GPS de course").key).toBe("sport");
     expect(c(null, "Carte cadeau").key).toBe("gifts");
+  });
+
+  it("cherche dans le titre seul, la marque seulement si le titre ne donne rien", () => {
+    expect(c(null, "Chaussures de running", "Nike").key).toBe("clothing");
+    expect(c(null, "Day-Date", "Rolex").key).toBe("clothing");
+    expect(c(null, "Coffret", "Lego").key).toBe("leisureCulture");
+    expect(c(null, "Coffret", "Lego").source).toBe("keywords");
+    // aucune expression à cheval entre titre et marque
+    expect(c(null, "Tapis", "de yoga").key).toBe("home");
+  });
+
+  it("faux positifs connus", () => {
+    expect(c(null, "Magic Keyboard").key).toBe("tech");
+    expect(["leisureCulture", "other"]).toContain(
+      c(null, "One Piece Vol. 105").key,
+    );
+    expect(c(null, "Four person tent").key).toBe("sport");
+    expect(["leisureCulture", "other"]).toContain(
+      c(null, "Un polar nordique").key,
+    );
+    expect(c(null, "Ring Video Doorbell").key).not.toBe("clothing");
+    expect(c(null, "Console d'entrée en chêne").key).not.toBe("tech");
+    expect(c(null, "Écran solaire").key).toBe("beautyHealth");
+    expect(c(null, "Ballerines plates").key).toBe("clothing");
+    expect(c(null, "Laundry basket").key).not.toBe("clothing");
+    expect(c(null, "Train électrique").key).not.toBe("travel");
+    expect(c(null, "Jeu de draps").key).not.toBe("leisureCulture");
+    expect(c(null, "Storage box").key).not.toBe("gifts");
+    expect(c(null, "Fin de série").key).not.toBe("sport");
+    expect(c(null, "Hair brush").key).not.toBe("leisureCulture");
+    expect(c(null, "Pull-up bar").key).toBe("sport");
+    expect(c(null, "Pull en laine").key).toBe("clothing");
+    expect(c(null, "Magic the Gathering booster").key).toBe("leisureCulture");
+    expect(c(null, "Batterie de cuisine").key).toBe("kitchen");
+    expect(c(null, "Batterie électronique").key).toBe("leisureCulture");
+    expect(c(null, "Billet de train").key).toBe("travel");
+    expect(c(null, "Cave à vin").key).toBe("kitchen");
+    expect(c(null, "Tapis de souris").key).toBe("tech");
   });
 
   it("ignore casse et accents, gère les pluriels simples", () => {

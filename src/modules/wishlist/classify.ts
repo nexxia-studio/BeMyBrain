@@ -1,7 +1,7 @@
 /**
  * Unique point d'entrée du classement d'un souhait dans une catégorie de base (spec BRAIN-106, « Catégorie »).
  * Ordre : catégorie lue sur la page (dernier segment d'un chemin « A > B > C », puis chemin entier)
- * > mots-clés du titre et de la marque (expression la plus longue d'abord) > « other ».
+ * > mots-clés du titre, puis de la marque seule (expression la plus longue d'abord) > « other ».
  * Fonction pure : la clé est traduite en catégorie du workspace par l'appelant. Modèle : `classifyAisle`.
  */
 import type { BASE_CATEGORY_KEYS } from "@/modules/categories/base";
@@ -96,7 +96,9 @@ export function classifyWishlistCategory({
     const hit = fromCategory(category);
     if (hit) return { key: hit, source: "category" };
   }
-  const hit = lookupWords([...words(title ?? ""), ...words(brand ?? "")]);
+  // Titre seul d'abord, puis marque seule : aucune expression à cheval entre les deux.
+  const hit =
+    lookupWords(words(title ?? "")) ?? lookupWords(words(brand ?? ""));
   if (hit) return { key: hit, source: "keywords" };
   return { key: "other", source: "fallback" };
 }
