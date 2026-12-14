@@ -1,9 +1,10 @@
 import {
   expect,
-  test,
+  test as base,
   type BrowserContext,
   type Locator,
   type Page,
+  type Response,
 } from "./fixtures";
 
 import fr from "../messages/fr.json";
@@ -27,6 +28,19 @@ import { uniqueTitle } from "./todo";
 // - « Lien réaffiché » : `SHARE_TOKEN_KEY`.
 // Aucun `test.skip` : les variables manquantes font échouer les tests. En CI (job e2e), `ABLY_API_KEY` n'est pas posée :
 // les scénarios Ably portent le tag @ably dans le titre et sont exclus par `--grep-invert @ably`.
+// Le nettoyage est une fixture automatique au délai propre : il tourne après un échec comme après un succès, et ne
+// puise pas dans les 60 s du test (un `afterEach` partage le délai du test).
+const test = base.extend<{ tidy: void }>({
+  tidy: [
+    async ({ page }, use) => {
+      ownerTouched = false;
+      await use();
+      await cleanUp(page);
+    },
+    { auto: true, timeout: 120_000 },
+  ],
+});
+
 test.use({ locale: "fr-FR" });
 
 const SYNC_BUDGET = 2_500;
@@ -34,10 +48,6 @@ const SYNC_BUDGET = 2_500;
 const ownerLabels: string[] = [];
 const guestContexts: BrowserContext[] = [];
 let ownerTouched = false;
-
-test.beforeEach(async () => {
-  ownerTouched = false;
-});
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 // La pastille « invité » entre dans le nom accessible de la ligne côté propriétaire.
@@ -144,7 +154,32 @@ async function newGuest(
   return context.newPage();
 }
 
+// Écriture d'une Server Action (en-tête `next-action`) : un rechargement lancé avant sa réponse la coupe en vol.
+const isActionWrite = (r: Response) =>
+  r.request().method() === "POST" &&
+  r.request().headers()["next-action"] !== undefined;
+
+// Joue `act` puis attend la réponse de l'écriture qu'il déclenche.
+// `bodyHas` : ne retenir que l'écriture dont la requête contient ce texte (le temps réel dégradé de l'invité en
+// émet d'autres, qui ne prouvent rien).
+async function afterWrite(
+  page: Page,
+  act: () => Promise<void>,
+  bodyHas?: string,
+) {
+  const done = page.waitForResponse(
+    (r) =>
+      isActionWrite(r) &&
+      (bodyHas === undefined ||
+        (r.request().postData() ?? "").includes(bodyHas)),
+  );
+  await act();
+  await done;
+}
+
 async function addGuestItem(guest: Page, label: string) {
+  // Noté dès l'ajout : un échec plus loin ne laisse pas l'article en base pour les tests suivants.
+  ownerLabels.push(label);
   await focusQuickField(guest);
   await guest.keyboard.type(label);
   await guest.keyboard.press("Enter");
@@ -153,11 +188,14 @@ async function addGuestItem(guest: Page, label: string) {
 
 // Nettoyage : contextes invités fermés, lien révoqué, articles de test supprimés (cochés vidés d'abord : un rayon
 // tout coché est replié, ses lignes sont masquées). Le compte e2e ne porte aucune autre donnée de courses.
-test.afterEach(async ({ page }) => {
+async function cleanUp(page: Page) {
   await Promise.all(guestContexts.splice(0).map((c) => c.close()));
   if (!ownerTouched) return;
   const labels = [...new Set(ownerLabels.splice(0))];
-  await page.goto("/lists/shopping");
+  // Un test interrompu peut laisser une navigation en cours (`ERR_ABORTED`) : rejouer l'ouverture.
+  await expect(async () => {
+    await page.goto("/lists/shopping");
+  }).toPass({ timeout: 30_000 });
   await expect(page.getByTestId("shopping-frost")).toHaveCount(0);
 
   const share = page.getByRole("button", {
@@ -185,6 +223,14 @@ test.afterEach(async ({ page }) => {
       .click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
   }
+  // Suppression différée de 5 s côté client : la bulle disparaît dès que l'envoi PART, pas quand le serveur a
+  // répondu. Compter les réponses des actions avant de recharger, sinon le rechargement coupe la dernière.
+  let writes = 0;
+  const countWrite = (r: Response) => {
+    if (isActionWrite(r)) writes++;
+  };
+  page.on("response", countWrite);
+  let removed = 0;
   for (const label of labels) {
     while ((await row(page, label).count()) > 0) {
       const before = await row(page, label).count();
@@ -198,14 +244,19 @@ test.afterEach(async ({ page }) => {
         .getByRole("menuitem", { name: fr.shopping.itemMenu.remove })
         .click();
       await expect(row(page, label)).toHaveCount(before - 1);
+      removed++;
     }
   }
   await expect(page.getByTestId("removed-toast")).toBeHidden({
     timeout: 10_000,
   });
+  await expect
+    .poll(() => writes, { timeout: 20_000 })
+    .toBeGreaterThanOrEqual(removed);
+  page.off("response", countWrite);
   await page.reload();
   for (const label of labels) await expect(row(page, label)).toHaveCount(0);
-});
+}
 
 // --- Sans base invité ni Ably -------------------------------------------------------------------------------
 
@@ -300,13 +351,12 @@ test.describe("page invitée", () => {
     expect(response?.headers()["cache-control"]).toBe("no-store");
     await expect(row(guest, milk)).toBeVisible();
 
-    await addGuestItem(guest, bread);
-    await row(guest, milk).click();
+    await afterWrite(guest, () => addGuestItem(guest, bread));
+    await afterWrite(guest, () => row(guest, milk).click());
     await expect(row(guest, milk)).toHaveAttribute("aria-checked", "true");
 
     await page.reload();
     await expect(page.getByTestId("shopping-frost")).toHaveCount(0);
-    ownerLabels.push(bread);
     await expect(
       page.getByRole("checkbox", {
         name: `${bread} ${fr.guest.badge}`,
@@ -322,7 +372,14 @@ test.describe("page invitée", () => {
       }),
     ).toHaveCount(0);
 
-    await row(page, butter).click();
+    // Clic seulement si la case n'est pas déjà cochée : un clic perdu avant la fin de l'hydratation est rejoué.
+    await expect(async () => {
+      if ((await row(page, butter).getAttribute("aria-checked")) !== "true")
+        await row(page, butter).click();
+      await expect(row(page, butter)).toHaveAttribute("aria-checked", "true", {
+        timeout: 1_500,
+      });
+    }).toPass({ timeout: 15_000 });
     // L'enregistrement du coche est asynchrone : relire côté invité jusqu'à voir l'article coché.
     await expect(async () => {
       await guest.reload();
@@ -458,6 +515,62 @@ test.describe("page invitée", () => {
     await expect(
       fresh.getByRole("heading", { name: fr.guest.invalid.title }),
     ).toBeVisible();
+  });
+
+  // BRAIN-107 [security] : la page de l'invité reste ouverte pendant la régénération ; son formulaire porte encore
+  // l'ancien jeton. L'écriture est refusée par le serveur, et rien n'arrive dans la liste du propriétaire.
+  test("régénérer le lien, puis ajouter avec l'ancien jeton : refusé, rien n'est écrit", async ({
+    page,
+    browser,
+    baseURL,
+  }) => {
+    await openOwnerList(page);
+    const { dialog, path: oldPath } = await createLink(page);
+
+    const guest = await newGuest(browser, page, baseURL);
+    // Avec Ably (local), la régénération recharge d'elle-même la page de l'invité : on coupe le temps réel pour que
+    // son formulaire garde l'ancien jeton, comme dans la CI (sans Ably) et comme chez un invité hors ligne.
+    await guest.route(/ably/, (route) => route.abort());
+    await guest.routeWebSocket(/ably/, (ws) => ws.close());
+    await guest.goto(oldPath);
+    await expect(guest.getByRole("main")).toBeVisible();
+
+    await confirmAction(dialog, "regenerate");
+    await expect(dialog.getByText(/\/l\//).first()).toBeVisible();
+    const newPath = await linkPath(dialog);
+    // Sans afficher les chemins : en cas d'échec, l'ancien jeton serait encore valide.
+    expect(newPath === oldPath, "jeton régénéré").toBe(false);
+    await page.keyboard.press("Escape");
+
+    const refused = uniqueTitle("Interdit");
+    // Marqué pour le nettoyage même si, par erreur, il était écrit.
+    ownerLabels.push(refused);
+    await afterWrite(
+      guest,
+      async () => {
+        await focusQuickField(guest);
+        await guest.keyboard.type(refused);
+        await guest.keyboard.press("Enter");
+      },
+      refused,
+    );
+    // Refus : message « lien plus valide », ou page « lien invalide » après la relecture.
+    await expect(
+      guest
+        .getByText(fr.guest.errors["invalid-link"])
+        .or(guest.getByRole("heading", { name: fr.guest.invalid.title })),
+    ).toBeVisible();
+
+    // Rien dans la liste du propriétaire, même après relecture.
+    await page.reload();
+    await expect(page.getByTestId("shopping-frost")).toHaveCount(0);
+    await expect(row(page, refused)).toHaveCount(0);
+
+    // Le nouveau lien, lui, fonctionne (lecture seule ici).
+    const fresh = await newGuest(browser, page, baseURL);
+    const response = await fresh.goto(newPath);
+    expect(response?.status()).toBe(200);
+    await expect(row(fresh, refused)).toHaveCount(0);
   });
 
   // --- Temps réel (Ably) : exclu en CI (@ably) -----------------------------------------------------------------------
