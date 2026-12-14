@@ -40,7 +40,7 @@ Quand Antoine colle le lien d'un produit dans la Wishlist, le formulaire se remp
 - Titre, prix, marque : remplis seulement si le champ est vide au retour de l'aperçu.
 - Catégorie : remplie seulement si elle n'a pas été touchée à la main depuis l'ouverture du formulaire et qu'elle vaut encore « Autre ».
 - Tout champ reste modifiable avant l'enregistrement. Le prix s'affiche au format de saisie de la langue (`579,00` en français).
-- Côté serveur (`addWishlistItem`, envoi avant la fin de l'aperçu) : prix et marque vides complétés par l'aperçu, comme le titre aujourd'hui. La catégorie n'est pas touchée.
+- Côté serveur (`addWishlistItem`, envoi avant la fin de l'aperçu) : prix et marque vides complétés par l'aperçu, comme le titre aujourd'hui. La catégorie n'est pas touchée. Le formulaire envoie `fillFromPreview: false` dès que son aperçu a abouti pour le lien envoyé : un prix ou une marque effacés volontairement ne sont pas remis par le serveur. Seul le booléen `false` coupe ce complément (le titre de repli reste actif).
 
 ### Journal d'échec (codes fixes, jamais l'URL, l'hôte, l'adresse ni le contenu)
 - `timeout` : délai de 4 s dépassé.
