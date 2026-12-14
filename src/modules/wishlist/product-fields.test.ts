@@ -280,3 +280,19 @@ describe("previewBrand", () => {
     expect(previewBrand(null)).toBeNull();
   });
 });
+
+describe("clés héritées dans le JSON-LD", () => {
+  it("__proto__ et constructor ne donnent ni prix, ni marque, ni catégorie", () => {
+    const product = JSON.parse(
+      '{"__proto__": {"brand": "Piège", "category": "tech", "offers": {"price": "10", "priceCurrency": "EUR"}}, "constructor": {"name": "Piège"}}',
+    ) as Record<string, unknown>;
+
+    const picked = [
+      pickOffersPrice(product),
+      pickBrand(product),
+      pickCategory(product),
+    ];
+
+    expect(picked).toEqual([null, null, null]);
+  });
+});
