@@ -1225,4 +1225,57 @@ describe("fetchLinkPreview : prix, marque et catégorie (BRAIN-106)", () => {
       categoryHint: null,
     });
   });
+
+  const redirectTo =
+    (page: string): Handler =>
+    (req, res) => {
+      if (req.url === "/start") {
+        res.writeHead(301, { location: "https://autre.example.com/p" });
+        res.end();
+        return;
+      }
+      html(page)(req, res);
+    };
+  const SITE = `<head><meta property="og:site_name" content="Apple"></head>`;
+
+  it("place de marché : l'hôte final décide (départ normal, arrivée place de marché)", async () => {
+    handler = redirectTo(SITE);
+    marketplace.force = "autre.example.com";
+    const result = await fetchLinkPreview(
+      "https://shop.example.com/start",
+      makeDeps(),
+    );
+    expect(result).toMatchObject({ ok: true, brand: null });
+    expect(marketplace.seen).toEqual(["autre.example.com"]);
+  });
+
+  it("place de marché : départ place de marché, page finale normale", async () => {
+    handler = redirectTo(SITE);
+    marketplace.force = "shop.example.com";
+    const result = await fetchLinkPreview(
+      "https://shop.example.com/start",
+      makeDeps(),
+    );
+    expect(result).toMatchObject({ ok: true, brand: "Apple" });
+    expect(marketplace.seen).toEqual(["autre.example.com"]);
+  });
+
+  const ldBrand = (brand: unknown) =>
+    `<head><meta property="og:site_name" content="Boutique"><script type="application/ld+json">${JSON.stringify(
+      { "@type": "Product", name: "x", brand },
+    )}</script></head>`;
+
+  it("marque JSON-LD vide : repli sur og:site_name", async () => {
+    handler = html(ldBrand({ name: "" }));
+    expect(
+      await fetchLinkPreview("https://shop.example.com/a", makeDeps()),
+    ).toMatchObject({ brand: "Boutique" });
+  });
+
+  it("marque JSON-LD déclarée mais refusée : pas de repli", async () => {
+    handler = html(ldBrand("Ap\u0007ple"));
+    expect(
+      await fetchLinkPreview("https://shop.example.com/b", makeDeps()),
+    ).toMatchObject({ brand: null });
+  });
 });

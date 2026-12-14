@@ -47,6 +47,9 @@ describe("parsePreviewPrice", () => {
     Number.NaN,
     Number.POSITIVE_INFINITY,
     1e-7,
+    1e21,
+    -0,
+    0.1 + 0.2,
     true,
   ])("refuse %j sans exception", (value) => {
     expect(parsePreviewPrice(value)).toBeNull();
@@ -262,6 +265,12 @@ describe("previewBrand", () => {
     const out = previewBrand("a".repeat(58) + family);
     expect(out).toBe("a".repeat(58));
     expect(previewBrand("a".repeat(55) + family)).toBe("a".repeat(55) + family);
+  });
+
+  it("ne lit que 200 caractères avant nettoyage", () => {
+    expect(previewBrand("a".repeat(500))).toBe("a".repeat(60));
+    // Le caractère de contrôle au-delà de 200 n'est jamais vu.
+    expect(previewBrand("a".repeat(200) + "\u0007")).toBe("a".repeat(60));
   });
 
   it("refuse un caractère de contrôle, le vide et un non-texte", () => {

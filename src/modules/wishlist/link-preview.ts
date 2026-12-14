@@ -570,10 +570,11 @@ function jsonLdProduct<T>(head: string, pick: ProductPick<T>): T | null {
 export function extractProductTitle(
   html: string,
   pageHost = "",
+  scanned: ReturnType<typeof scanMeta> = scanMeta(html),
 ): string | null {
   const headEnd = html.search(/<\/head/i);
   const head = headEnd === -1 ? html : html.slice(0, headEnd);
-  const { title: og, siteName } = scanMeta(html);
+  const { title: og, siteName } = scanned;
   const titleTag = /<title\b[^>]{0,300}>([^<]{0,500})/i.exec(head);
   const ldName = jsonLdProduct(head, pickProductName);
   const ld = ldName === null ? null : decodeEntities(ldName);
@@ -710,11 +711,12 @@ export async function fetchLinkPreview(
         candidates.push(
           ...(jsonLdProduct(head, pickProductImages) ?? []).map(decodeEntities),
         );
-        const { siteName, prices } = scanMeta(outcome.html);
+        const scanned = scanMeta(outcome.html);
+        const { siteName, prices } = scanned;
         return {
           ok: true,
           title: previewTitle(
-            extractProductTitle(outcome.html, hop.url.hostname),
+            extractProductTitle(outcome.html, hop.url.hostname, scanned),
           ),
           ...pickImage(candidates, hop.url.href),
           priceCents: readPrice(head, prices),

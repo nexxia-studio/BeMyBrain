@@ -102,12 +102,15 @@ export function isMarketplaceHost(hostname: string): boolean {
   });
 }
 
+// Comme la catégorie : 200 caractères lus au plus avant nettoyage (entrée hostile), puis coupe à 60.
+const BRAND_RAW_MAX = 200;
+
 /** Marque nettoyée (cleanText), coupée à 60 points de code sans casser un graphème ; vide ou refusée → null. */
 export function previewBrand(raw: string | null): string | null {
   if (raw === null) return null;
   try {
-    const clean = cleanText(raw.slice(0, 2000), {
-      max: 2000,
+    const clean = cleanText(raw.slice(0, BRAND_RAW_MAX), {
+      max: BRAND_RAW_MAX,
       invalid: () => new Error("invalid"),
       tooLong: () => new Error("too_long"),
     });
