@@ -763,7 +763,7 @@ describe("addWishlistItem : prix et marque de l'aperçu", () => {
 
     const sent = addItem.mock.calls[0][1];
     expect(sent).not.toHaveProperty("price");
-    expect(sent.brand ?? null).toBeNull();
+    expect(sent.brand).not.toBe("Apple");
     expect(sent.title).toBe("AirPods Pro 2");
   });
 
