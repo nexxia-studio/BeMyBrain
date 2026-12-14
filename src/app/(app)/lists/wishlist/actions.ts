@@ -9,6 +9,9 @@ import {
   WishlistError,
   type WishlistErrorCode,
 } from "@/modules/wishlist/errors";
+import { centsToEuros } from "@/modules/wishlist/cents-to-euros";
+import { classifyWishlistCategory } from "@/modules/wishlist/classify";
+import type { WishlistCategoryKey } from "@/modules/wishlist/classify";
 import { checkImageUrl } from "@/modules/wishlist/image-url";
 import { fetchLinkPreview } from "@/modules/wishlist/link-preview";
 import type { WishlistItem } from "@/modules/wishlist/queries";
@@ -33,11 +36,28 @@ import { allowPreview } from "./preview-guard";
 export type WishlistActionResult =
   { ok: true; item?: WishlistItem } | { ok: false; code?: WishlistErrorCode };
 
-/** Aperçu d'un lien pour le formulaire : titre et image éventuels ; `{ ok: false }` = pas d'aperçu (jamais bloquant). */
+/**
+ * Aperçu d'un lien pour le formulaire : titre, image, prix (centimes), marque éventuels et catégorie proposée
+ * (toujours rendue, `other` par défaut) ; `{ ok: false }` = pas d'aperçu (jamais bloquant).
+ */
 export type PreviewLinkResult =
-  { ok: true; title: string | null; imageUrl: string | null } | { ok: false };
+  | {
+      ok: true;
+      title: string | null;
+      imageUrl: string | null;
+      priceCents: number | null;
+      brand: string | null;
+      categoryKey: WishlistCategoryKey;
+    }
+  | { ok: false };
 
-type Preview = { title: string | null; imageUrl: string | null };
+type Preview = {
+  title: string | null;
+  imageUrl: string | null;
+  priceCents: number | null;
+  brand: string | null;
+  categoryKey: WishlistCategoryKey;
+};
 
 // Les écritures passent par le registre (ADR-009, `wishlist.*`) comme celles des Courses, via runWebAction
 // (session, jeton, journal, rafraîchissement) ; le nom de l'action est fixé ici, l'origine est toujours `app`,
@@ -108,7 +128,19 @@ async function previewOf(
         "[wishlist]",
         `aperçu sans image : ${preview.imageIssue ?? "absent"}`,
       );
-    return { title: preview.title, imageUrl: checkImageUrl(preview.imageUrl) };
+    const title = preview.title ?? null;
+    const brand = preview.brand ?? null;
+    return {
+      title,
+      imageUrl: checkImageUrl(preview.imageUrl),
+      priceCents: preview.priceCents ?? null,
+      brand,
+      categoryKey: classifyWishlistCategory({
+        category: preview.categoryHint ?? null,
+        title,
+        brand,
+      }).key,
+    };
   } catch (error) {
     unstable_rethrow(error);
     console.warn("[wishlist]", "aperçu en échec : exception");
@@ -221,10 +253,30 @@ export async function addWishlistItem(
     ? preview?.title || siteTitle(link ?? "")
     : raw.title;
 
-  const out = await run(token, session.workspaceId, "wishlist.addItem", {
-    ...raw,
-    title,
-  });
+  // Prix et marque de l'aperçu : seulement si le champ est absent ou vide ; une saisie n'est jamais remplacée.
+  // La catégorie (categoryId) n'est jamais posée ici ; le prix repasse par la revalidation du registre.
+  const completed: Record<string, unknown> = { ...raw, title };
+  if (preview) {
+    const priceEmpty =
+      raw.price === undefined || raw.price === null || raw.price === "";
+    if (priceEmpty && preview.priceCents !== null) {
+      completed.price = centsToEuros(preview.priceCents);
+    }
+    const brandEmpty =
+      raw.brand === undefined ||
+      raw.brand === null ||
+      (typeof raw.brand === "string" && raw.brand.trim() === "");
+    if (brandEmpty && preview.brand !== null && preview.brand.trim() !== "") {
+      completed.brand = preview.brand;
+    }
+  }
+
+  const out = await run(
+    token,
+    session.workspaceId,
+    "wishlist.addItem",
+    completed,
+  );
   if (!out.ok) return out;
   const item = out.result as WishlistItem;
   if (!link) return { ok: true, item };

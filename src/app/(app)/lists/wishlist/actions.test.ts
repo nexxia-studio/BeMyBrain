@@ -93,8 +93,11 @@ beforeEach(() => {
   attachImage.mockResolvedValue({ applied: true });
   fetchLinkPreview.mockResolvedValue({
     ok: true,
-    title: "Titre de la page",
+    title: "AirPods Pro 2",
     imageUrl: "https://cdn.example/a.png",
+    priceCents: 57900,
+    brand: "Apple",
+    categoryHint: null,
   });
 });
 
@@ -117,7 +120,7 @@ describe("addWishlistItem", () => {
 
       expect(out.ok).toBe(true);
       expect(addItem.mock.calls[0][1]).toMatchObject({
-        title: "Titre de la page",
+        title: "AirPods Pro 2",
       });
     });
 
@@ -196,7 +199,7 @@ describe("addWishlistItem", () => {
     expect(addItem.mock.calls[0]![1].title).toBe("Mon titre");
 
     await actions.addWishlistItem({ title: "   ", url: LINK });
-    expect(addItem.mock.calls[1]![1].title).toBe("Titre de la page");
+    expect(addItem.mock.calls[1]![1].title).toBe("AirPods Pro 2");
   });
 
   it("titre vide et aperçu sans titre : le nom du site est proposé, un refus du module reste un refus", async () => {
@@ -609,8 +612,11 @@ describe("previewLink", () => {
 
     expect(out).toEqual({
       ok: true,
-      title: "Titre de la page",
+      title: "AirPods Pro 2",
       imageUrl: "https://cdn.example/a.png",
+      priceCents: 57900,
+      brand: "Apple",
+      categoryKey: "tech",
     });
     expect(fetchLinkPreview.mock.calls[0]).toEqual([LINK]);
     expect(addItem).not.toHaveBeenCalled();
@@ -632,12 +638,18 @@ describe("previewLink", () => {
       ok: true,
       title: "T",
       imageUrl: "https://10.0.0.1/a.png",
+      priceCents: null,
+      brand: null,
+      categoryHint: null,
     });
 
     expect(await actions.previewLink(LINK)).toEqual({
       ok: true,
       title: "T",
       imageUrl: null,
+      priceCents: null,
+      brand: null,
+      categoryKey: "other",
     });
   });
 
@@ -671,5 +683,75 @@ describe("previewLink", () => {
     expect(out.ok).toBe(true);
     expect(fetchLinkPreview).not.toHaveBeenCalled();
     expect(addItem).toHaveBeenCalled();
+  });
+});
+
+describe("addWishlistItem : prix et marque de l'aperçu", () => {
+  const add = (extra: Record<string, unknown> = {}) =>
+    actions.addWishlistItem({ title: "Écouteurs", url: LINK, ...extra });
+
+  it("sans prix ni marque : ceux de l'aperçu", async () => {
+    await add();
+
+    expect(addItem.mock.calls[0][1]).toMatchObject({
+      price: "579.00",
+      brand: "Apple",
+    });
+  });
+
+  it("prix vide ou marque vide après retrait des espaces : ceux de l'aperçu", async () => {
+    await add({ price: "  ", brand: "  " });
+
+    expect(addItem.mock.calls[0][1]).toMatchObject({
+      price: "579.00",
+      brand: "Apple",
+    });
+  });
+
+  it("prix et marque saisis : jamais remplacés", async () => {
+    await add({ price: "200", brand: "Sony" });
+
+    expect(addItem.mock.calls[0][1]).toMatchObject({
+      price: "200",
+      brand: "Sony",
+    });
+  });
+
+  it("aperçu en échec : ni prix ni marque", async () => {
+    fetchLinkPreview.mockResolvedValue({ ok: false });
+
+    await add();
+
+    const sent = addItem.mock.calls[0][1];
+    expect(sent).not.toHaveProperty("price");
+    expect(sent.brand ?? null).toBeNull();
+  });
+
+  it("prix de l'aperçu absent : aucun champ price", async () => {
+    fetchLinkPreview.mockResolvedValue({
+      ok: true,
+      title: "T",
+      imageUrl: null,
+      priceCents: null,
+      brand: null,
+      categoryHint: null,
+    });
+
+    await add();
+
+    expect(addItem.mock.calls[0][1]).not.toHaveProperty("price");
+  });
+
+  it("sans lien : rien n'est complété", async () => {
+    await actions.addWishlistItem({ title: "Vélo" });
+
+    expect(fetchLinkPreview).not.toHaveBeenCalled();
+    expect(addItem.mock.calls[0][1]).not.toHaveProperty("price");
+  });
+
+  it("ne touche jamais à la catégorie", async () => {
+    await add();
+
+    expect(addItem.mock.calls[0][1]).not.toHaveProperty("categoryId");
   });
 });
