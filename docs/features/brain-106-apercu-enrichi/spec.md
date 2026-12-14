@@ -67,7 +67,7 @@ Quand Antoine colle le lien d'un produit dans la Wishlist, le formulaire se remp
 - [ ] Formulaire : aperçu `{ title, priceCents: 57900, brand: "Apple", categoryKey: "tech" }`, champs vides et catégorie intacte → titre, `579,00`, « Apple » et Tech posés. Champ déjà saisi ou catégorie touchée → inchangé.
 - [ ] Ajout envoyé avec lien, prix et marque vides : le souhait enregistré porte le prix et la marque de l'aperçu ; prix ou marque saisis → gardés.
 - [ ] La marque saisie est enregistrée (ajout et modification), effacée par un champ vide en modification, affichée dans la ligne du souhait ; > 60 caractères → refus `brand_too_long`.
-- [ ] Migration 0017 : colonne `brand text` nullable, CHECK (`brand is null or char_length(btrim(brand)) between 1 and 60`), GRANT INSERT et UPDATE sur la seule colonne `brand` pour `app_backend`, aucun autre droit changé ; RLS inchangée ; isolation entre deux workspaces vérifiée sur la marque.
+- [ ] Migration 0017 : colonne `brand text` nullable, CHECK (`brand is null or (char_length(brand) <= 60 and char_length(btrim(brand)) >= 1)`, valeur brute bornée : audit de la tâche 1), GRANT INSERT et UPDATE sur la seule colonne `brand` pour `app_backend`, aucun autre droit changé ; RLS inchangée ; isolation entre deux workspaces vérifiée sur la marque.
 - [ ] Journal : chaque code ci-dessus est produit par le cas qui lui correspond (tests sur serveur local : refus, coupure, 403, 404, page captcha, délai) ; aucun journal ne contient l'URL, l'hôte ni une adresse.
 - [ ] Non-régression #43 : tous les tests de `link-preview.test.ts` existants restent verts (lookup asynchrone, IPv4 d'abord, aucune `uncaughtException`).
 - [ ] La requête sortante porte le User-Agent et les en-têtes de navigateur (test sur la requête reçue par le serveur local).
@@ -80,7 +80,7 @@ Quand Antoine colle le lien d'un produit dans la Wishlist, le formulaire se remp
 5. **Marque à la main** : modifier un souhait, saisir « Nike », enregistrer ; la ligne affiche Nike ; vider le champ, enregistrer : la marque disparaît.
 
 ## Données et sécurité
-- Tables touchées : `wishlist_items`. Nouvelle colonne : `brand text NULL` (CHECK 1–60 après btrim). Migration additive `0017_wishlist_brand`.
+- Tables touchées : `wishlist_items`. Nouvelle colonne : `brand text NULL` (CHECK : 60 caractères au plus, au moins un caractère hors espaces). Migration additive `0017_wishlist_brand`.
 - Droits : `GRANT INSERT (brand), UPDATE (brand) ON wishlist_items TO app_backend`. Aucun droit pour `app_guest` (la Wishlist n'est pas partagée).
 - RLS : inchangée (policies de 0016, `app.is_workspace_member`). Lectures et écritures par `src/modules/wishlist/` seulement, filtrées sur le `workspaceId` de la session.
 - Registre : `wishlist.addItem` et `wishlist.updateItem` acceptent `brand` (zod, `.describe()` en dernier) ; `wishlist.listItems` rend `brand`. Le texte vient d'une page tierce ou de l'utilisateur : même traitement que le titre (BRAIN-94 avant tout branchement de l'assistant).
