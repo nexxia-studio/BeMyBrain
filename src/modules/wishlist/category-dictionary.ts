@@ -377,6 +377,8 @@ export const CATEGORY_DICTIONARY: Readonly<
     "pyjama",
     "maillot de bain",
     "swimsuit",
+    "one piece swimsuit",
+    "maillot une piece",
     "swimwear",
     "echarpe",
     "scarf",

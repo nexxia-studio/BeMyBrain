@@ -77,6 +77,8 @@ describe("classifyWishlistCategory", () => {
     expect(c(null, "Console d'entrée en chêne").key).not.toBe("tech");
     expect(c(null, "Écran solaire").key).toBe("beautyHealth");
     expect(c(null, "Ballerines plates").key).toBe("clothing");
+    expect(c(null, "One-piece swimsuit").key).toBe("clothing");
+    expect(c(null, "Maillot une pièce").key).toBe("clothing");
     expect(c(null, "Laundry basket").key).not.toBe("clothing");
     expect(c(null, "Train électrique").key).not.toBe("travel");
     expect(c(null, "Jeu de draps").key).not.toBe("leisureCulture");

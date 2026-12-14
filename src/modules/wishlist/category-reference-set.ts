@@ -147,7 +147,7 @@ export const CATEGORY_REFERENCE_SET: readonly CategoryReferenceItem[] = [
   en("beautyHealth", "CeraVe Moisturizing Cream for Normal to Dry Skin, 454 g"),
   en("travel", "Rimowa Essential Cabin Suitcase 55 cm, Black"),
   en("gifts", "Personalised Engraved Wooden Gift Box"),
-  en("home", "Bougie parfumée, cire de soja, 180 g"),
+  en("home", "Scented soy wax candle, 180 g"),
   fr("home", "Bougie parfumée à la vanille"),
   fr("other", "Porte-clés en cuir"),
   fr("other", "Parapluie pliant"),
