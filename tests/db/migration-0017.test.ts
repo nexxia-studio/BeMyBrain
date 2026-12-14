@@ -86,20 +86,24 @@ describe("migration 0017 : colonne brand de wishlist_items", () => {
   });
 
   it("la base refuse '', '  ' et 61 caractères (23514), accepte 60 caractères et NULL", async () => {
-    const client = await owner.connect();
+    const client = await tagged(owner.connect());
     const outcomes: Record<string, string> = {};
     const workspace = randomUUID();
     const category = randomUUID();
     try {
-      await client.query("begin");
-      await client.query("insert into workspaces (id, name) values ($1, $2)", [
-        workspace,
-        `test-brand-${workspace.slice(0, 8)}`,
-      ]);
-      await client.query(
-        `insert into list_categories (id, workspace_id, kind, key, name, position)
-         values ($1, $2, 'wishlist', 'tech', null, 0)`,
-        [category, workspace],
+      await tagged(client.query("begin"));
+      await tagged(
+        client.query("insert into workspaces (id, name) values ($1, $2)", [
+          workspace,
+          `test-brand-${workspace.slice(0, 8)}`,
+        ]),
+      );
+      await tagged(
+        client.query(
+          `insert into list_categories (id, workspace_id, kind, key, name, position)
+           values ($1, $2, 'wishlist', 'tech', null, 0)`,
+          [category, workspace],
+        ),
       );
       const cases: Array<[string, string | null]> = [
         ["vide", ""],
@@ -109,7 +113,7 @@ describe("migration 0017 : colonne brand de wishlist_items", () => {
         ["null", null],
       ];
       for (const [label, brand] of cases) {
-        await client.query("savepoint attempt");
+        await tagged(client.query("savepoint attempt"));
         try {
           await client.query(
             `insert into wishlist_items (workspace_id, title, category_id, brand)
@@ -119,11 +123,15 @@ describe("migration 0017 : colonne brand de wishlist_items", () => {
           outcomes[label] = "ok";
         } catch (error) {
           outcomes[label] = errorTag(error);
-          await client.query("rollback to savepoint attempt");
+          await tagged(client.query("rollback to savepoint attempt"));
         }
       }
     } finally {
-      await client.query("rollback");
+      try {
+        await client.query("rollback");
+      } catch {
+        // la connexion peut être déjà coupée : l'erreur d'origine reste celle qui compte
+      }
       client.release();
     }
 
