@@ -19,6 +19,7 @@ import {
   parseAddInput,
   parseLink,
   parseUpdateInput,
+  PRICE_MAX_CENTS,
 } from "@/modules/wishlist/schemas";
 import { attachImage } from "@/modules/wishlist/service";
 import { siteTitle } from "@/modules/wishlist/site-title";
@@ -265,8 +266,16 @@ export async function addWishlistItem(
   if (preview && fillFromPreview) {
     const priceEmpty =
       raw.price === undefined || raw.price === null || raw.price === "";
-    if (priceEmpty && preview.priceCents !== null) {
-      completed.price = centsToEuros(preview.priceCents);
+    // Défensif : parsePreviewPrice ne rend déjà que des entiers de 1 à PRICE_MAX_CENTS.
+    const cents = preview.priceCents;
+    if (
+      priceEmpty &&
+      cents !== null &&
+      Number.isSafeInteger(cents) &&
+      cents > 0 &&
+      cents <= PRICE_MAX_CENTS
+    ) {
+      completed.price = centsToEuros(cents);
     }
     const brandEmpty =
       raw.brand === undefined ||
