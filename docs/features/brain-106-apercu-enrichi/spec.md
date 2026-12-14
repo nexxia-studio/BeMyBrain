@@ -45,9 +45,9 @@ Quand Antoine colle le lien d'un produit dans la Wishlist, le formulaire se remp
 ### Journal d'échec (codes fixes, jamais l'URL, l'hôte, l'adresse ni le contenu)
 - `timeout` : délai de 4 s dépassé.
 - `refused` : connexion refusée (`ECONNREFUSED`).
-- `reset` : connexion coupée (`ECONNRESET`, fin de flux prématurée, `socket hang up`).
+- `reset` : connexion coupée (`ECONNRESET`, `EPIPE`, fin de flux prématurée, `socket hang up`).
 - `unreachable` : réseau ou hôte injoignable (`ENETUNREACH`, `EHOSTUNREACH`, `EADDRNOTAVAIL`, `EAFNOSUPPORT`).
-- `tls` : échec TLS ou certificat (codes `ERR_TLS_*`, `CERT_*`, `UNABLE_TO_*`, `DEPTH_ZERO_*`, `SELF_SIGNED_*`, `ERR_SSL_*`).
+- `tls` : échec TLS ou certificat (codes `ERR_TLS_*`, `CERT_*`, `UNABLE_TO_*`, `DEPTH_ZERO_*`, `SELF_SIGNED_*`, `ERR_SSL_*`, `HOSTNAME_MISMATCH`).
 - `blocked` (401, 403, 429, 503) et `status` (autre non-2xx) : avec le statut HTTP, ex. `aperçu en échec : blocked 403`. Le statut est un nombre à 3 chiffres, jamais un texte de la réponse.
 - `bot_page` : page 2xx reconnue comme contrôle anti-robot (marqueurs fixes, insensibles à la casse. Dans tout le HTML lu (512 Kio) : `cf-chl`, `px-captcha`, `_Incapsula_`, `captcha-delivery` (DataDome), `validateCaptcha` (formulaire de la page de contrôle d'Amazon). Dans le seul `<title>` : `Robot Check`, `Access Denied`, `Just a moment`, `Attention Required`, `captcha`. Jamais le mot « captcha » seul dans le HTML : une vraie boutique charge reCAPTCHA) **et** sans aucun titre produit lisible.
 - `network` : toute autre erreur réseau.

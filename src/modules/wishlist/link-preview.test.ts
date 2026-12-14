@@ -302,7 +302,7 @@ describe("fetchLinkPreview : connexion qui échoue aussitôt", () => {
   // Cibles dont `connect()` échoue de façon synchrone sur macOS (EAFNOSUPPORT) ; sous Linux l'échec peut
   // être différé : le verrou « lookup jamais synchrone » ci-dessous couvre la cause sur toute plateforme.
   it.each(["ff02::1", "255.255.255.255"])(
-    "cible %s : network, aucune exception non rattrapée",
+    "cible %s : unreachable, aucune exception non rattrapée",
     async (host) => {
       const uncaught: unknown[] = [];
       const onUncaught = (error: unknown) => uncaught.push(error);
