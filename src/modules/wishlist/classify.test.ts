@@ -81,7 +81,10 @@ describe("classifyWishlistCategory", () => {
     expect(c(null, "Train électrique").key).not.toBe("travel");
     expect(c(null, "Jeu de draps").key).not.toBe("leisureCulture");
     expect(c(null, "Storage box").key).not.toBe("gifts");
-    expect(c(null, "Fin de série").key).not.toBe("sport");
+    expect(c(null, "Fin de série")).toEqual({
+      key: "other",
+      source: "fallback",
+    });
     expect(c(null, "Hair brush").key).not.toBe("leisureCulture");
     expect(c(null, "Pull-up bar").key).toBe("sport");
     expect(c(null, "Pull en laine").key).toBe("clothing");

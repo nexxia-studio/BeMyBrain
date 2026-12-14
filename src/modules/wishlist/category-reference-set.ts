@@ -91,7 +91,7 @@ export const CATEGORY_REFERENCE_SET: readonly CategoryReferenceItem[] = [
   en("beautyHealth", "Massage gun"),
   en("beautyHealth", "Vitamin D supplement"),
   // sport
-  fr("sport", "Chaussures de running", { brand: "Nike" }),
+  fr("clothing", "Chaussures de running", { brand: "Nike" }),
   fr("sport", "Tapis de yoga antidérapant"),
   fr("sport", "Raquette de padel"),
   fr("sport", "Montre GPS de course", { brand: "Garmin" }),
