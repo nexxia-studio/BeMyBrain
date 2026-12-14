@@ -9,6 +9,15 @@ import { cleanText } from "@/modules/core/clean-text";
 import { checkImageUrl } from "./image-url";
 import { classifyHost, isAllowedAddress } from "./ip-guard";
 import { LINK_MAX, TITLE_MAX, parseLink } from "./schemas";
+import {
+  isMarketplaceHost,
+  parsePreviewPrice,
+  pickBrand,
+  pickCategory,
+  pickOffersPrice,
+  previewBrand,
+  type ProductPick,
+} from "./product-fields";
 import { cleanProductTitle } from "./title-clean";
 
 // Aperçu d'un lien (tâche 41, SSRF) : titre et image lus dans les balises <meta> d'une page distante.
@@ -51,6 +60,12 @@ export type LinkPreview =
       title: string | null;
       imageUrl: string | null;
       imageIssue?: ImageIssue;
+      /** Prix en euro, en centimes (JSON-LD, puis product:price:*, puis og:price:*). */
+      priceCents: number | null;
+      /** Marque : JSON-LD, sinon og:site_name hors places de marché. */
+      brand: string | null;
+      /** Product.category nettoyée (indice de classement, jamais une clé de catégorie). */
+      categoryHint: string | null;
     }
   | { ok: false; reason: PreviewFailure };
 
@@ -399,10 +414,18 @@ export function extractPreviewMeta(html: string): {
   return { title, image: images[0] ?? null, images };
 }
 
+const PRICE_KEYS = [
+  "product:price:amount",
+  "product:price:currency",
+  "og:price:amount",
+  "og:price:currency",
+];
+
 function scanMeta(html: string): {
   title: string | null;
   images: string[];
   siteName: string | null;
+  prices: Record<string, string | undefined>;
 } {
   // Recherche insensible à la casse sur l'original : toLowerCase() peut allonger la chaîne (« İ ») et
   // décaler les indices.
@@ -412,6 +435,7 @@ function scanMeta(html: string): {
   let siteName: string | null = null;
   // Première valeur de chaque propriété d'image.
   const found_: Record<string, string | undefined> = {};
+  const prices: Record<string, string | undefined> = {};
   let i = 0;
   let tags = 0;
   while (tags < MAX_TAGS) {
@@ -438,12 +462,14 @@ function scanMeta(html: string): {
       found_[key] = decodeEntities(content);
     else if (key === "og:site_name" && siteName === null)
       siteName = decodeEntities(content);
+    else if (PRICE_KEYS.includes(key) && prices[key] === undefined)
+      prices[key] = decodeEntities(content);
   }
   const images = IMAGE_KEYS.flatMap((key) => {
     const value = found_[key];
     return value === undefined ? [] : [value];
   });
-  return { title, images, siteName };
+  return { title, images, siteName, prices };
 }
 
 // --- Titre du produit : JSON-LD, puis og:title, puis <title> ----------------------------------------------------
@@ -462,9 +488,6 @@ function isProductType(type: unknown): boolean {
     typeof t === "string" && /(?:^|[/#])Product$/.test(t);
   return Array.isArray(type) ? type.some(is) : is(type);
 }
-
-/** Valeur voulue d'un nœud Product (null si absente) : le nom, ou l'image. */
-type ProductPick<T> = (product: Record<string, unknown>) => T | null;
 
 function productFieldFromLd<T>(
   value: unknown,
@@ -620,6 +643,52 @@ function pickImage(
   };
 }
 
+const decodedPick = (head: string, pick: ProductPick<string>) => {
+  const raw = jsonLdProduct(head, pick);
+  return raw === null ? null : decodeEntities(raw);
+};
+
+/** Prix en centimes : JSON-LD, sinon product:price:*, sinon og:price:* ; devise EUR exigée pour les balises. */
+function readPrice(
+  head: string,
+  prices: Record<string, string | undefined>,
+): number | null {
+  const ld = jsonLdProduct(head, pickOffersPrice);
+  if (ld !== null) return ld;
+  for (const ns of ["product", "og"]) {
+    const currency = prices[`${ns}:price:currency`];
+    if (currency?.trim().toUpperCase() !== "EUR") continue;
+    const cents = parsePreviewPrice(prices[`${ns}:price:amount`]);
+    if (cents !== null) return cents;
+  }
+  return null;
+}
+
+/** Marque : JSON-LD (s'il y en a une, elle seule décide), sinon og:site_name hors places de marché. */
+function readBrand(
+  head: string,
+  siteName: string | null,
+  hostname: string,
+): string | null {
+  const ld = decodedPick(head, pickBrand);
+  if (ld !== null) return previewBrand(ld);
+  return isMarketplaceHost(hostname) ? null : previewBrand(siteName);
+}
+
+function readCategory(head: string): string | null {
+  const raw = decodedPick(head, pickCategory);
+  if (raw === null) return null;
+  try {
+    return cleanText(raw, {
+      max: 200,
+      invalid: () => new Refused(),
+      tooLong: () => new Refused(),
+    });
+  } catch {
+    return null;
+  }
+}
+
 export async function fetchLinkPreview(
   rawUrl: string,
   deps: LinkPreviewDeps = {},
@@ -641,12 +710,17 @@ export async function fetchLinkPreview(
         candidates.push(
           ...(jsonLdProduct(head, pickProductImages) ?? []).map(decodeEntities),
         );
+        const { siteName, prices } = scanMeta(outcome.html);
         return {
           ok: true,
           title: previewTitle(
             extractProductTitle(outcome.html, hop.url.hostname),
           ),
           ...pickImage(candidates, hop.url.href),
+          priceCents: readPrice(head, prices),
+          // L'hôte de la page FINALE (après redirections) décide des places de marché.
+          brand: readBrand(head, siteName, hop.url.hostname),
+          categoryHint: readCategory(head),
         };
       }
       if (redirects >= MAX_REDIRECTS) return { ok: false, reason: "redirect" };

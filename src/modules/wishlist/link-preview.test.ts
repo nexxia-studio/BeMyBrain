@@ -33,6 +33,25 @@ vi.mock("node:https", async (importOriginal) => {
   return { ...actual, default: actual, request: wrapped };
 });
 
+// Le certificat de test ne couvre que example.com : pour éprouver « l'hôte de la page finale décide des places
+// de marché », on garde la vraie fonction et on note les hôtes reçus ; `asMarketplace` en force un.
+const marketplace = vi.hoisted(() => ({
+  seen: [] as string[],
+  force: null as string | null,
+}));
+vi.mock("./product-fields", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./product-fields")>();
+  return {
+    ...actual,
+    isMarketplaceHost: (hostname: string) => {
+      marketplace.seen.push(hostname);
+      return (
+        hostname === marketplace.force || actual.isMarketplaceHost(hostname)
+      );
+    },
+  };
+});
+
 // Serveur HTTPS local factice (certificat de test jetable) et résolveur factice : aucune requête réelle.
 // `deps.connect` ramène l'adresse vérifiée vers le serveur local ; le nom d'hôte, lui, reste celui de l'URL
 // (SNI et certificat vérifiés contre lui).
@@ -77,6 +96,8 @@ afterEach(() => {
   connected.length = 0;
   resolved.length = 0;
   requestOptions.length = 0;
+  marketplace.seen.length = 0;
+  marketplace.force = null;
 });
 
 function html(body: string, status = 200): Handler {
@@ -99,6 +120,8 @@ function makeDeps(table: Record<string, string[]> = {}) {
   };
 }
 
+const NO_FIELDS = { priceCents: null, brand: null, categoryHint: null };
+
 const PAGE = `<!doctype html><html><head><title>x</title>
 <meta property="og:title" content="Casque audio &amp; micro">
 <meta content='/img/casque.jpg' property='og:image'>
@@ -117,6 +140,7 @@ describe("fetchLinkPreview : lien public", () => {
       ok: true,
       title: "Casque audio & micro",
       imageUrl: "https://shop.example.com/img/casque.jpg",
+      ...NO_FIELDS,
     });
   });
 
@@ -625,6 +649,7 @@ describe("fetchLinkPreview : image et titre", () => {
         title: "T",
         imageUrl: null,
         imageIssue: "refused",
+        ...NO_FIELDS,
       });
     },
   );
@@ -712,6 +737,7 @@ describe("fetchLinkPreview : image des boutiques Shopify (BRAIN-105)", () => {
       ok: true,
       title: "T",
       imageUrl: "https://shop.example.com/cdn/a.png?v=1&width=2048",
+      ...NO_FIELDS,
     });
   });
 
@@ -756,6 +782,7 @@ describe("fetchLinkPreview : image des boutiques Shopify (BRAIN-105)", () => {
         title: "T",
         imageUrl: null,
         imageIssue: "refused",
+        ...NO_FIELDS,
       });
     },
   );
@@ -840,6 +867,7 @@ describe("fetchLinkPreview : image des boutiques Shopify (BRAIN-105)", () => {
       title: "T",
       imageUrl: null,
       imageIssue: "absent",
+      ...NO_FIELDS,
     });
   });
 });
@@ -1079,5 +1107,122 @@ describe("extractProductTitle", () => {
         "www.amazon.fr",
       ),
     ).toBe("Sony WH-1000XM5");
+  });
+});
+
+describe("fetchLinkPreview : prix, marque et catégorie (BRAIN-106)", () => {
+  it("lit prix, marque et catégorie du JSON-LD", async () => {
+    handler = html(`<head><meta property="og:site_name" content="Boutique">
+<script type="application/ld+json">${JSON.stringify({
+      "@type": "Product",
+      name: "AirPods Pro",
+      brand: { "@type": "Brand", name: "Apple &amp; Co" },
+      category: "Electronics > Headphones",
+      offers: { "@type": "Offer", price: "279,00", priceCurrency: "EUR" },
+    })}</script></head>`);
+
+    const result = await fetchLinkPreview(
+      "https://shop.example.com/p/1",
+      makeDeps(),
+    );
+
+    expect(result).toMatchObject({
+      ok: true,
+      priceCents: 27900,
+      brand: "Apple & Co",
+      categoryHint: "Electronics > Headphones",
+    });
+  });
+
+  it("sans JSON-LD : prix des balises product:price:*, marque og:site_name", async () => {
+    handler = html(`<head><meta property="og:title" content="Casque">
+<meta property="product:price:amount" content="19,90">
+<meta property="product:price:currency" content="eur">
+<meta property="og:site_name" content="Apple"></head>`);
+
+    const result = await fetchLinkPreview(
+      "https://shop.example.com/p",
+      makeDeps(),
+    );
+
+    expect(result).toMatchObject({
+      ok: true,
+      priceCents: 1990,
+      brand: "Apple",
+      categoryHint: null,
+    });
+  });
+
+  it("repli og:price:*, devise exigée", async () => {
+    handler = html(`<head><meta property="og:price:amount" content="5.5">
+<meta property="og:price:currency" content="EUR"></head>`);
+    expect(
+      await fetchLinkPreview("https://shop.example.com/a", makeDeps()),
+    ).toMatchObject({ priceCents: 550 });
+
+    handler = html(`<head><meta property="product:price:amount" content="5.5">
+<meta property="product:price:currency" content="USD"></head>`);
+    expect(
+      await fetchLinkPreview("https://shop.example.com/b", makeDeps()),
+    ).toMatchObject({ priceCents: null });
+
+    handler = html(
+      `<head><meta property="product:price:amount" content="5.5"></head>`,
+    );
+    expect(
+      await fetchLinkPreview("https://shop.example.com/c", makeDeps()),
+    ).toMatchObject({ priceCents: null });
+  });
+
+  it("place de marché (hôte de la page) : og:site_name ignoré", async () => {
+    handler = html(
+      `<head><meta property="og:title" content="Casque"><meta property="og:site_name" content="Amazon.fr"></head>`,
+    );
+    marketplace.force = "shop.example.com";
+    const result = await fetchLinkPreview(
+      "https://shop.example.com/dp/1",
+      makeDeps(),
+    );
+    expect(result).toMatchObject({ ok: true, brand: null });
+    // Hôte de la page lue, pas le texte de la balise.
+    expect(marketplace.seen).toEqual(["shop.example.com"]);
+  });
+
+  it("une marque JSON-LD reste lue sur une place de marché", async () => {
+    handler = html(
+      `<head><script type="application/ld+json">${JSON.stringify({
+        "@type": "Product",
+        name: "x",
+        brand: "Sony",
+      })}</script></head>`,
+    );
+    marketplace.force = "shop.example.com";
+    const result = await fetchLinkPreview(
+      "https://shop.example.com/dp/1",
+      makeDeps(),
+    );
+    expect(result).toMatchObject({ brand: "Sony" });
+  });
+
+  it("valeurs absurdes : aucune exception, champs null", async () => {
+    handler = html(
+      `<head><script type="application/ld+json">${JSON.stringify({
+        "@type": "Product",
+        name: "x",
+        brand: { name: "a\u0007b" },
+        category: "c".repeat(300),
+        offers: { price: "1e3", priceCurrency: "EUR" },
+      })}</script></head>`,
+    );
+    const result = await fetchLinkPreview(
+      "https://shop.example.com/z",
+      makeDeps(),
+    );
+    expect(result).toMatchObject({
+      ok: true,
+      priceCents: null,
+      brand: null,
+      categoryHint: null,
+    });
   });
 });
