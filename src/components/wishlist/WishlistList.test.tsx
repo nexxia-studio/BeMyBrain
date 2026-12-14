@@ -30,8 +30,8 @@ vi.mock("@/app/(app)/lists/wishlist/category-actions", () => ({
 import { WishlistList } from "./WishlistList";
 
 const CATEGORIES = [
-  { id: "c-tech", label: "Tech", isOther: false },
-  { id: "c-other", label: "Autre", isOther: true },
+  { id: "c-tech", label: "Tech", key: "tech", isOther: false },
+  { id: "c-other", label: "Autre", key: "other", isOther: true },
 ];
 
 function wish(id: string, title: string, over: Partial<WishlistItem> = {}) {

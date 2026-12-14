@@ -44,6 +44,7 @@ import {
   WishlistForm,
   type WishlistCategoryOption,
   type WishlistFormPayload,
+  type WishlistSubmitOptions,
 } from "./WishlistForm";
 import { WishlistItemMenu } from "./WishlistItemMenu";
 import { WishlistRow } from "./WishlistRow";
@@ -123,8 +124,15 @@ export function WishlistList({
     [categories],
   );
 
-  async function add(payload: WishlistFormPayload): Promise<string | null> {
-    return failureOf(await settleAction(() => addWishlistItem(payload)));
+  async function add(
+    payload: WishlistFormPayload,
+    options?: WishlistSubmitOptions,
+  ): Promise<string | null> {
+    return failureOf(
+      await settleAction(() =>
+        options ? addWishlistItem(payload, options) : addWishlistItem(payload),
+      ),
+    );
   }
 
   function toggle(item: WishlistItem) {

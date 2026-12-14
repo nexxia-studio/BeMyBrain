@@ -762,6 +762,8 @@
       "linkPlaceholder": "Paste an https:// link…",
       "titleLabel": "Title",
       "titlePlaceholder": "Headphones, lamp…",
+      "brandLabel": "Brand",
+      "brandPlaceholder": "Apple",
       "priceLabel": "Price (€)",
       "pricePlaceholder": "19.90",
       "priorityLabel": "Priority",

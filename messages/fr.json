@@ -762,6 +762,8 @@
       "linkPlaceholder": "Colle un lien https://…",
       "titleLabel": "Titre",
       "titlePlaceholder": "Casque audio, lampe…",
+      "brandLabel": "Marque",
+      "brandPlaceholder": "Apple",
       "priceLabel": "Prix (€)",
       "pricePlaceholder": "19,90",
       "priorityLabel": "Priorité",

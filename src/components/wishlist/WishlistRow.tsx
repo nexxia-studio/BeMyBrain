@@ -4,7 +4,7 @@
 // Ligne d'une envie : carte claire de la surface « Creux » (comme une ligne des Courses, `ShoppingItemRow`). Seul
 // le rond est la cible du tap (`role="checkbox"`, 44 px) : il coche « acheté » ; le tap sur la ligne ne fait rien. Pastille ronde, image fixe
 // 56 px (repli neutre), titre saisi (jamais traduit), puis prix en euros (formaté par Intl selon la langue,
-// depuis `priceCents`), catégorie et badge de priorité (icône et teinte de la charte, jamais la couleur seule).
+// depuis `priceCents`) précédé de la marque saisie si elle existe (même ton secondaire), catégorie et badge de priorité (icône et teinte de la charte, jamais la couleur seule).
 // Acheté : pastille pleine et titre barré en texte secondaire. Le lien du produit est un vrai lien HORS du bouton
 // qui coche (jamais un lien dans un bouton) : `target="_blank"`, `rel="noopener noreferrer"`, https seulement
 // (garanti par le module). Emplacement `actions` : le menu de la ligne, à droite.
@@ -102,6 +102,7 @@ export function WishlistRow({
               id={metaId}
               className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-caption text-muted-foreground"
             >
+              {item.brand !== null && <span>{item.brand}</span>}
               {item.priceCents !== null && (
                 <span className="font-semibold text-foreground">
                   {formatPrice(item.priceCents, locale)}

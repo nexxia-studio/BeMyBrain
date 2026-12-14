@@ -16,9 +16,10 @@ import { WishlistForm, type WishlistFormProps } from "./WishlistForm";
 const LINK = "https://boutique.example.test/produit/casque";
 const IMAGE = "https://images.example.test/casque.jpg";
 const CATEGORIES = [
-  { id: "c-tech", label: "Tech", isOther: false },
-  { id: "c-home", label: "Maison", isOther: false },
-  { id: "c-other", label: "Autre", isOther: true },
+  { id: "c-tech", label: "Tech", key: "tech", isOther: false },
+  { id: "c-home", label: "Maison", key: "home", isOther: false },
+  { id: "c-perso", label: "Perso", key: null, isOther: false },
+  { id: "c-other", label: "Autre", key: "other", isOther: true },
 ];
 
 type Deferred<T> = { promise: Promise<T>; resolve: (value: T) => void };
@@ -297,6 +298,7 @@ describe("WishlistForm : modification", () => {
       expect(onSubmit).toHaveBeenCalledWith({
         title: "Casque",
         url: null,
+        brand: null,
         price: null,
         priority: "someday",
         categoryId: "c-home",
@@ -304,6 +306,104 @@ describe("WishlistForm : modification", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Annuler" }));
     expect(onCancel).toHaveBeenCalled();
+  });
+});
+
+const AIRPODS = {
+  ok: true,
+  title: "AirPods Pro 2",
+  priceCents: 57900,
+  brand: "Apple",
+  categoryKey: "tech",
+  imageUrl: null,
+};
+const brand = () => screen.getByLabelText("Marque") as HTMLInputElement;
+function withPreview(result: object = AIRPODS, over = {}) {
+  return setup({
+    previewLink: vi.fn(
+      async () => result,
+    ) as unknown as WishlistFormProps["previewLink"],
+    ...over,
+  });
+}
+
+describe("WishlistForm : pré-remplissage et marque", () => {
+  it("l'aperçu remplit titre, prix (fr), marque et catégorie", async () => {
+    withPreview();
+    pasteLink(LINK);
+    await waitFor(() => expect(title().value).toBe("AirPods Pro 2"));
+    expect(price().value).toBe("579,00");
+    expect(brand().value).toBe("Apple");
+    expect(category().value).toBe("c-tech");
+    expect(brand().maxLength).toBe(60);
+  });
+
+  it("titre, prix et marque saisis ne sont pas écrasés", async () => {
+    withPreview();
+    fireEvent.change(title(), { target: { value: "Mes écouteurs" } });
+    fireEvent.change(price(), { target: { value: "5" } });
+    fireEvent.change(brand(), { target: { value: "Moi" } });
+    pasteLink(LINK);
+    await waitFor(() => expect(category().value).toBe("c-tech"));
+    expect(title().value).toBe("Mes écouteurs");
+    expect(price().value).toBe("5");
+    expect(brand().value).toBe("Moi");
+  });
+
+  it("une catégorie changée à la main n'est pas écrasée, même en revenant sur « Autre »", async () => {
+    withPreview();
+    fireEvent.change(category(), { target: { value: "c-home" } });
+    fireEvent.change(category(), { target: { value: "c-other" } });
+    pasteLink(LINK);
+    await waitFor(() => expect(title().value).toBe("AirPods Pro 2"));
+    expect(category().value).toBe("c-other");
+  });
+
+  it("une clé sans option reste sur « Autre »", async () => {
+    withPreview({ ...AIRPODS, categoryKey: "garden" });
+    pasteLink(LINK);
+    await waitFor(() => expect(title().value).toBe("AirPods Pro 2"));
+    expect(category().value).toBe("c-other");
+  });
+
+  it("l'ajout envoie la marque (omise si vide) avec fillFromPreview: false après un aperçu abouti", async () => {
+    const { onSubmit } = withPreview();
+    pasteLink(LINK);
+    await waitFor(() => expect(brand().value).toBe("Apple"));
+    fireEvent.click(screen.getByRole("button", { name: "Ajouter" }));
+    await waitFor(() =>
+      expect(onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({ title: "AirPods Pro 2", brand: "Apple" }),
+        { fillFromPreview: false },
+      ),
+    );
+    // Reset : marque vidée, catégorie touchée remise à zéro.
+    await waitFor(() => expect(brand().value).toBe(""));
+  });
+
+  it("sans aperçu abouti : pas d'option, marque vide omise", async () => {
+    const { onSubmit } = setup();
+    fireEvent.change(title(), { target: { value: "Casque" } });
+    fireEvent.click(screen.getByRole("button", { name: "Ajouter" }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+    const calls = onSubmit.mock.calls as unknown as unknown[][];
+    expect(calls[0]).toHaveLength(1);
+    expect(calls[0][0]).not.toHaveProperty("brand");
+  });
+
+  it("la modification envoie la marque, ou null si vidée", async () => {
+    const { onSubmit } = setup({
+      mode: "edit",
+      initial: { title: "Casque", brand: "Sony", categoryId: "c-home" },
+    });
+    expect(brand().value).toBe("Sony");
+    fireEvent.change(brand(), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+    await waitFor(() =>
+      expect(onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({ brand: null }),
+      ),
+    );
   });
 });
 
