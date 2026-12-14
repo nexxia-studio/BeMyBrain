@@ -145,6 +145,10 @@ describe("écritures croisées", () => {
   });
 
   it("userA ne lit ni ne modifie la marque d'un souhait de B", async () => {
+    await owner.query(`update wishlist_items set brand = $2 where id = $1`, [
+      l.wishItemB,
+      "Marque de B",
+    ]);
     const before = await itemB();
 
     const codes = [];
