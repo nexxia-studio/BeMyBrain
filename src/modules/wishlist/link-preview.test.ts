@@ -22,6 +22,17 @@ import {
   fetchLinkPreview,
 } from "./link-preview";
 
+// Espion : garde les options passées à `https.request` (pour éprouver `lookup`), le reste est le vrai module.
+const requestOptions = vi.hoisted(() => [] as Record<string, unknown>[]);
+vi.mock("node:https", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:https")>();
+  const wrapped = ((...args: unknown[]) => {
+    requestOptions.push(args[0] as Record<string, unknown>);
+    return (actual.request as (...a: unknown[]) => unknown)(...args);
+  }) as typeof actual.request;
+  return { ...actual, default: actual, request: wrapped };
+});
+
 // Serveur HTTPS local factice (certificat de test jetable) et résolveur factice : aucune requête réelle.
 // `deps.connect` ramène l'adresse vérifiée vers le serveur local ; le nom d'hôte, lui, reste celui de l'URL
 // (SNI et certificat vérifiés contre lui).
@@ -65,6 +76,7 @@ afterEach(() => {
   seenServernames.length = 0;
   connected.length = 0;
   resolved.length = 0;
+  requestOptions.length = 0;
 });
 
 function html(body: string, status = 200): Handler {
@@ -228,15 +240,105 @@ describe("fetchLinkPreview : refus avant toute connexion", () => {
     });
     expect(connected).toEqual([]);
   });
+});
 
-  it("accepte deux adresses publiques (A et AAAA) et contacte la première", async () => {
+describe("fetchLinkPreview : ordre des adresses", () => {
+  it("hôte mixte (AAAA puis A) : l'IPv4 est contactée en premier", async () => {
     handler = html(PAGE);
     const deps = makeDeps({ "double.example.com.": [PUBLIC_V6, PUBLIC_B] });
 
     const result = await fetchLinkPreview("https://double.example.com/", deps);
 
     expect(result.ok).toBe(true);
-    expect(connected[0]).toBe(PUBLIC_V6);
+    expect(connected[0]).toBe(PUBLIC_B);
+  });
+
+  it("hôte mixte dont l'IPv4 échoue : l'IPv6 est essayée ensuite", async () => {
+    handler = html(PAGE);
+    const deps = {
+      ...makeDeps({ "double.example.com.": [PUBLIC_V6, PUBLIC_B] }),
+      connect: (ip: string) => {
+        connected.push(ip);
+        // IPv4 : port fermé (échec), IPv6 : le serveur local.
+        return ip === PUBLIC_B
+          ? { host: "127.0.0.1", port: 1, ca: TEST_TLS_CERT }
+          : { host: "127.0.0.1", port, ca: TEST_TLS_CERT };
+      },
+    };
+
+    const result = await fetchLinkPreview("https://double.example.com/", deps);
+
+    expect(result.ok).toBe(true);
+    expect(connected).toEqual([PUBLIC_B, PUBLIC_V6]);
+  });
+});
+
+describe("fetchLinkPreview : connexion qui échoue aussitôt", () => {
+  // Cibles dont `connect()` échoue de façon synchrone sur macOS (EAFNOSUPPORT) ; sous Linux l'échec peut
+  // être différé : le verrou « lookup jamais synchrone » ci-dessous couvre la cause sur toute plateforme.
+  it.each(["ff02::1", "255.255.255.255"])(
+    "cible %s : network, aucune exception non rattrapée",
+    async (host) => {
+      const uncaught: unknown[] = [];
+      const onUncaught = (error: unknown) => uncaught.push(error);
+      // rawListeners : un écouteur posé par `once` revient tel quel.
+      const listeners = process.rawListeners(
+        "uncaughtException",
+      ) as NodeJS.UncaughtExceptionListener[];
+      process.removeAllListeners("uncaughtException");
+      process.on("uncaughtException", onUncaught);
+      try {
+        const deps = {
+          resolve: async () => [PUBLIC_V6],
+          connect: () => ({ host, port: 443 }),
+        };
+
+        const result = await fetchLinkPreview("https://v6.example.com/", deps);
+        for (let i = 0; i < 5; i++) {
+          await new Promise((done) => setImmediate(done));
+        }
+
+        expect(result).toEqual({ ok: false, reason: "network" });
+        expect(uncaught.map((e) => (e as { code?: string }).code)).toEqual([]);
+      } finally {
+        process.removeListener("uncaughtException", onUncaught);
+        for (const l of listeners) process.on("uncaughtException", l);
+      }
+    },
+  );
+
+  it("le callback de lookup n'est jamais appelé de façon synchrone", async () => {
+    handler = html(PAGE);
+    await fetchLinkPreview("https://shop.example.com/", makeDeps());
+    const lookup = requestOptions[0].lookup as (
+      name: string,
+      opts: object,
+      cb: (...args: unknown[]) => void,
+    ) => void;
+
+    const seen: string[] = [];
+    const done = new Promise<void>((ok) => {
+      lookup("shop.example.com", {}, (...simple: unknown[]) => {
+        seen.push("simple");
+        // Seule l'adresse vérifiée (ici la cible locale du test), jamais une résolution.
+        expect(simple).toEqual([null, "127.0.0.1", 4]);
+        lookup("shop.example.com", { all: true }, (...all: unknown[]) => {
+          seen.push("all");
+          expect(all).toEqual([null, [{ address: "127.0.0.1", family: 4 }]]);
+          ok();
+        });
+        seen.push("après appel all");
+      });
+      seen.push("après appel simple");
+    });
+    await done;
+
+    expect(seen).toEqual([
+      "après appel simple",
+      "simple",
+      "après appel all",
+      "all",
+    ]);
   });
 });
 
