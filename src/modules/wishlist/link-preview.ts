@@ -134,9 +134,22 @@ const validStatus = (status: number): number | undefined =>
     ? status
     : undefined;
 
-// Marqueurs fixes d'une page de contrôle anti-robot (recherche linéaire, insensible à la casse).
-const BOT_MARKERS = ["captcha", "cf-chl", "px-captcha", "_incapsula_"];
-const BOT_TITLES = ["robot check", "access denied"];
+// Marqueurs fixes d'une page de contrôle anti-robot. Dans tout le HTML : ceux qui n'existent que sur ces pages
+// (jamais « captcha » seul : une vraie boutique charge reCAPTCHA). Dans le seul <title> : les titres de ces pages.
+const BOT_MARKERS = [
+  "cf-chl",
+  "px-captcha",
+  "_incapsula_",
+  "captcha-delivery",
+  "validatecaptcha",
+];
+const BOT_TITLES = [
+  "robot check",
+  "access denied",
+  "just a moment",
+  "attention required",
+  "captcha",
+];
 
 function looksLikeBotPage(html: string): boolean {
   const lower = html.toLowerCase();

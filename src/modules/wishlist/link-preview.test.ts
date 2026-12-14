@@ -959,7 +959,7 @@ describe("fetchLinkPreview : codes d'échec précis (BRAIN-106)", () => {
 
   it("une page captcha sans titre produit donne « bot_page »", async () => {
     handler = html(
-      "<html><head><title>Bienvenue</title></head><body><div class='g-recaptcha CAPTCHA'></div></body></html>",
+      "<html><head><title>Vérification CAPTCHA</title></head><body></body></html>",
     );
 
     const result = await fetchLinkPreview(
@@ -968,6 +968,32 @@ describe("fetchLinkPreview : codes d'échec précis (BRAIN-106)", () => {
     );
 
     expect(result).toEqual({ ok: false, reason: "bot_page" });
+  });
+
+  it("une page Amazon de contrôle (formulaire validateCaptcha) donne « bot_page »", async () => {
+    handler = html(
+      `<html><head><title>Amazon.fr</title></head><body><form action="/errors/validateCaptcha"></form></body></html>`,
+    );
+
+    const result = await fetchLinkPreview(
+      "https://shop.example.com/",
+      makeDeps(),
+    );
+
+    expect(result).toEqual({ ok: false, reason: "bot_page" });
+  });
+
+  it("une boutique qui charge reCAPTCHA garde son aperçu et son titre", async () => {
+    handler = html(
+      `<html><head><title>Ma boutique</title><script src="https://www.google.com/recaptcha/api.js"></script></head><body></body></html>`,
+    );
+
+    const result = await fetchLinkPreview(
+      "https://shop.example.com/",
+      makeDeps(),
+    );
+
+    expect(result).toMatchObject({ ok: true, title: "Ma boutique" });
   });
 
   it("une page « Access Denied » sans titre produit donne « bot_page »", async () => {
