@@ -48,7 +48,8 @@ jobs:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           NODE_OPTIONS: ""
           BASH_ENV: ""
-      # Rejouable : ne crée le workspace d'Antoine qu'une fois, ne modifie jamais une ligne existante.
+      # Rejouable : ne crée le workspace d'Antoine qu'une fois et ne modifie aucune ligne existante ; pose aussi les
+      # catégories de départ de chaque espace pro qui n'en a aucune (Nexxia, Trustup), y compris en production.
       - name: Seed
         run: pnpm db:seed
         env:

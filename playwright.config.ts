@@ -23,7 +23,7 @@ assertE2eTargetAllowed(baseURL, process.env.E2E_FORBIDDEN_HOSTS);
 
 // Parcours qui modifient le compte e2e partagé (sa langue) : réglages, palette de commandes, to-do en anglais.
 const ACCOUNT_LOCALE_SPEC =
-  /(changer-de-langue|palette|todo-langue|listes-langue)\.spec\.ts$/;
+  /(changer-de-langue|palette|todo-langue|todo-pro-langue|listes-langue)\.spec\.ts$/;
 
 const SETUP_SPEC = /auth\.setup\.ts$/;
 // Parcours qui testent la connexion, la déconnexion ou l'écran de connexion : navigateur sans session

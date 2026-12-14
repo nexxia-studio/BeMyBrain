@@ -131,7 +131,7 @@ jobs:
               echo "::error::Entrée n°$rank : fichier introuvable dans ce commit (ou lien symbolique)."
               exit 1
             fi
-            if printf '%s' "$f" | grep -Eq '(changer-de-langue|palette|todo-langue|listes-langue)\.spec\.ts$'; then
+            if printf '%s' "$f" | grep -Eq '(changer-de-langue|palette|todo-langue|todo-pro-langue|listes-langue)\.spec\.ts$'; then
               target="$RUNNER_TEMP/e2e-langue.txt"
             else
               target="$RUNNER_TEMP/e2e-main.txt"
@@ -170,7 +170,7 @@ jobs:
               echo "::error::Entrée de la répartition invalide ou introuvable."
               exit 1
             fi
-            if printf '%s' "$f" | grep -Eq '(changer-de-langue|palette|todo-langue|listes-langue)\.spec\.ts$'; then
+            if printf '%s' "$f" | grep -Eq '(changer-de-langue|palette|todo-langue|todo-pro-langue|listes-langue)\.spec\.ts$'; then
               echo "$f" >> "$RUNNER_TEMP/e2e-langue.txt"
             else
               echo "$f" >> "$RUNNER_TEMP/e2e-main.txt"

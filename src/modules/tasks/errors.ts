@@ -30,7 +30,37 @@ export type TaskErrorCode =
   /** Relation demandée entre deux tâches de côtés différents (privé / pro). Jamais levé au retrait. */
   | "cross_side_relation"
   /** Blocage demandé alors que le blocage inverse existe déjà entre les deux tâches. */
-  | "relation_conflict";
+  | "relation_conflict"
+  /** Catégorie absente du workspace. */
+  | "category_not_found"
+  /** Nom déjà pris dans l'espace (casse et accents ignorés). `archived` et `id` si c'est une archivée. */
+  | "category_name_taken"
+  /** Tranche 1 : une catégorie n'existe que dans un espace Pro (décision Q2). */
+  | "category_private_context"
+  /** Nom de plus de 40 caractères après nettoyage. */
+  | "category_name_too_long"
+  /** Espace Pro sans liste de départ (ni Nexxia ni Trustup). */
+  | "no_starter_categories"
+  /** Écriture concurrente sur les mêmes catégories (interblocage 40P01) : réessayer. */
+  | "category_busy"
+  /** Client absent du workspace. */
+  | "client_not_found"
+  /** Client archivé : refusé sur une tâche (celui d'une tâche déjà liée reste). */
+  | "client_archived"
+  /** Client d'un autre espace que celui demandé (`context`), ou côté Privé demandé avec un client. */
+  | "client_context_mismatch"
+  /** Catégorie archivée : refusée sur une tâche. */
+  | "category_archived"
+  /** Catégorie d'un autre espace que celui de la tâche, ou tâche sans espace. */
+  | "category_context_mismatch"
+  /**
+   * Un nom de catégorie à résoudre sans espace connu : la tâche n'a pas d'espace, ou plusieurs espaces Pro
+   * ont une catégorie de ce nom. Le nom de l'espace lève le doute.
+   */
+  | "context_required";
+
+/** Détail d'un `category_name_taken` : jamais le nom, seulement l'identifiant d'une catégorie archivée. */
+export type CategoryNameTakenDetail = { archived: boolean; id?: string };
 
 /**
  * Message anglais par code, lisible par un modèle (assistant, connecteur) : ce qui est refusé et quoi faire.
@@ -58,13 +88,43 @@ export const TASK_ERROR_MESSAGES = {
     "The two tasks are on different sides (private and pro). A relation only links tasks on the same side: choose another task on the same side.",
   relation_conflict:
     "The opposite blocking relation already exists between these two tasks: a task cannot block a task that blocks it. Remove the existing blocking relation first, or use the related type.",
+  category_not_found:
+    "No category has this name or id. List the categories with tasks.listCategories and use a name exactly as listed (no abbreviation).",
+  category_name_taken:
+    "A category of this space already uses this name (case and accents ignored). If the error says the category is archived, unarchive it with tasks.unarchiveCategory and the returned id.",
+  category_private_context:
+    "Task categories only exist in a Pro space. Choose a Pro space.",
+  category_name_too_long: "A category name is limited to 40 characters.",
+  no_starter_categories:
+    "This space has no default category list (only the Nexxia and Trustup spaces have one). Create the categories one by one with tasks.saveCategory.",
+  category_busy:
+    "Another change touched these categories at the same time. Try again.",
+  client_not_found:
+    "No client has this name. List the clients with clients.list and use a name exactly as listed (no abbreviation).",
+  client_archived:
+    "This client is archived. Unarchive it with clients.unarchive, or choose another client.",
+  client_context_mismatch:
+    "The client belongs to another space than the requested one, and a client always puts the task on the pro side. Omit the space, or choose a client of that space.",
+  category_archived:
+    "This category is archived. Unarchive it with tasks.unarchiveCategory, or choose another category.",
+  category_context_mismatch:
+    "The category belongs to another space than the task, or the task has no space. Choose a category of the space of the task.",
+  context_required:
+    "The space is needed to find this category: the task has no space, or several spaces have a category with this name. Pass the name of the space as context.",
 } as const satisfies Record<TaskErrorCode, string>;
 
 export class TaskError extends DomainError {
   declare readonly code: TaskErrorCode;
-  constructor(code: TaskErrorCode) {
+  /** Renseignés pour `category_name_taken` seulement. `id` : uniquement quand le nom appartient à une archivée. */
+  readonly archived?: boolean;
+  readonly id?: string;
+  constructor(code: TaskErrorCode, detail?: CategoryNameTakenDetail) {
     super(code);
     // En dur : résiste à la minification (voir DomainError).
     this.name = "TaskError";
+    if (detail) {
+      this.archived = detail.archived;
+      if (detail.id !== undefined) this.id = detail.id;
+    }
   }
 }

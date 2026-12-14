@@ -78,7 +78,8 @@ describe("détail /tasks/[id] au chargement complet (emplacement @detail, sans i
     await renderPage(task.id);
 
     expect(loadTask).toHaveBeenCalledWith(TOKEN, SESSION.workspaceId, task.id);
-    expect(loadContexts).toHaveBeenCalledWith(
+    // Tâche Pro : ses espaces servent aussi aux clients et catégories, une seule lecture.
+    expect(loadContexts).toHaveBeenCalledExactlyOnceWith(
       TOKEN,
       SESSION.workspaceId,
       "pro",
@@ -86,6 +87,7 @@ describe("détail /tasks/[id] au chargement complet (emplacement @detail, sans i
     expect(TaskDetail).toHaveBeenCalledWith({
       task,
       contexts: [TRUSTUP],
+      proContexts: [TRUSTUP],
       today: "2026-11-19",
       listQuery: "",
     });
@@ -103,16 +105,20 @@ describe("détail /tasks/[id] au chargement complet (emplacement @detail, sans i
     );
   });
 
-  it("sous-tâche : espaces non lus (côté et espace suivent la parente)", async () => {
+  it("sous-tâche : pas de choix d'espace, seuls les espaces Pro sont lus pour les clients et catégories", async () => {
     loadTask.mockResolvedValue(
       detail({ parentId: "3c1d2e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f" }),
     );
 
     await renderPage("3c1d2e4f-5a6b-4c7d-8e9f-0a1b2c3d4e50");
 
-    expect(loadContexts).not.toHaveBeenCalled();
+    expect(loadContexts).toHaveBeenCalledExactlyOnceWith(
+      TOKEN,
+      SESSION.workspaceId,
+      "pro",
+    );
     expect(TaskDetail).toHaveBeenCalledWith(
-      expect.objectContaining({ contexts: [] }),
+      expect.objectContaining({ contexts: [], proContexts: [TRUSTUP] }),
     );
   });
 

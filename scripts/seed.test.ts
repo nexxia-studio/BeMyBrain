@@ -3,10 +3,12 @@ import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 
 import { createPool } from "@/db/pool";
 import { createPooledDb, runTransaction } from "@/db/transaction-retry";
+
+import { STARTER_CATEGORIES } from "@/modules/tasks/starter-categories";
 
 import { childGuardEnv } from "../tests/factories/child-guard";
 
@@ -19,6 +21,10 @@ import {
 
 // Seed contre la branche Neon test, connexion propriétaire (comme le vrai seed).
 // Chaque test utilise des propriétaires aléatoires ; tout ce qui leur appartient est supprimé à la fin.
+
+// Un seed fait une trentaine d'écritures (catégories de départ comprises) : deux appels dépassent les 5 s par défaut
+// sur la base éphémère de la CI, environ cinq fois plus lente (CI du 2026-12-03). Délai comme les autres tests de base.
+vi.setConfig({ testTimeout: 20_000 });
 
 const ownerUrl = process.env.DATABASE_TEST_URL;
 const backendUrl = process.env.DATABASE_TEST_AUTHENTICATED_URL;
@@ -52,6 +58,11 @@ afterAll(async () => {
       [owners],
     );
     const ids = rows.map((row) => row.workspace_id);
+    // Le seed ne crée aucune tâche : catégories d'abord (FK vers contexts), puis le reste.
+    await pool.query(
+      "delete from task_categories where workspace_id = any($1)",
+      [ids],
+    );
     await pool.query("delete from contexts where workspace_id = any($1)", [
       ids,
     ]);
@@ -83,7 +94,69 @@ async function contextsOf(workspaceId: string) {
   return rows;
 }
 
+async function categoriesOf(workspaceId: string, contextName: string) {
+  const { rows } = await pool.query(
+    `select c.name from task_categories c join contexts x on x.id = c.context_id
+      where c.workspace_id = $1 and x.name = $2 order by c.position`,
+    [workspaceId, contextName],
+  );
+  return rows.map((row) => row.name as string);
+}
+
 describe("seed rejouable", () => {
+  it("le seed crée les 5 catégories de Nexxia et les 3 de Trustup, aucune dans Privé", async () => {
+    const owner = newOwner();
+
+    const { workspaceId } = await seedWorkspace(transaction, {
+      ownerUserId: owner,
+    });
+
+    expect(await categoriesOf(workspaceId, "Nexxia")).toEqual(
+      STARTER_CATEGORIES.nexxia,
+    );
+    expect(await categoriesOf(workspaceId, "Trustup")).toEqual(
+      STARTER_CATEGORIES.trustup,
+    );
+    expect(await categoriesOf(workspaceId, "Privé")).toEqual([]);
+  });
+
+  it("relancé, le seed n'en crée aucune et une catégorie renommée reste renommée", async () => {
+    const owner = newOwner();
+    const { workspaceId } = await seedWorkspace(transaction, {
+      ownerUserId: owner,
+    });
+    await pool.query(
+      "update task_categories set name = 'Référencement' where workspace_id = $1 and name = 'SEO'",
+      [workspaceId],
+    );
+
+    await seedWorkspace(transaction, { ownerUserId: owner });
+
+    expect(await categoriesOf(workspaceId, "Nexxia")).toEqual([
+      "Référencement",
+      ...STARTER_CATEGORIES.nexxia.slice(1),
+    ]);
+    expect(await categoriesOf(workspaceId, "Trustup")).toEqual(
+      STARTER_CATEGORIES.trustup,
+    );
+  });
+
+  it("un autre espace pro, sans liste de départ, est passé sans échec", async () => {
+    const owner = newOwner();
+    const { workspaceId } = await seedWorkspace(transaction, {
+      ownerUserId: owner,
+    });
+    await pool.query(
+      "insert into contexts (workspace_id, name, kind, position) values ($1, 'Autre client', 'pro', 9)",
+      [workspaceId],
+    );
+
+    await seedWorkspace(transaction, { ownerUserId: owner });
+
+    expect(await categoriesOf(workspaceId, "Autre client")).toEqual([]);
+    expect(await categoriesOf(workspaceId, "Nexxia")).toHaveLength(5);
+  });
+
   it("lancé deux fois, le seed produit un workspace et trois contextes", async () => {
     const owner = newOwner();
 
