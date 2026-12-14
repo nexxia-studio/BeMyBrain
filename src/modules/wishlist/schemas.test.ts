@@ -2,6 +2,8 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  BRAND_MAX,
+  cleanBrand,
   cleanTitle,
   parseAddInput,
   parseLink,
@@ -167,6 +169,61 @@ describe("cleanTitle", () => {
     for (const bad of ["a\u0007b", "a\u200Bb", "", "   ", 12, null]) {
       expect(codeOf(() => cleanTitle(bad))).toBe("invalid_params");
     }
+  });
+});
+
+describe("cleanBrand", () => {
+  it("nettoie, garde 60 caractères et refuse le 61e", () => {
+    expect(cleanBrand("  Nike   Air ")).toBe("Nike Air");
+    expect(cleanBrand("a".repeat(BRAND_MAX))).toHaveLength(60);
+    expect(codeOf(() => cleanBrand("a".repeat(61)))).toBe("brand_too_long");
+  });
+
+  it("refuse contrôle, caractère de format, non-texte", () => {
+    for (const bad of ["a\u0007b", "a\u200Bb", 12]) {
+      expect(codeOf(() => cleanBrand(bad))).toBe("invalid_params");
+    }
+  });
+});
+
+describe("marque dans parseAddInput / parseUpdateInput", () => {
+  it("ajout : marque nettoyée gardée", () => {
+    expect(parseAddInput({ title: "X", brand: "  Nike " })).toEqual({
+      title: "X",
+      brand: "Nike",
+    });
+  });
+
+  it.each([[null], [""], ["   "], [undefined]])(
+    "ajout : %j équivaut à pas de marque (champ omis)",
+    (brand) => {
+      expect(parseAddInput({ title: "X", brand })).toEqual({ title: "X" });
+    },
+  );
+
+  it("ajout : 61 caractères → brand_too_long, contrôle → invalid_params", () => {
+    expect(
+      codeOf(() => parseAddInput({ title: "X", brand: "a".repeat(61) })),
+    ).toBe("brand_too_long");
+    expect(codeOf(() => parseAddInput({ title: "X", brand: "a\u0007" }))).toBe(
+      "invalid_params",
+    );
+    expect(codeOf(() => parseAddInput({ title: "X", brand: 5 }))).toBe(
+      "invalid_params",
+    );
+  });
+
+  it("modification : null et chaîne vide effacent, une valeur est nettoyée", () => {
+    expect(parseUpdateInput({ brand: null })).toEqual({ brand: null });
+    expect(parseUpdateInput({ brand: "" })).toEqual({ brand: null });
+    expect(parseUpdateInput({ brand: "  " })).toEqual({ brand: null });
+    expect(parseUpdateInput({ brand: " Sony " })).toEqual({ brand: "Sony" });
+  });
+
+  it("modification : 61 caractères → brand_too_long", () => {
+    expect(codeOf(() => parseUpdateInput({ brand: "a".repeat(61) }))).toBe(
+      "brand_too_long",
+    );
   });
 });
 

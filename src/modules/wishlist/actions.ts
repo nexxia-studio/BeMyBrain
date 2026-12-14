@@ -22,6 +22,7 @@ const webAndAssistant = ["web", "assistant"] as const;
 const TITLE_INPUT_MAX = 400;
 const LINK_INPUT_MAX = 4096;
 const PRICE_INPUT_MAX = 32;
+const BRAND_INPUT_MAX = 200;
 
 const itemId = z.uuid().describe("Wish id (UUID).");
 const title = z
@@ -33,6 +34,8 @@ const url = z.string().max(LINK_INPUT_MAX);
 const PRICE_DOC =
   "Price in euros as text, at most two decimals (e.g. 19,90 or 19.9).";
 const price = z.string().max(PRICE_INPUT_MAX);
+const BRAND_DOC = "Brand of the item, free text, at most 60 characters.";
+const brand = z.string().max(BRAND_INPUT_MAX);
 const priority = z
   .enum(PRIORITIES)
   .describe("Priority: high, medium (default) or someday.");
@@ -47,6 +50,7 @@ const addParams = z.strictObject({
   price: price.nullable().optional().describe(PRICE_DOC),
   priority: priority.optional(),
   categoryId: categoryId.optional(),
+  brand: brand.nullable().optional().describe(BRAND_DOC),
 });
 const updateParams = z.strictObject({
   itemId,
@@ -58,6 +62,10 @@ const updateParams = z.strictObject({
     .describe(`${PRICE_DOC} null removes the price.`),
   priority: priority.optional(),
   categoryId: categoryId.optional(),
+  brand: brand
+    .nullable()
+    .optional()
+    .describe(`${BRAND_DOC} null or empty removes the brand.`),
 });
 const purchasedParams = z.strictObject({
   itemId,

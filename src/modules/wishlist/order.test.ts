@@ -11,6 +11,7 @@ function item(over: Partial<WishlistItem>): WishlistItem {
     title: `t${n}`,
     url: null,
     imageUrl: null,
+    brand: null,
     priceCents: null,
     priority: "medium",
     categoryId: "c",

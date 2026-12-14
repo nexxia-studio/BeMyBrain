@@ -6,6 +6,8 @@ export type WishlistErrorCode =
   | "invalid_params"
   /** Titre de plus de 120 caractères après nettoyage. */
   | "title_too_long"
+  /** Marque de plus de 60 caractères après nettoyage. */
+  | "brand_too_long"
   /** Prix : euros avec au plus deux décimales, de 0 à 1 000 000. */
   | "invalid_price"
   /** Lien : https:// seulement, 2048 caractères au plus, sans identifiants. */
@@ -28,6 +30,7 @@ export class WishlistError extends DomainError {
 export const WISHLIST_ERROR_MESSAGES: Record<WishlistErrorCode, string> = {
   invalid_params: INVALID_PARAMS_MESSAGE,
   title_too_long: "A wish title is limited to 120 characters.",
+  brand_too_long: "A wish brand is limited to 60 characters.",
   invalid_price:
     "The price must be in euros with at most two decimals, between 0 and 1000000.",
   invalid_url:

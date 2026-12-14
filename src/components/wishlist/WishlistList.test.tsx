@@ -40,6 +40,7 @@ function wish(id: string, title: string, over: Partial<WishlistItem> = {}) {
     title,
     url: null,
     imageUrl: null,
+    brand: null,
     priceCents: null,
     priority: "medium",
     categoryId: "c-tech",

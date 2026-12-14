@@ -188,6 +188,33 @@ describe("actions wishlist.* : paramètres hors schéma", () => {
     expect(nothingCalled()).toBe(true);
   });
 
+  it("brand est accepté à l'ajout et à la modification, null compris, et refuse un non-texte", () => {
+    for (const name of ["wishlist.addItem", "wishlist.updateItem"]) {
+      for (const brand of ["Nike", null]) {
+        expect(
+          prepare(name, { ...VALID[name], brand }),
+          `${name} ${brand}`,
+        ).not.toThrow();
+      }
+      expect(prepare(name, { ...VALID[name], brand: 5 }), name).toThrow(
+        expect.objectContaining({ code: "invalid_params" }),
+      );
+    }
+  });
+
+  it("brand porte une description dans les outils addItem et updateItem", async () => {
+    const { toToolDefinitions } = await import("../actions/registry");
+    for (const tool of toToolDefinitions("web")) {
+      if (!["wishlist.addItem", "wishlist.updateItem"].includes(tool.name))
+        continue;
+      const props = (tool.inputSchema.properties ?? {}) as Record<
+        string,
+        { description?: string }
+      >;
+      expect((props.brand?.description ?? "").trim(), tool.name).not.toBe("");
+    }
+  });
+
   it("chaque champ des schémas d'outil porte une description", async () => {
     const { toToolDefinitions } = await import("../actions/registry");
     for (const tool of toToolDefinitions("web")) {

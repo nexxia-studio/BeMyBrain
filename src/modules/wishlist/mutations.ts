@@ -50,7 +50,8 @@ export async function addItem(
   tx: UserTx,
 ): Promise<WishlistItem> {
   const workspace = parseWorkspace(workspaceId);
-  const { title, url, priceCents, priority, categoryId } = parseAddInput(input);
+  const { title, url, priceCents, priority, categoryId, brand } =
+    parseAddInput(input);
 
   await ensureBaseCategories(workspace, "wishlist", tx);
   let category: string;
@@ -65,8 +66,8 @@ export async function addItem(
 
   try {
     const result = await tx.execute<{ id: string }>(sql`
-      insert into ${wishlistItems} (workspace_id, title, url, price_cents, priority, category_id)
-      values (${workspace}::uuid, ${title}::text, ${url ?? null}::text, ${priceCents ?? null}::integer, ${priority ?? "medium"}::text, ${category}::uuid)
+      insert into ${wishlistItems} (workspace_id, title, url, price_cents, priority, category_id, brand)
+      values (${workspace}::uuid, ${title}::text, ${url ?? null}::text, ${priceCents ?? null}::integer, ${priority ?? "medium"}::text, ${category}::uuid, ${brand ?? null}::text)
       returning id`);
     const created = await getWishlistItem(workspace, result.rows[0]!.id, tx);
     if (!created) throw new WishlistError("item_not_found");

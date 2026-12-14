@@ -10,6 +10,7 @@ type Result = { ok: true } | { ok: false; code?: WishlistErrorCode };
 const KNOWN_CODES: Record<WishlistErrorCode, true> = {
   invalid_params: true,
   title_too_long: true,
+  brand_too_long: true,
   invalid_price: true,
   invalid_url: true,
   category_not_found: true,
