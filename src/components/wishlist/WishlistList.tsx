@@ -129,6 +129,7 @@ export function WishlistList({
     options?: WishlistSubmitOptions,
   ): Promise<string | null> {
     return failureOf(
+      // Un seul argument sans option : l'action n'est pas appelée avec un `undefined` en second.
       await settleAction(() =>
         options ? addWishlistItem(payload, options) : addWishlistItem(payload),
       ),

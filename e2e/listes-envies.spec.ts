@@ -215,6 +215,8 @@ test("variante : la marque saisie √† la main s'affiche sur la ligne, et dispara√
   await expect(rowOf(page, title)).toBeVisible();
   await expect(rowOf(page, title)).not.toContainText("Nike");
   await page.reload();
+  await expect(page.getByTestId("wishlist-frost")).toHaveCount(0);
+  await expect(rowOf(page, title)).toBeVisible();
   await expect(rowOf(page, title)).not.toContainText("Nike");
 });
 

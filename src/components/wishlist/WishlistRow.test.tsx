@@ -24,7 +24,8 @@ function item(over: Partial<WishlistItem> = {}): WishlistItem {
   };
 }
 
-function renderRow(over: Partial<WishlistItem>) {
+/** Ligne de détails (prix, catégorie, priorité) : le parent de la catégorie. */
+function renderDetails(over: Partial<WishlistItem>): HTMLElement {
   render(
     <NextIntlClientProvider locale="fr" messages={messages}>
       <WishlistRow
@@ -35,25 +36,23 @@ function renderRow(over: Partial<WishlistItem>) {
       />
     </NextIntlClientProvider>,
   );
-  return (
-    document.querySelector("[id]:not([id=''])") && screen.getByText("Tech")
-  );
+  const details = screen.getByText("Tech").parentElement;
+  if (details === null) throw new Error("ligne de détails absente");
+  return details;
 }
 
 describe("WishlistRow : marque", () => {
   it("affiche la marque avant le prix quand elle existe", () => {
-    const category = renderRow({ brand: "Apple" });
-    const meta = category!.parentElement!;
-    const texts = Array.from(meta.children).map((c) => c.textContent);
+    const texts = Array.from(renderDetails({ brand: "Apple" }).children).map(
+      (c) => c.textContent,
+    );
     expect(texts[0]).toBe("Apple");
     expect(texts[1]).toMatch(/579,00/);
   });
 
   it("n'affiche rien de plus sans marque", () => {
-    const category = renderRow({ brand: null });
+    const details = renderDetails({ brand: null });
     expect(screen.queryByText("Apple")).toBeNull();
-    expect(category!.parentElement!.firstElementChild!.textContent).toMatch(
-      /579,00/,
-    );
+    expect(details.firstElementChild?.textContent).toMatch(/579,00/);
   });
 });

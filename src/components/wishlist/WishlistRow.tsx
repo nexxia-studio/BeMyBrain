@@ -102,7 +102,9 @@ export function WishlistRow({
               id={metaId}
               className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-caption text-muted-foreground"
             >
-              {item.brand !== null && <span>{item.brand}</span>}
+              {item.brand !== null && (
+                <span className="min-w-0 break-words">{item.brand}</span>
+              )}
               {item.priceCents !== null && (
                 <span className="font-semibold text-foreground">
                   {formatPrice(item.priceCents, locale)}

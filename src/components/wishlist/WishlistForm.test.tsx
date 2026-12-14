@@ -381,6 +381,28 @@ describe("WishlistForm : pré-remplissage et marque", () => {
     await waitFor(() => expect(brand().value).toBe(""));
   });
 
+  it("après un ajout, un nouveau lien remplit de nouveau la catégorie", async () => {
+    withPreview();
+    pasteLink(LINK);
+    await waitFor(() => expect(category().value).toBe("c-tech"));
+    fireEvent.change(category(), { target: { value: "c-home" } });
+    fireEvent.click(screen.getByRole("button", { name: "Ajouter" }));
+    await waitFor(() => expect(category().value).toBe("c-other"));
+    pasteLink(LINK + "-2");
+    await waitFor(() => expect(category().value).toBe("c-tech"));
+  });
+
+  it("lien modifié après un aperçu abouti : l'ajout part sans option", async () => {
+    const { onSubmit } = withPreview();
+    pasteLink(LINK);
+    await waitFor(() => expect(brand().value).toBe("Apple"));
+    fireEvent.change(link(), { target: { value: LINK + "-autre" } });
+    fireEvent.click(screen.getByRole("button", { name: "Ajouter" }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+    const calls = onSubmit.mock.calls as unknown as unknown[][];
+    expect(calls[0]).toHaveLength(1);
+  });
+
   it("sans aperçu abouti : pas d'option, marque vide omise", async () => {
     const { onSubmit } = setup();
     fireEvent.change(title(), { target: { value: "Casque" } });
