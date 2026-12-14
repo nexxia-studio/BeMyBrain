@@ -165,7 +165,7 @@ export const wishlistItems = pgTable(
     ),
     check(
       "wishlist_items_brand_check",
-      sql`${t.brand} is null or char_length(btrim(${t.brand})) between 1 and 60`,
+      sql`${t.brand} is null or (char_length(${t.brand}) <= 60 and char_length(btrim(${t.brand})) >= 1)`,
     ),
     check(
       "wishlist_items_priority_check",

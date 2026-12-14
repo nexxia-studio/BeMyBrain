@@ -1,8 +1,8 @@
 // @vitest-environment node
-import { Pool } from "@neondatabase/serverless";
 import { afterAll, describe, expect, it } from "vitest";
 
 import { errorTag } from "../factories/error-tag";
+import { createTestPool } from "../factories/pool";
 import { tagged } from "../factories/refusal";
 import { randomUUID } from "node:crypto";
 
@@ -17,7 +17,7 @@ if (!ownerUrl) {
   );
 }
 
-const owner = new Pool({ connectionString: ownerUrl, max: 1 });
+const owner = createTestPool(ownerUrl, { max: 1 });
 afterAll(() => owner.end());
 
 // Colonnes de wishlist_items avec droit d'écriture pour app_backend, état de 0016 (sans brand).
@@ -80,12 +80,12 @@ describe("migration 0017 : colonne brand de wishlist_items", () => {
 
     expect(result.rows).toEqual([
       {
-        def: "CHECK (((brand IS NULL) OR ((char_length(btrim(brand)) >= 1) AND (char_length(btrim(brand)) <= 60))))",
+        def: "CHECK (((brand IS NULL) OR ((char_length(brand) <= 60) AND (char_length(btrim(brand)) >= 1))))",
       },
     ]);
   });
 
-  it("la base refuse '', '  ' et 61 caractères (23514), accepte 60 caractères et NULL", async () => {
+  it("la base refuse '', '  ', 61 caractères et une valeur brute de plus de 60 caractères (23514), accepte 60 caractères et NULL", async () => {
     const client = await tagged(owner.connect());
     const outcomes: Record<string, string> = {};
     const workspace = randomUUID();
@@ -109,6 +109,7 @@ describe("migration 0017 : colonne brand de wishlist_items", () => {
         ["vide", ""],
         ["espaces", "  "],
         ["61", "a".repeat(61)],
+        ["a puis 60 espaces", `a${" ".repeat(60)}`],
         ["60", "a".repeat(60)],
         ["null", null],
       ];
@@ -139,6 +140,7 @@ describe("migration 0017 : colonne brand de wishlist_items", () => {
       vide: "23514",
       espaces: "23514",
       "61": "23514",
+      "a puis 60 espaces": "23514",
       "60": "ok",
       null: "ok",
     });

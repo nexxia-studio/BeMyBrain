@@ -903,7 +903,7 @@
         },
         "wishlist_items_brand_check": {
           "name": "wishlist_items_brand_check",
-          "value": "\"wishlist_items\".\"brand\" is null or char_length(btrim(\"wishlist_items\".\"brand\")) between 1 and 60"
+          "value": "\"wishlist_items\".\"brand\" is null or (char_length(\"wishlist_items\".\"brand\") <= 60 and char_length(btrim(\"wishlist_items\".\"brand\")) >= 1)"
         },
         "wishlist_items_priority_check": {
           "name": "wishlist_items_priority_check",
