@@ -227,8 +227,14 @@ export async function previewLink(url: string): Promise<PreviewLinkResult> {
  */
 export async function addWishlistItem(
   input: unknown,
+  options?: { fillFromPreview?: boolean },
 ): Promise<WishlistActionResult> {
   const { session, token } = await requireSessionWithToken();
+  // `false` (formulaire dont l'aperçu a déjà abouti) : prix et marque jamais complétés par le serveur ;
+  // toute autre valeur que le booléen `false` est ignorée (défaut : compléter).
+  const fillFromPreview =
+    (options as { fillFromPreview?: unknown } | null | undefined)
+      ?.fillFromPreview !== false;
   let raw: Record<string, unknown>;
   let link: string | undefined;
   try {
@@ -256,7 +262,7 @@ export async function addWishlistItem(
   // Prix et marque de l'aperçu : seulement si le champ est absent ou vide ; une saisie n'est jamais remplacée.
   // La catégorie (categoryId) n'est jamais posée ici ; le prix repasse par la revalidation du registre.
   const completed: Record<string, unknown> = { ...raw, title };
-  if (preview) {
+  if (preview && fillFromPreview) {
     const priceEmpty =
       raw.price === undefined || raw.price === null || raw.price === "";
     if (priceEmpty && preview.priceCents !== null) {

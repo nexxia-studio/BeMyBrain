@@ -754,4 +754,24 @@ describe("addWishlistItem : prix et marque de l'aperçu", () => {
 
     expect(addItem.mock.calls[0][1]).not.toHaveProperty("categoryId");
   });
+
+  it("fillFromPreview: false : ni prix ni marque complétés, le titre de repli reste", async () => {
+    await actions.addWishlistItem(
+      { title: "", url: LINK, price: "", brand: "" },
+      { fillFromPreview: false },
+    );
+
+    const sent = addItem.mock.calls[0][1];
+    expect(sent).not.toHaveProperty("price");
+    expect(sent.brand ?? null).toBeNull();
+    expect(sent.title).toBe("AirPods Pro 2");
+  });
+
+  it("une option qui n'est pas le booléen false est ignorée", async () => {
+    await actions.addWishlistItem({ title: "Écouteurs", url: LINK }, {
+      fillFromPreview: "false",
+    } as never);
+
+    expect(addItem.mock.calls[0][1]).toMatchObject({ price: "579.00" });
+  });
 });
