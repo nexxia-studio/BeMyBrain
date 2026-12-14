@@ -2,7 +2,9 @@
 import { Pool } from "@neondatabase/serverless";
 import { afterAll, describe, expect, it } from "vitest";
 
+import { errorTag } from "../factories/error-tag";
 import { tagged } from "../factories/refusal";
+import { randomUUID } from "node:crypto";
 
 // Migration 0017 (colonne brand des souhaits) lue dans le catalogue Postgres.
 // Exige 0017 appliquée : rouge en local tant qu'elle ne l'est pas (jamais avant la fusion de sa PR),
@@ -41,7 +43,7 @@ const UPDATE_0016 = [
 
 async function columnsWithPrivilege(
   grantee: string,
-  privilege: "INSERT" | "UPDATE" | "SELECT",
+  privilege: "INSERT" | "UPDATE" | "SELECT" | "REFERENCES",
 ): Promise<string[]> {
   const result = await tagged(
     owner.query(
@@ -67,7 +69,7 @@ describe("migration 0017 : colonne brand de wishlist_items", () => {
     expect(result.rows).toEqual([{ data_type: "text", is_nullable: "YES" }]);
   });
 
-  it("le CHECK wishlist_items_brand_check borne la marque à 1-60 caractères après btrim", async () => {
+  it("le CHECK wishlist_items_brand_check a la forme attendue dans le catalogue", async () => {
     const result = await tagged(
       owner.query(
         `select pg_get_constraintdef(oid) as def from pg_constraint
@@ -76,12 +78,62 @@ describe("migration 0017 : colonne brand de wishlist_items", () => {
       ),
     );
 
-    expect(result.rows).toHaveLength(1);
-    const def = result.rows[0].def as string;
-    expect(def).toMatch(/brand IS NULL/);
-    expect(def).toContain("char_length");
-    expect(def).toContain("btrim");
-    expect(def).toMatch(/1\D+60/);
+    expect(result.rows).toEqual([
+      {
+        def: "CHECK (((brand IS NULL) OR ((char_length(btrim(brand)) >= 1) AND (char_length(btrim(brand)) <= 60))))",
+      },
+    ]);
+  });
+
+  it("la base refuse '', '  ' et 61 caractères (23514), accepte 60 caractères et NULL", async () => {
+    const client = await owner.connect();
+    const outcomes: Record<string, string> = {};
+    const workspace = randomUUID();
+    const category = randomUUID();
+    try {
+      await client.query("begin");
+      await client.query("insert into workspaces (id, name) values ($1, $2)", [
+        workspace,
+        `test-brand-${workspace.slice(0, 8)}`,
+      ]);
+      await client.query(
+        `insert into list_categories (id, workspace_id, kind, key, name, position)
+         values ($1, $2, 'wishlist', 'tech', null, 0)`,
+        [category, workspace],
+      );
+      const cases: Array<[string, string | null]> = [
+        ["vide", ""],
+        ["espaces", "  "],
+        ["61", "a".repeat(61)],
+        ["60", "a".repeat(60)],
+        ["null", null],
+      ];
+      for (const [label, brand] of cases) {
+        await client.query("savepoint attempt");
+        try {
+          await client.query(
+            `insert into wishlist_items (workspace_id, title, category_id, brand)
+             values ($1, 'Test', $2, $3)`,
+            [workspace, category, brand],
+          );
+          outcomes[label] = "ok";
+        } catch (error) {
+          outcomes[label] = errorTag(error);
+          await client.query("rollback to savepoint attempt");
+        }
+      }
+    } finally {
+      await client.query("rollback");
+      client.release();
+    }
+
+    expect(outcomes).toEqual({
+      vide: "23514",
+      espaces: "23514",
+      "61": "23514",
+      "60": "ok",
+      null: "ok",
+    });
   });
 
   it("app_backend gagne INSERT et UPDATE sur brand, rien d'autre ne change", async () => {
@@ -91,6 +143,30 @@ describe("migration 0017 : colonne brand de wishlist_items", () => {
     expect(await columnsWithPrivilege("app_backend", "UPDATE")).toEqual(
       [...UPDATE_0016, "brand"].sort(),
     );
+  });
+
+  it("app_backend n'a ni TRUNCATE, ni REFERENCES, ni TRIGGER, ni écriture sur toute la table", async () => {
+    const result = await tagged(
+      owner.query(
+        `select
+           has_table_privilege('app_backend', 'public.wishlist_items', 'TRUNCATE') as truncate_right,
+           has_table_privilege('app_backend', 'public.wishlist_items', 'REFERENCES') as references_right,
+           has_table_privilege('app_backend', 'public.wishlist_items', 'TRIGGER') as trigger_right,
+           has_table_privilege('app_backend', 'public.wishlist_items', 'INSERT') as insert_table,
+           has_table_privilege('app_backend', 'public.wishlist_items', 'UPDATE') as update_table`,
+      ),
+    );
+
+    expect(result.rows).toEqual([
+      {
+        truncate_right: false,
+        references_right: false,
+        trigger_right: false,
+        insert_table: false,
+        update_table: false,
+      },
+    ]);
+    expect(await columnsWithPrivilege("app_backend", "REFERENCES")).toEqual([]);
   });
 
   it("app_backend lit brand, et PUBLIC n'a aucun droit sur la colonne", async () => {
@@ -109,7 +185,7 @@ describe("migration 0017 : colonne brand de wishlist_items", () => {
     const role = await tagged(
       owner.query("select 1 from pg_roles where rolname = 'app_guest'"),
     );
-    if (role.rows.length === 0) return;
+    expect(role.rows).toHaveLength(1);
 
     const result = await tagged(
       owner.query(
@@ -121,6 +197,11 @@ describe("migration 0017 : colonne brand de wishlist_items", () => {
   });
 
   it("la RLS reste activée avec une policy par verbe", async () => {
+    const rls = await tagged(
+      owner.query(
+        "select relrowsecurity from pg_class where oid = 'public.wishlist_items'::regclass",
+      ),
+    );
     const result = await tagged(
       owner.query(
         `select cmd from pg_policies
@@ -128,6 +209,7 @@ describe("migration 0017 : colonne brand de wishlist_items", () => {
       ),
     );
 
+    expect(rls.rows).toEqual([{ relrowsecurity: true }]);
     expect(result.rows.map((row) => row.cmd)).toEqual([
       "DELETE",
       "INSERT",

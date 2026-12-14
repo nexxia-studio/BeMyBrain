@@ -195,6 +195,7 @@ describe("migration 0016 : le catalogue Postgres", () => {
     },
   );
 
+  // État courant du catalogue (0016 et suivantes) : 0017 ajoute brand aux colonnes modifiables des souhaits.
   it.each([
     ["list_categories", ["name", "position"]],
     [
