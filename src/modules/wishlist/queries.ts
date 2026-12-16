@@ -18,6 +18,7 @@ const columns = {
   title: wishlistItems.title,
   url: wishlistItems.url,
   imageUrl: wishlistItems.imageUrl,
+  brand: wishlistItems.brand,
   priceCents: wishlistItems.priceCents,
   priority: wishlistItems.priority,
   categoryId: wishlistItems.categoryId,

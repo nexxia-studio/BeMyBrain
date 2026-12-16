@@ -99,10 +99,10 @@ describe("page /lists/wishlist", () => {
       open,
       purchased: [],
       categories: [
-        { id: "c1", label: "Tech", isOther: false },
-        { id: "c2", label: "Chez moi", isOther: false },
-        { id: "c3", label: "Jardin", isOther: false },
-        { id: "c4", label: "Autre", isOther: true },
+        { id: "c1", label: "Tech", key: "tech", isOther: false },
+        { id: "c2", label: "Chez moi", key: "home", isOther: false },
+        { id: "c3", label: "Jardin", key: null, isOther: false },
+        { id: "c4", label: "Autre", key: "other", isOther: true },
       ],
     });
   });

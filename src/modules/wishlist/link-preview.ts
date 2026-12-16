@@ -9,10 +9,22 @@ import { cleanText } from "@/modules/core/clean-text";
 import { checkImageUrl } from "./image-url";
 import { classifyHost, isAllowedAddress } from "./ip-guard";
 import { LINK_MAX, TITLE_MAX, parseLink } from "./schemas";
+import {
+  isMarketplaceHost,
+  parsePreviewPrice,
+  pickBrand,
+  pickCategory,
+  pickOffersPrice,
+  previewBrand,
+  type ProductPick,
+} from "./product-fields";
 import { cleanProductTitle } from "./title-clean";
 
 // Aperçu d'un lien (tâche 41, SSRF) : titre et image lus dans les balises <meta> d'une page distante.
-// Module Node seulement (node:https, node:dns). Aucune erreur détaillée, rien n'est journalisé.
+// Module Node seulement (node:https, node:dns). Aucune erreur détaillée, rien n'est journalisé : codes fixes.
+//
+// En-têtes : ceux d'un navigateur (Safari macOS), sans cookie. Choix d'Antoine du 14/12 (BRAIN-106, spec), qui
+// remplace le piège du 30/11 « ne pas usurper un navigateur » : beaucoup de sites refusent un User-Agent de robot.
 //
 // Choix de connexion : `https.request` avec l'option `lookup` qui rend EXACTEMENT l'adresse déjà vérifiée par
 // `isAllowedAddress` : aucune seconde résolution (anti DNS rebinding), SNI et en-tête Host restent le nom
@@ -24,7 +36,8 @@ const MAX_REDIRECTS = 3;
 const MAX_BYTES = 512 * 1024;
 const MAX_TAG_CHARS = 4000;
 const MAX_TAGS = 2000;
-const USER_AGENT = "BeMyBrain-LinkPreview/1.0";
+const USER_AGENT =
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15";
 
 /**
  * Raison d'un aperçu en échec : code FIXE, jamais l'URL, l'hôte, l'adresse ni le contenu de la page (le journal
@@ -40,6 +53,11 @@ export type PreviewFailure =
   | "not_html"
   | "too_large"
   | "timeout"
+  | "refused"
+  | "reset"
+  | "unreachable"
+  | "tls"
+  | "bot_page"
   | "network";
 
 /** Pourquoi un aperçu réussi n'a pas d'image : aucune balise lisible, ou toutes refusées par les vérifications. */
@@ -51,8 +69,19 @@ export type LinkPreview =
       title: string | null;
       imageUrl: string | null;
       imageIssue?: ImageIssue;
+      /** Prix en euro, en centimes (JSON-LD, puis product:price:*, puis og:price:*). */
+      priceCents: number | null;
+      /** Marque : JSON-LD, sinon og:site_name hors places de marché. */
+      brand: string | null;
+      /** Product.category nettoyée (indice de classement, jamais une clé de catégorie). */
+      categoryHint: string | null;
     }
-  | { ok: false; reason: PreviewFailure };
+  | {
+      ok: false;
+      reason: PreviewFailure;
+      /** Statut HTTP (entier 100-599) d'un échec `blocked` ou `status`. */
+      status?: number;
+    };
 
 /** Cible de connexion d'une adresse vérifiée. Réservé aux tests : jamais atteignable par une entrée. */
 export type ConnectTarget = { host: string; port: number; ca?: string };
@@ -65,9 +94,69 @@ export type LinkPreviewDeps = {
 };
 
 class Refused extends Error {
-  constructor(readonly reason: PreviewFailure = "network") {
+  constructor(
+    readonly reason: PreviewFailure = "network",
+    readonly status?: number,
+  ) {
     super("refused");
   }
+}
+
+const TLS_CODE =
+  /^(?:ERR_TLS_|ERR_SSL_|CERT_|UNABLE_TO_|DEPTH_ZERO_|SELF_SIGNED_)/;
+
+/** Classe une erreur réseau par son `code` seulement, jamais par son message. Signal aborté : « timeout ». */
+export function classifyNetworkError(
+  error: unknown,
+  aborted: boolean,
+): PreviewFailure {
+  if (aborted) return "timeout";
+  const code =
+    typeof error === "object" && error !== null
+      ? (error as { code?: unknown }).code
+      : undefined;
+  if (typeof code !== "string") return "network";
+  if (code === "ECONNREFUSED") return "refused";
+  if (code === "ECONNRESET" || code === "EPIPE") return "reset";
+  if (
+    code === "ENETUNREACH" ||
+    code === "EHOSTUNREACH" ||
+    code === "EADDRNOTAVAIL" ||
+    code === "EAFNOSUPPORT"
+  )
+    return "unreachable";
+  if (TLS_CODE.test(code) || code === "HOSTNAME_MISMATCH") return "tls";
+  return "network";
+}
+
+const validStatus = (status: number): number | undefined =>
+  Number.isInteger(status) && status >= 100 && status <= 599
+    ? status
+    : undefined;
+
+// Marqueurs fixes d'une page de contrôle anti-robot. Dans tout le HTML : ceux qui n'existent que sur ces pages
+// (jamais « captcha » seul : une vraie boutique charge reCAPTCHA). Dans le seul <title> : les titres de ces pages.
+const BOT_MARKERS = [
+  "cf-chl",
+  "px-captcha",
+  "_incapsula_",
+  "captcha-delivery",
+  "validatecaptcha",
+];
+const BOT_TITLES = [
+  "robot check",
+  "access denied",
+  "just a moment",
+  "attention required",
+  "captcha",
+];
+
+function looksLikeBotPage(html: string): boolean {
+  const lower = html.toLowerCase();
+  if (BOT_MARKERS.some((m) => lower.includes(m))) return true;
+  const title = /<title\b[^>]{0,300}>([^<]{0,500})/i.exec(html);
+  const text = title ? title[1].toLowerCase() : "";
+  return BOT_TITLES.some((m) => text.includes(m));
 }
 
 async function defaultResolve(hostname: string): Promise<string[]> {
@@ -157,7 +246,8 @@ function fetchOnce(
     headers: {
       Host: hop.host.kind === "name" ? hop.host.name : hop.url.hostname,
       "User-Agent": USER_AGENT,
-      Accept: "text/html",
+      Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+      "Accept-Language": "fr-BE,fr;q=0.9,en;q=0.8",
       "Accept-Encoding": "identity",
       Connection: "close",
     },
@@ -184,10 +274,10 @@ function fetchOnce(
   return new Promise<Outcome>((ok, ko) => {
     const req = request(options, (res) => {
       const status = res.statusCode ?? 0;
-      const refuse = (reason: PreviewFailure) => {
+      const refuse = (reason: PreviewFailure, httpStatus?: number) => {
         res.destroy();
         req.destroy();
-        ko(new Refused(reason));
+        ko(new Refused(reason, httpStatus));
       };
       if ([301, 302, 303, 307, 308].includes(status)) {
         const location = res.headers.location;
@@ -208,6 +298,7 @@ function fetchOnce(
       if (status < 200 || status > 299) {
         return refuse(
           [401, 403, 429, 503].includes(status) ? "blocked" : "status",
+          validStatus(status),
         );
       }
       if (!/^text\/html(?:\s*;|$)/.test(type)) return refuse("not_html");
@@ -241,11 +332,12 @@ function fetchOnce(
       });
       // Fin du flux sans </head> : page courte lue en entier (déjà bornée à 512 Kio).
       res.on("end", () => finish(true));
-      res.on("error", () => finish(false, "network"));
-      res.on("aborted", () => finish(false, "network"));
+      const cut = () => finish(false, signal.aborted ? "timeout" : "reset");
+      res.on("error", cut);
+      res.on("aborted", cut);
     });
-    req.on("error", () =>
-      ko(new Refused(signal.aborted ? "timeout" : "network")),
+    req.on("error", (error) =>
+      ko(new Refused(classifyNetworkError(error, signal.aborted))),
     );
     req.end();
   });
@@ -399,10 +491,18 @@ export function extractPreviewMeta(html: string): {
   return { title, image: images[0] ?? null, images };
 }
 
+const PRICE_KEYS = [
+  "product:price:amount",
+  "product:price:currency",
+  "og:price:amount",
+  "og:price:currency",
+];
+
 function scanMeta(html: string): {
   title: string | null;
   images: string[];
   siteName: string | null;
+  prices: Record<string, string | undefined>;
 } {
   // Recherche insensible à la casse sur l'original : toLowerCase() peut allonger la chaîne (« İ ») et
   // décaler les indices.
@@ -412,6 +512,7 @@ function scanMeta(html: string): {
   let siteName: string | null = null;
   // Première valeur de chaque propriété d'image.
   const found_: Record<string, string | undefined> = {};
+  const prices: Record<string, string | undefined> = {};
   let i = 0;
   let tags = 0;
   while (tags < MAX_TAGS) {
@@ -438,12 +539,14 @@ function scanMeta(html: string): {
       found_[key] = decodeEntities(content);
     else if (key === "og:site_name" && siteName === null)
       siteName = decodeEntities(content);
+    else if (PRICE_KEYS.includes(key) && prices[key] === undefined)
+      prices[key] = decodeEntities(content);
   }
   const images = IMAGE_KEYS.flatMap((key) => {
     const value = found_[key];
     return value === undefined ? [] : [value];
   });
-  return { title, images, siteName };
+  return { title, images, siteName, prices };
 }
 
 // --- Titre du produit : JSON-LD, puis og:title, puis <title> ----------------------------------------------------
@@ -462,9 +565,6 @@ function isProductType(type: unknown): boolean {
     typeof t === "string" && /(?:^|[/#])Product$/.test(t);
   return Array.isArray(type) ? type.some(is) : is(type);
 }
-
-/** Valeur voulue d'un nœud Product (null si absente) : le nom, ou l'image. */
-type ProductPick<T> = (product: Record<string, unknown>) => T | null;
 
 function productFieldFromLd<T>(
   value: unknown,
@@ -547,10 +647,11 @@ function jsonLdProduct<T>(head: string, pick: ProductPick<T>): T | null {
 export function extractProductTitle(
   html: string,
   pageHost = "",
+  scanned: ReturnType<typeof scanMeta> = scanMeta(html),
 ): string | null {
   const headEnd = html.search(/<\/head/i);
   const head = headEnd === -1 ? html : html.slice(0, headEnd);
-  const { title: og, siteName } = scanMeta(html);
+  const { title: og, siteName } = scanned;
   const titleTag = /<title\b[^>]{0,300}>([^<]{0,500})/i.exec(head);
   const ldName = jsonLdProduct(head, pickProductName);
   const ld = ldName === null ? null : decodeEntities(ldName);
@@ -620,6 +721,52 @@ function pickImage(
   };
 }
 
+const decodedPick = (head: string, pick: ProductPick<string>) => {
+  const raw = jsonLdProduct(head, pick);
+  return raw === null ? null : decodeEntities(raw);
+};
+
+/** Prix en centimes : JSON-LD, sinon product:price:*, sinon og:price:* ; devise EUR exigée pour les balises. */
+function readPrice(
+  head: string,
+  prices: Record<string, string | undefined>,
+): number | null {
+  const ld = jsonLdProduct(head, pickOffersPrice);
+  if (ld !== null) return ld;
+  for (const ns of ["product", "og"]) {
+    const currency = prices[`${ns}:price:currency`];
+    if (currency?.trim().toUpperCase() !== "EUR") continue;
+    const cents = parsePreviewPrice(prices[`${ns}:price:amount`]);
+    if (cents !== null) return cents;
+  }
+  return null;
+}
+
+/** Marque : JSON-LD (s'il y en a une, elle seule décide), sinon og:site_name hors places de marché. */
+function readBrand(
+  head: string,
+  siteName: string | null,
+  hostname: string,
+): string | null {
+  const ld = decodedPick(head, pickBrand);
+  if (ld !== null) return previewBrand(ld);
+  return isMarketplaceHost(hostname) ? null : previewBrand(siteName);
+}
+
+function readCategory(head: string): string | null {
+  const raw = decodedPick(head, pickCategory);
+  if (raw === null) return null;
+  try {
+    return cleanText(raw, {
+      max: 200,
+      invalid: () => new Refused(),
+      tooLong: () => new Refused(),
+    });
+  } catch {
+    return null;
+  }
+}
+
 export async function fetchLinkPreview(
   rawUrl: string,
   deps: LinkPreviewDeps = {},
@@ -641,12 +788,26 @@ export async function fetchLinkPreview(
         candidates.push(
           ...(jsonLdProduct(head, pickProductImages) ?? []).map(decodeEntities),
         );
+        const scanned = scanMeta(outcome.html);
+        const { siteName, prices } = scanned;
+        // Page de contrôle anti-robot : un marqueur ET aucun titre produit (og:title ni name JSON-LD).
+        if (
+          scanned.title === null &&
+          jsonLdProduct(head, pickProductName) === null &&
+          looksLikeBotPage(outcome.html)
+        ) {
+          return { ok: false, reason: "bot_page" };
+        }
         return {
           ok: true,
           title: previewTitle(
-            extractProductTitle(outcome.html, hop.url.hostname),
+            extractProductTitle(outcome.html, hop.url.hostname, scanned),
           ),
           ...pickImage(candidates, hop.url.href),
+          priceCents: readPrice(head, prices),
+          // L'hôte de la page FINALE (après redirections) décide des places de marché.
+          brand: readBrand(head, siteName, hop.url.hostname),
+          categoryHint: readCategory(head),
         };
       }
       if (redirects >= MAX_REDIRECTS) return { ok: false, reason: "redirect" };
@@ -654,10 +815,12 @@ export async function fetchLinkPreview(
     }
   } catch (error) {
     // Code fixe : jamais le message ni la cause de l'erreur.
-    return {
-      ok: false,
-      reason: error instanceof Refused ? error.reason : "network",
-    };
+    if (error instanceof Refused) {
+      return error.status === undefined
+        ? { ok: false, reason: error.reason }
+        : { ok: false, reason: error.reason, status: error.status };
+    }
+    return { ok: false, reason: "network" };
   } finally {
     clearTimeout(timer);
     controller.abort();

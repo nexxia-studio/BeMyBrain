@@ -6,6 +6,10 @@
 // la charte (DESIGN.md § 5, Champs : `border-input bg-row`), police `text-base` (16 px : sinon iOS zoome), zones
 // tactiles de 44 px, libellé visible au-dessus de chaque champ. AUCUN bouton « + » rond ni flottant : seul le
 // bouton « Ajouter » du formulaire (une autre session refait le bouton d'ajout des Courses, BRAIN-83).
+// Pré-remplissage par l'aperçu (BRAIN-106) : titre, prix, marque s'ils sont vides à l'arrivée de la réponse, et
+// catégorie seulement si l'utilisateur n'y a pas touché ET qu'elle vaut encore « Autre » (option dont la clé de
+// base est celle de l'aperçu, sinon « Autre »). Jamais d'écrasement. Aperçu abouti pour le lien envoyé : l'ajout
+// passe `fillFromPreview: false` (le serveur ne recomplète pas prix et marque effacés à la main).
 // Aperçu du lien : au collage (le champ est relu après le collage) et à la sortie du champ, un lien `https://` est
 // envoyé à `previewLink` ; le titre n'est pré-rempli QUE s'il est vide au moment de la réponse (fonction de mise à
 // jour : jamais d'écrasement d'une saisie), l'image s'affiche dans la place réservée à gauche (aucun saut de mise en
@@ -17,7 +21,7 @@
 // traduit, ou null si c'est enregistré) ; testable seul.
 import { ChevronDown, Link2 } from "lucide-react";
 import { motion } from "motion/react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useId, useRef, useState, useTransition } from "react";
 
 import type { PreviewLinkResult } from "@/app/(app)/lists/wishlist/actions";
@@ -25,6 +29,7 @@ import { settleAction } from "@/lib/settle-action";
 import { cn } from "@/lib/utils";
 import type { Priority } from "@/modules/wishlist/schemas";
 
+import { priceInputValue } from "./price";
 import { SavingStatus } from "../shopping/SavingStatus";
 import { WISHLIST_PRIORITIES, WISHLIST_PRIORITY_ICONS } from "./priority";
 import { WishlistImage } from "./WishlistImage";
@@ -32,6 +37,8 @@ import { WishlistImage } from "./WishlistImage";
 export type WishlistCategoryOption = {
   id: string;
   label: string;
+  /** Clé de base (`list_categories.key`), null pour une catégorie perso. */
+  key: string | null;
   /** « Autre » : catégorie par défaut. */
   isOther: boolean;
 };
@@ -39,6 +46,7 @@ export type WishlistCategoryOption = {
 export type WishlistFormValues = {
   title: string;
   url: string;
+  brand: string;
   /** Euros saisis (« 19,90 »). */
   price: string;
   priority: Priority;
@@ -49,10 +57,13 @@ export type WishlistFormValues = {
 export type WishlistFormPayload = {
   title: string;
   url?: string | null;
+  brand?: string | null;
   price?: string | null;
   priority: Priority;
   categoryId: string;
 };
+
+export type WishlistSubmitOptions = { fillFromPreview?: boolean };
 
 export type WishlistFormProps = {
   mode: "add" | "edit";
@@ -61,7 +72,10 @@ export type WishlistFormProps = {
   initial?: Partial<WishlistFormValues> & { imageUrl?: string | null };
   previewLink: (url: string) => Promise<PreviewLinkResult>;
   /** Enregistre ; renvoie le message d'échec à afficher, ou null si c'est enregistré. */
-  onSubmit: (payload: WishlistFormPayload) => Promise<string | null>;
+  onSubmit: (
+    payload: WishlistFormPayload,
+    options?: WishlistSubmitOptions,
+  ) => Promise<string | null>;
   /** Modification : ferme la feuille. */
   onCancel?: () => void;
 };
@@ -80,6 +94,7 @@ function toPayload(
 ): WishlistFormPayload {
   const url = v.url.trim();
   const price = v.price.trim();
+  const brand = v.brand.trim();
   const payload: WishlistFormPayload = {
     title: v.title.trim(),
     priority: v.priority,
@@ -88,9 +103,11 @@ function toPayload(
   if (mode === "edit") {
     payload.url = url === "" ? null : url;
     payload.price = price === "" ? null : price;
+    payload.brand = brand === "" ? null : brand;
   } else {
     if (url !== "") payload.url = url;
     if (price !== "") payload.price = price;
+    if (brand !== "") payload.brand = brand;
   }
   return payload;
 }
@@ -105,9 +122,11 @@ export function WishlistForm({
 }: WishlistFormProps) {
   const t = useTranslations("wishlist");
   const tPriority = useTranslations("wishlist.priorities");
+  const locale = useLocale();
   const ids = {
     link: useId(),
     title: useId(),
+    brand: useId(),
     price: useId(),
     category: useId(),
     error: useId(),
@@ -116,6 +135,7 @@ export function WishlistForm({
   const start: WishlistFormValues = {
     title: initial?.title ?? "",
     url: initial?.url ?? "",
+    brand: initial?.brand ?? "",
     price: initial?.price ?? "",
     priority: initial?.priority ?? "medium",
     categoryId: initial?.categoryId ?? defaultCategoryId(categories),
@@ -130,6 +150,9 @@ export function WishlistForm({
   // Dernier lien dont l'aperçu a été demandé (pas de nouvel appel pour le même) et valeur courante du champ.
   const asked = useRef<string | null>(initial?.url ?? null);
   const latestUrl = useRef(start.url);
+  // Lien dont l'aperçu a abouti (sert à `fillFromPreview: false`) ; catégorie touchée par l'utilisateur.
+  const previewed = useRef<string | null>(null);
+  const categoryTouched = useRef(false);
 
   function set<K extends keyof WishlistFormValues>(
     key: K,
@@ -154,10 +177,23 @@ export function WishlistForm({
       setImage(null);
       return;
     }
-    const { title, imageUrl } = outcome.value;
+    const { title, imageUrl, priceCents, brand, categoryKey } = outcome.value;
+    previewed.current = url;
     setImage(imageUrl);
-    // Jamais d'écrasement : le titre n'est posé que s'il est vide à cet instant.
-    if (title) setValues((v) => (v.title.trim() === "" ? { ...v, title } : v));
+    // Jamais d'écrasement : chaque champ n'est posé que s'il est vide (catégorie : intacte et sur « Autre »).
+    const fallbackId = defaultCategoryId(categories);
+    const targetId =
+      categories.find((c) => c.key === categoryKey)?.id ?? fallbackId;
+    setValues((v) => {
+      const next = { ...v };
+      if (title && v.title.trim() === "") next.title = title;
+      if (priceCents !== null && v.price.trim() === "")
+        next.price = priceInputValue(priceCents, locale);
+      if (brand && v.brand.trim() === "") next.brand = brand;
+      if (!categoryTouched.current && v.categoryId === fallbackId)
+        next.categoryId = targetId;
+      return next;
+    });
   }
 
   function submit(event: React.FormEvent<HTMLFormElement>) {
@@ -171,7 +207,11 @@ export function WishlistForm({
     if (mode === "add") linkRef.current?.focus({ preventScroll: true });
     setError(null);
     startTransition(async () => {
-      const failure = await onSubmit(toPayload(mode, values));
+      const payload = toPayload(mode, values);
+      const failure =
+        mode === "add" && previewed.current === values.url.trim()
+          ? await onSubmit(payload, { fillFromPreview: false })
+          : await onSubmit(payload);
       startTransition(() => {
         if (failure !== null) {
           setError(failure);
@@ -182,12 +222,15 @@ export function WishlistForm({
             ...start,
             title: "",
             url: "",
+            brand: "",
             price: "",
             priority: "medium",
             categoryId: defaultCategoryId(categories),
           });
           setImage(null);
           asked.current = null;
+          previewed.current = null;
+          categoryTouched.current = false;
           latestUrl.current = "";
         }
       });
@@ -263,6 +306,7 @@ export function WishlistForm({
                     setImage(null);
                     setPreviewing(false);
                     asked.current = null;
+                    previewed.current = null;
                   }
                 }}
                 // Le champ est relu après le collage (le texte collé peut s'ajouter à ce qui y est).
@@ -295,6 +339,22 @@ export function WishlistForm({
               className={FIELD_CLASSES}
             />
           </div>
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor={ids.brand} className={LABEL_CLASSES}>
+              {t("form.brandLabel")}
+            </label>
+            <input
+              id={ids.brand}
+              type="text"
+              value={values.brand}
+              readOnly={pending}
+              maxLength={60}
+              autoComplete="off"
+              placeholder={t("form.brandPlaceholder")}
+              onChange={(event) => set("brand", event.target.value)}
+              className={FIELD_CLASSES}
+            />
+          </div>
         </div>
       </div>
       <div className="grid grid-cols-2 gap-3">
@@ -324,7 +384,10 @@ export function WishlistForm({
               id={ids.category}
               value={values.categoryId}
               disabled={pending}
-              onChange={(event) => set("categoryId", event.target.value)}
+              onChange={(event) => {
+                categoryTouched.current = true;
+                set("categoryId", event.target.value);
+              }}
               className={cn(
                 FIELD_CLASSES,
                 "appearance-none pr-10 disabled:opacity-60",
