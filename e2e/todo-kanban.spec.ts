@@ -280,7 +280,9 @@ async function filterSpace(page: Page, name: string | null): Promise<void> {
 test("@desktop scénario 3 : dépôt dans Terminée (carte en tête, compteur de la parente à jour sans recharger), dépôt sur le bandeau Annulée, bandeau déplié, carte ouverte puis ramenée dans « À faire », état du bandeau gardé", async ({
   page,
 }) => {
-  budget(13);
+  // Budget : ~13 Server Actions (4 ajouts rapides, 3 lectures, 3 rattachements, un espace, le côté, « Détacher »),
+  // ~5 s par action dans les vagues lentes de la CI (nuits des 20 et 21/12) : 120 s. Cause de fond : BRAIN-124.
+  budget(24);
   const messages = await start(page);
   const parent = await make(page, "Finir parente");
   const subtask = await makeSubtask(page, parent, "Finir sous-tâche");

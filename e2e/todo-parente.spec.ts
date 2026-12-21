@@ -3,6 +3,7 @@ import { expect, type Locator, type Page, test } from "./fixtures";
 import fr from "../messages/fr.json";
 import { watchCspViolations } from "./csp";
 import { signIn } from "./session";
+import { budget } from "./todo-kanban-shared";
 import {
   boardCard,
   detailDialog,
@@ -94,6 +95,9 @@ const SPACE = "Trustup";
 test("scénario 8 : rattacher, une seule mention, espace et légende sur la carte, changer, détacher ; l'autre côté n'est pas proposé", async ({
   page,
 }) => {
+  // Budget : ~13 Server Actions (4 ajouts rapides, 3 lectures, 3 rattachements, un espace, le côté, « Détacher »),
+  // ~5 s par action dans les vagues lentes de la CI (nuits des 20 et 21/12) : 150 s. Cause de fond : BRAIN-124.
+  budget(30);
   const violations = await watchCspViolations(page);
   const child = uniqueTitle("Écrire la proposition");
   const first = uniqueTitle("Dossier Nexxia");
