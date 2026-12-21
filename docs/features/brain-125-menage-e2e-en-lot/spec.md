@@ -49,6 +49,8 @@ Cause établie (non rediagnostiquée) : une navigation et un clic par tâche, ju
 4. **Messages sans aucun hôte** : plus strict que la demande (« n'afficher que l'hôte »), c'est la règle du dépôt (journaux publics).
 5. **Rôle vérifié dans l'URL** : `DATABASE_URL` (propriétaire) est visible du processus Playwright en CI ; le ménage la refuse même posée par erreur dans l'autre variable.
 6. **Fichier à part, `e2e/task-cleanup.ts`** : testable par Vitest sans charger Playwright.
+7. **Requête du balayage dans `e2e/`, pas dans `src/modules/tasks/queries.ts`** : écart à la règle 5 de la constitution, assumé, car aucun code produit n'est ajouté pour les tests. RLS active et filtre `workspace_id` présents.
+8. **Attente d'un verrou bornée** : 5 s, puis 0,1 s par tâche après un premier verrou refusé. Sans borne, une transaction de l'app restée en vol ferait tomber la fixture sans liste des restes.
 
 ## Limites connues
 - Des e2e lancés contre une preview (`E2E_BASE_URL` en https) avec le `.env` de `dev` : le ménage est refusé (session d'une autre branche) et le test échoue. Ce mode n'est pas utilisé, faute de compte e2e sur les previews.
