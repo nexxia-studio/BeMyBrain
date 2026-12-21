@@ -24,7 +24,7 @@ import { TaskPicker } from "./TaskPicker";
 const OPEN = ["backlog", "unstarted", "started"];
 
 // Simule `tasks.list` : filtre par titre et par catégorie de statut, dans l'ordre donné.
-function serve(all: Task[]) {
+function serve(all: Task[], options: { truncatedWhenAll?: boolean } = {}) {
   runAppAction.mockImplementation(async (_name: string, params: unknown) => {
     const p = params as {
       query?: string;
@@ -37,7 +37,11 @@ function serve(all: Task[]) {
         (p.query === undefined ||
           t.title.toLowerCase().includes(p.query.toLowerCase())),
     );
-    return { ok: true, result: { tasks: found, truncated: false } };
+    // `truncatedWhenAll` : la lecture qui demande toutes les catégories sort tronquée (plus de lignes que la limite).
+    const truncated =
+      options.truncatedWhenAll === true &&
+      (p.statusCategories?.length ?? 0) > OPEN.length;
+    return { ok: true, result: { tasks: found, truncated } };
   });
 }
 
@@ -106,7 +110,7 @@ describe("liste de sélection de tâche", () => {
     );
   });
 
-  it("filtre par titre avec délai, ouvertes d'abord puis closes, 20 au plus", async () => {
+  it("filtre par titre avec délai, ouvertes d'abord puis closes, 20 au plus, en une seule lecture", async () => {
     const open = Array.from({ length: 3 }, (_, i) =>
       buildTask({ title: `Dossier ouvert ${i}` }),
     );
@@ -127,15 +131,107 @@ describe("liste de sélection de tâche", () => {
       .map((o) => o.textContent ?? "");
     expect(titles[0]).toContain("Dossier ouvert 0");
     expect(titles[3]).toContain("Dossier clos");
-    expect(runAppAction).toHaveBeenCalledTimes(2);
+    expect(runAppAction).toHaveBeenCalledTimes(1);
     expect(runAppAction.mock.calls[0]?.[1]).toMatchObject({
       query: "dossier",
       side: "pro",
+      statusCategories: [
+        "backlog",
+        "unstarted",
+        "started",
+        "completed",
+        "canceled",
+      ],
     });
-    expect(runAppAction.mock.calls[1]?.[1]).toMatchObject({
-      query: "dossier",
-      statusCategories: ["completed", "canceled"],
-    });
+  });
+
+  it("compte les lectures : une à l'ouverture, une par recherche, jamais plus", async () => {
+    serve([buildTask({ title: "Dossier A" })]);
+    renderPicker();
+    await screen.findByText("Dossier A");
+    expect(runAppAction).toHaveBeenCalledTimes(1);
+
+    fireEvent.change(input(), { target: { value: "Dossier" } });
+    await screen.findByText("Dossier A");
+    await new Promise((resolve) => setTimeout(resolve, 400));
+
+    expect(runAppAction).toHaveBeenCalledTimes(2);
+  });
+
+  it("une frappe lettre à lettre dans le délai ne lance qu'une seule recherche", async () => {
+    serve([buildTask({ title: "Dossier A" })]);
+    renderPicker();
+    await screen.findByText("Dossier A");
+    runAppAction.mockClear();
+
+    for (const value of ["D", "Do", "Dos", "Doss", "Dossi"]) {
+      fireEvent.change(input(), { target: { value } });
+    }
+    await screen.findByText("Dossier A");
+    await new Promise((resolve) => setTimeout(resolve, 400));
+
+    expect(runAppAction).toHaveBeenCalledTimes(1);
+    expect(runAppAction.mock.calls[0]?.[1]).toMatchObject({ query: "Dossi" });
+  });
+
+  it("ignore la réponse d'une recherche dépassée par une plus récente", async () => {
+    const resolvers: Array<(value: unknown) => void> = [];
+    runAppAction.mockImplementation(
+      async (_name: string, params: unknown) =>
+        new Promise((resolve) => {
+          const { query } = params as { query?: string };
+          resolvers.push(() =>
+            resolve({
+              ok: true,
+              result: {
+                tasks: [
+                  buildTask({ title: `Résultat de ${query ?? "(vide)"}` }),
+                ],
+                truncated: false,
+              },
+            }),
+          );
+        }),
+    );
+    renderPicker();
+    await waitFor(() => expect(resolvers).toHaveLength(1));
+    resolvers[0]!(undefined);
+    await screen.findByText("Résultat de (vide)");
+
+    fireEvent.change(input(), { target: { value: "ab" } });
+    await waitFor(() => expect(resolvers).toHaveLength(2));
+    fireEvent.change(input(), { target: { value: "abc" } });
+    await waitFor(() => expect(resolvers).toHaveLength(3));
+    resolvers[2]!(undefined); // la plus récente répond d'abord
+    await screen.findByText("Résultat de abc");
+    resolvers[1]!(undefined); // la dépassée répond après
+
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByText("Résultat de ab")).toBeNull();
+    expect(screen.getByText("Résultat de abc")).not.toBeNull();
+  });
+
+  it("lecture tronquée : retombe sur les deux lectures (ouvertes d'abord, puis closes)", async () => {
+    serve(
+      [
+        buildTask({ title: "Dossier clos", statusCategory: "completed" }),
+        buildTask({ title: "Dossier ouvert" }),
+      ],
+      { truncatedWhenAll: true },
+    );
+    renderPicker();
+    await screen.findByText("Dossier ouvert");
+    runAppAction.mockClear();
+
+    fireEvent.change(input(), { target: { value: "dossier" } });
+    await screen.findByText("Dossier clos");
+
+    const categories = runAppAction.mock.calls.map(
+      (call) => (call[1] as { statusCategories?: string[] }).statusCategories,
+    );
+    expect(categories).toHaveLength(3); // toutes (tronquée), ouvertes, closes
+    expect(categories[1]).toEqual(["backlog", "unstarted", "started"]);
+    expect(categories[2]).toEqual(["completed", "canceled"]);
   });
 
   it("n'appelle pas la lecture des closes quand 20 ouvertes suffisent", async () => {
