@@ -2,7 +2,11 @@ import type { Page } from "@playwright/test";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { createRemoteJWKSet } from "jose";
 
-import { hostOfUrl, parseHostVariable } from "../scripts/neon-host.mjs";
+import {
+  hostOfUrl,
+  isTrustedPlatform,
+  parseHostVariable,
+} from "../scripts/neon-host.mjs";
 import { DatabaseError, sqlStateOf } from "../src/db/database-error";
 import { createPool } from "../src/db/pool";
 import { tasks } from "../src/db/schema/tasks";
@@ -27,6 +31,9 @@ import { moveTaskToTrash } from "../src/modules/tasks/mutations";
 // Endpoint de la production, écrit en dur parce que NEON_PRODUCTION_HOST n'existe pas en CI. Début de nom
 // seulement, pas un hôte.
 const PRODUCTION_ENDPOINT = "ep-autumn-cloud";
+// Seuls paramètres des URL Neon. Le pilote laisse les autres remplacer ou ajouter des réglages de connexion
+// (?user=, ?options=…).
+const URL_PARAMS = new Set(["sslmode", "channel_binding"]);
 const AUTH_COOKIE_PREFIX = "__Secure-neon-auth";
 const TOKEN_TIMEOUT_MS = 10_000;
 // Une transaction de l'app restée en vol peut tenir le verrou d'ordre ou une ligne : sans borne, le ménage
@@ -51,11 +58,21 @@ const endpointOf = (host: string) => host.split(".")[0];
 export function cleanupEnv(source: Source): AppEnv {
   const env = parseAppEnv(source);
   const name = "DATABASE_AUTHENTICATED_URL";
+  const url = new URL(env[name]);
+  // new URL ne décode pas l'hôte d'une URL postgresql:, le pilote si : un hôte encodé passerait les
+  // comparaisons ci-dessous et viserait quand même sa cible.
+  if (!/^[a-z0-9.-]+$/i.test(url.hostname)) {
+    throw new Error(`Ménage refusé : l'hôte de ${name} est illisible.`);
+  }
   const endpoint = endpointOf(hostOfUrl(env[name], name));
   if (endpoint.startsWith(PRODUCTION_ENDPOINT)) {
     throw new Error(`Ménage refusé : ${name} vise la production.`);
   }
   const production = source.NEON_PRODUCTION_HOST;
+  // Même exigence qu'assertNotProductionTarget ; la CI ne la définit pas.
+  if (!production && !isTrustedPlatform(source)) {
+    throw new Error("Ménage refusé : NEON_PRODUCTION_HOST manquante en local.");
+  }
   if (
     production &&
     endpoint ===
@@ -63,12 +80,13 @@ export function cleanupEnv(source: Source): AppEnv {
   ) {
     throw new Error(`Ménage refusé : ${name} vise NEON_PRODUCTION_HOST.`);
   }
-  // DATABASE_URL (propriétaire, sans RLS) est visible du processus Playwright en CI. Le pilote laisse
-  // ?user= remplacer le nom d'utilisateur de l'URL : refusé aussi.
-  const url = new URL(env[name]);
-  if (url.username !== "app_backend" || url.searchParams.has("user")) {
+  // DATABASE_URL (propriétaire, sans RLS) est visible du processus Playwright en CI.
+  if (
+    url.username !== "app_backend" ||
+    [...url.searchParams.keys()].some((key) => !URL_PARAMS.has(key))
+  ) {
     throw new Error(
-      `Ménage refusé : ${name} doit utiliser le rôle app_backend.`,
+      `Ménage refusé : ${name} doit utiliser le rôle app_backend, avec les seuls paramètres ${[...URL_PARAMS].join(" et ")}.`,
     );
   }
   return env;

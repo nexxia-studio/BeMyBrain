@@ -25,6 +25,8 @@ const source = (over: Record<string, string | undefined> = {}) => ({
   NEON_AUTH_JWKS_URL: `${AUTH}/.well-known/jwks.json`,
   NEON_AUTH_ISSUER: "https://auth.example.test",
   NEON_AUTH_AUDIENCE: "https://auth.example.test",
+  // Obligatoire hors CI : un autre endpoint que la branche visée.
+  NEON_PRODUCTION_HOST: "ep-quiet-hill-654321.eu.example.test",
   ...over,
 });
 
@@ -82,10 +84,65 @@ describe("gardes avant toute connexion", () => {
     expectNothingSecret(error);
   });
 
+  it("accepte les paramètres des URL Neon, sslmode et channel_binding", () => {
+    const url = dbUrl(
+      BRANCH,
+      "app_backend",
+      "?sslmode=require&channel_binding=require",
+    );
+
+    const env = cleanupEnv(source({ DATABASE_AUTHENTICATED_URL: url }));
+
+    expect(env.DATABASE_AUTHENTICATED_URL).toBe(url);
+  });
+
+  // new URL ne décode pas l'hôte d'une URL postgresql:, le pilote si.
+  it.each([
+    "%65p-autumn-cloud-123456",
+    "ep%2Dautumn-cloud-123456",
+    "\uff45p-autumn-cloud-123456",
+  ])("refuse un hôte encodé (%s)", async (endpoint) => {
+    const env = source({
+      GITHUB_ACTIONS: "true",
+      DATABASE_AUTHENTICATED_URL: dbUrl(endpoint),
+    });
+
+    const error = await refusal(() => cleanupEnv(env));
+
+    expect(error.message).toContain("DATABASE_AUTHENTICATED_URL");
+    expectNothingSecret(error, "autumn");
+  });
+
+  it.each([
+    ["en local", {}],
+    ["avec NODE_ENV=production", { NODE_ENV: "production" }],
+  ])("refuse sans NEON_PRODUCTION_HOST %s", async (_, extra) => {
+    const env = source({ ...extra, NEON_PRODUCTION_HOST: undefined });
+
+    const error = await refusal(() => cleanupEnv(env));
+
+    expect(error.message).toContain("NEON_PRODUCTION_HOST");
+    expectNothingSecret(error);
+  });
+
+  it("admet l'absence de NEON_PRODUCTION_HOST sous GitHub Actions", () => {
+    const env = source({
+      GITHUB_ACTIONS: "true",
+      NEON_PRODUCTION_HOST: undefined,
+    });
+
+    expect(() => cleanupEnv(env)).not.toThrow();
+  });
+
   it.each([
     ["le propriétaire", dbUrl(BRANCH, "neondb_owner")],
     ["un rôle glissé par ?user=", dbUrl(BRANCH, "app_backend", "?user=owner")],
     ["un hôte glissé par ?host=", dbUrl(BRANCH, "app_backend", "?host=x")],
+    ["des ?options=", dbUrl(BRANCH, "app_backend", "?options=x")],
+    [
+      "un paramètre inconnu",
+      dbUrl(BRANCH, "app_backend", "?sslmode=require&x=1"),
+    ],
   ])("refuse %s", async (_, url) => {
     const env = source({ DATABASE_AUTHENTICATED_URL: url });
 

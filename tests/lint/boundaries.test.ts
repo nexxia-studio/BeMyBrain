@@ -425,6 +425,38 @@ describe("frontières d'import", () => {
     expect(errors.length).toBeGreaterThan(0);
   });
 
+  it.each(["src/modules/core/leak.ts", "src/app/page-leak.ts"])(
+    "eslint refuse un import des helpers d'e2e/ depuis %s",
+    async (filePath) => {
+      const code =
+        'import { withE2eAccount } from "../../../e2e/task-cleanup";\nexport const x = withE2eAccount;\n';
+
+      const errors = await restrictedImportRules(code, filePath);
+
+      expect(errors).toHaveLength(1);
+    },
+  );
+
+  it("eslint autorise un module dont le nom contient e2e sans venir d'e2e/", async () => {
+    const code = 'import { x } from "@/lib/e2e-target";\nexport const y = x;\n';
+
+    const errors = await restrictedImportRules(code, "src/app/page-probe.ts");
+
+    expect(errors).toEqual([]);
+  });
+
+  it("eslint autorise les helpers d'e2e/ dans un fichier de test de src/modules", async () => {
+    const code =
+      'import { withE2eAccount } from "../../../e2e/task-cleanup";\nexport const x = withE2eAccount;\n';
+
+    const errors = await restrictedImportRules(
+      code,
+      "src/modules/core/x.test.ts",
+    );
+
+    expect(errors).toEqual([]);
+  });
+
   it("eslint autorise les helpers de test dans un fichier de test de src/modules", async () => {
     const code =
       'import { createTestUserDb } from "../../../tests/factories/as-user";\nexport const x = createTestUserDb;\n';
