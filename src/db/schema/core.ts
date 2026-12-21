@@ -113,7 +113,7 @@ export const contexts = pgTable(
     // Cible de la FK composite de tasks (workspace_id, context_id, side) : espace du même workspace
     // et du même côté (drizzle/0006).
     unique("contexts_workspace_id_kind_unique").on(t.workspaceId, t.id, t.kind),
-    // Cible de la FK composite de task_categories (workspace_id, context_id) (drizzle/0017).
+    // Cible de la FK composite de task_categories (workspace_id, context_id) (drizzle/0018).
     unique("contexts_workspace_id_unique").on(t.workspaceId, t.id),
     check("contexts_kind_check", sql`${t.kind} in ('private', 'pro')`),
     check(

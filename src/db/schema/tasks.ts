@@ -53,7 +53,7 @@ export const tasks = pgTable(
     // Clé d'ordre fractionnaire du tableau, par workspace et par catégorie. COLLATE "C" en base (0008,
     // Drizzle ne l'exprime pas) : comparée octet par octet. NULL = tâche jamais placée à la main.
     sortKey: text("sort_key"),
-    // 0018 (to-do Pro). Client et catégorie de l'espace de la tâche : FK composites sur context_id (la base
+    // 0019 (to-do Pro). Client et catégorie de l'espace de la tâche : FK composites sur context_id (la base
     // refuse un client ou une catégorie d'un autre espace), CHECK contre le trou du MATCH SIMPLE.
     clientId: uuid("client_id"),
     categoryId: uuid("category_id"),

@@ -1,6 +1,6 @@
 {
-  "id": "d179a43c-478e-45ee-85ac-742eb626f895",
-  "prevId": "c6c61b11-0c11-4941-ab28-8045edf2540e",
+  "id": "112c6959-0491-4298-9cd1-131911fd1cb5",
+  "prevId": "7776b847-fc0d-46b0-9736-c198f97f32f2",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -1179,6 +1179,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "brand": {
+          "name": "brand",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "priority": {
           "name": "priority",
           "type": "text",
@@ -1328,6 +1334,10 @@
         "wishlist_items_price_cents_check": {
           "name": "wishlist_items_price_cents_check",
           "value": "\"wishlist_items\".\"price_cents\" is null or (\"wishlist_items\".\"price_cents\" >= 0 and \"wishlist_items\".\"price_cents\" <= 100000000)"
+        },
+        "wishlist_items_brand_check": {
+          "name": "wishlist_items_brand_check",
+          "value": "\"wishlist_items\".\"brand\" is null or (char_length(\"wishlist_items\".\"brand\") <= 60 and char_length(btrim(\"wishlist_items\".\"brand\")) >= 1)"
         },
         "wishlist_items_priority_check": {
           "name": "wishlist_items_priority_check",
@@ -2568,18 +2578,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "client_id": {
-          "name": "client_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "category_id": {
-          "name": "category_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_by": {
           "name": "created_by",
           "type": "uuid",
@@ -2602,50 +2600,6 @@
         }
       },
       "indexes": {
-        "tasks_workspace_client_idx": {
-          "name": "tasks_workspace_client_idx",
-          "columns": [
-            {
-              "expression": "workspace_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "client_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "deleted_at is null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "tasks_workspace_category_idx": {
-          "name": "tasks_workspace_category_idx",
-          "columns": [
-            {
-              "expression": "workspace_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "category_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "deleted_at is null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "tasks_workspace_side_status_idx": {
           "name": "tasks_workspace_side_status_idx",
           "columns": [
@@ -2838,40 +2792,6 @@
           ],
           "onDelete": "no action",
           "onUpdate": "no action"
-        },
-        "tasks_client_fk": {
-          "name": "tasks_client_fk",
-          "tableFrom": "tasks",
-          "tableTo": "clients",
-          "columnsFrom": [
-            "workspace_id",
-            "client_id",
-            "context_id"
-          ],
-          "columnsTo": [
-            "workspace_id",
-            "id",
-            "context_id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "tasks_category_fk": {
-          "name": "tasks_category_fk",
-          "tableFrom": "tasks",
-          "tableTo": "task_categories",
-          "columnsFrom": [
-            "workspace_id",
-            "category_id",
-            "context_id"
-          ],
-          "columnsTo": [
-            "workspace_id",
-            "id",
-            "context_id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -2925,14 +2845,6 @@
         }
       },
       "checkConstraints": {
-        "tasks_client_context_check": {
-          "name": "tasks_client_context_check",
-          "value": "\"tasks\".\"client_id\" is null or \"tasks\".\"context_id\" is not null"
-        },
-        "tasks_category_context_check": {
-          "name": "tasks_category_context_check",
-          "value": "\"tasks\".\"category_id\" is null or \"tasks\".\"context_id\" is not null"
-        },
         "tasks_side_check": {
           "name": "tasks_side_check",
           "value": "\"tasks\".\"side\" in ('private', 'pro')"

@@ -1,10 +1,10 @@
--- To-do Pro (BRAIN-109, spec docs/features/todo-pro/spec.md), migration 0018 : client et catégorie d'une tâche.
+-- To-do Pro (BRAIN-109, spec docs/features/todo-pro/spec.md), migration 0019 : client et catégorie d'une tâche.
 -- Additive (BRAIN-37) : deux colonnes nullables, deux FK, deux CHECK, deux index ; l'ancien code ne les écrit
 -- ni ne les lit, ses INSERT et UPDATE passent tels quels. Générée par drizzle-kit, complétée à la main (fin du
--- fichier) pour ce que Drizzle n'exprime pas : GRANT par colonne d'app_backend. Suppose 0017.
+-- fichier) pour ce que Drizzle n'exprime pas : GRANT par colonne d'app_backend. Suppose 0018.
 -- FK composites sur (workspace_id, …, context_id) : la base refuse un client ou une catégorie d'un autre espace
 -- ou d'un autre workspace. Le MATCH SIMPLE ne vérifie rien si context_id est NULL : les deux CHECK ferment ce trou.
--- Effet voulu : supprimer un espace qui a des clients ou des catégories est refusé par le NO ACTION de 0017 ;
+-- Effet voulu : supprimer un espace qui a des clients ou des catégories est refusé par le NO ACTION de 0018 ;
 -- les deux CHECK sont une seconde barrière (le SET NULL de context_id de tasks_context_fk les violerait pour
 -- une tâche liée). Le SQLSTATE exact du refus n'est pas garanti.
 

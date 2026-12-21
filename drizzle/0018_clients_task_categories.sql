@@ -1,4 +1,4 @@
--- To-do Pro (BRAIN-109, spec docs/features/todo-pro/spec.md), migration 0017 : clients, catégories de tâches.
+-- To-do Pro (BRAIN-109, spec docs/features/todo-pro/spec.md), migration 0018 : clients, catégories de tâches.
 -- Additive (BRAIN-37) : une contrainte unique de plus sur contexts, deux tables neuves, rien d'existant
 -- retiré ni modifié ; l'ancien code les ignore. Générée par drizzle-kit, complétée à la main (fin du fichier)
 -- pour ce que Drizzle n'exprime pas : triggers updated_at et droits d'app_backend par colonne.

@@ -32,7 +32,7 @@ Antoine ajoute une tâche pro en quelques secondes, rattachée à un client et �
 - Gestion des espaces eux-mêmes (BRAIN-30).
 
 ## Modèle de données
-Migration additive `0017` (numéro à confirmer au plan). Conventions de `.claude/rules/neon.md` : `id uuid`, `workspace_id NOT NULL`, `created_at`, `updated_at` (trigger `app.set_updated_at`), RLS dans la même migration, une policy par verbe (`app.is_workspace_member`), GRANT par colonne, enums en `text` + CHECK. Toute FK vers une ligne métier est composite avec `workspace_id`.
+Migration additive `0018` (numéro à confirmer au plan). Conventions de `.claude/rules/neon.md` : `id uuid`, `workspace_id NOT NULL`, `created_at`, `updated_at` (trigger `app.set_updated_at`), RLS dans la même migration, une policy par verbe (`app.is_workspace_member`), GRANT par colonne, enums en `text` + CHECK. Toute FK vers une ligne métier est composite avec `workspace_id`.
 
 ### Règle centrale : client, catégorie et tâche du même espace
 Tenue **par la base**, sans trigger :
@@ -42,7 +42,7 @@ Tenue **par la base**, sans trigger :
 4. Le client n'existe que dans un espace pro (voir `clients`). Une tâche avec client est donc toujours côté pro, par la FK existante `tasks_context_fk` (le côté suit le `kind` de l'espace).
 
 Conséquences, voulues :
-- Un espace qui a des clients ou des catégories ne peut plus être supprimé : la suppression est refusée par le NO ACTION de 0017 (clients, task_categories). Le CHECK de 0018 est une seconde barrière (le `ON DELETE SET NULL (context_id)` de `tasks` le violerait pour une tâche qui porte un client ou une catégorie) ; le SQLSTATE exact du refus n'est pas garanti. Les espaces ne se suppriment de toute façon pas dans l'app (BRAIN-30).
+- Un espace qui a des clients ou des catégories ne peut plus être supprimé : la suppression est refusée par le NO ACTION de 0018 (clients, task_categories). Le CHECK de 0019 est une seconde barrière (le `ON DELETE SET NULL (context_id)` de `tasks` le violerait pour une tâche qui porte un client ou une catégorie) ; le SQLSTATE exact du refus n'est pas garanti. Les espaces ne se suppriment de toute façon pas dans l'app (BRAIN-30).
 - Un espace pro qui a des clients ne peut plus passer en Privé : le CASCADE de `kind` vers `clients` est refusé (voir `clients.context_kind`).
 - Changer l'espace d'une tâche qui a un client ou une catégorie : la mutation vide client et catégorie dans la même instruction, sauf s'ils sont fournis pour le nouvel espace. Sinon la FK refuse.
 - Poser un client d'un autre espace sur une tâche (`tasks.update` avec `client`, sans `context`) : **l'espace suit le client**. La tâche passe dans l'espace du client, côté pro, ses sous-tâches suivent (espace et client), et la catégorie est vidée sur la parente et sur les sous-tâches. Tout se fait dans la même instruction. L'action renvoie `categoryCleared: true` et l'écran l'annonce. Si `context` est fourni et diffère de l'espace du client : `client_context_mismatch`.

@@ -21,10 +21,10 @@ import {
   tagged,
 } from "../factories/refusal";
 
-// Isolation des clients et des catégories de tâches (drizzle/0017, ADR-002), en app_backend, claims posés à la
+// Isolation des clients et des catégories de tâches (drizzle/0018, ADR-002), en app_backend, claims posés à la
 // main, AUCUN filtre applicatif. Le workspace A a un espace pro (proA), le B a contextB (pro). Les lignes de
 // départ, posées par le propriétaire, partent avec deleteClientsFixture puis deleteCoreFixture.
-// Ces tests exigent la migration 0017 : rouges en local (42P01) tant qu'elle n'est pas appliquée (jamais avant
+// Ces tests exigent la migration 0018 : rouges en local (42P01) tant qu'elle n'est pas appliquée (jamais avant
 // la fusion de sa PR, gotcha), verts sur la base éphémère de la CI.
 
 vi.setConfig({ testTimeout: 20_000 });

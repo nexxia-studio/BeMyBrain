@@ -9,7 +9,8 @@
 - **PR A — tâches 1 à 21** : modèle, modules, registre, Réglages Clients et Catégories, pastilles Client et Catégorie (ajout rapide et détail), filtres, légendes. Branche `todo-pro-a`. Sa description dit « Refs BRAIN-109 », jamais « Closes » : la fusion de A ne ferme pas le ticket.
 - **PR B — tâches 22 à 30** : `quick-syntax.ts`, syntaxe dans l'ajout rapide et la palette, puces récentes, « Par client ». Branche `todo-pro-b`, partie de `main` après la fusion de A. Sa description ferme BRAIN-109.
 - Chaque PR est validée sur iPhone par Antoine avant sa fusion.
-- Migrations : `0017` et `0018`, toutes deux dans la PR A. Si une autre PR fusionne une migration avant, renuméroter par `pnpm db:generate` avant la fusion.
+- Migrations : `0018` et `0019`, toutes deux dans la PR A. Si une autre PR fusionne une migration avant, renuméroter par `pnpm db:generate` avant la fusion.
+- 2026-12-21 : renumérotées 0017→0018 et 0018→0019 après la fusion de #44 (BRAIN-106, `0017_wishlist_brand`). Régénérées par `pnpm db:generate` en deux temps, ajouts à la main recopiés à l identique (seuls le numéro et l en-tête changent). `dev` et la preview Neon de la PR remises à niveau.
 
 ## Règles communes à toutes les tâches
 - TDD : le test d'abord, rouge, puis le code (skill `test-driven-development`). Pendant une tâche, tests ciblés seulement (`pnpm vitest run <fichier>`, e2e du fichier concerné). La suite complète (`pnpm test`, `pnpm lint`, `pnpm typecheck`, `pnpm e2e`) tourne une seule fois, avant chaque PR. `pnpm lint` est rouge à cause de `qa-screenshots/` (gotcha) : supprimer ce dossier avant, et le dire dans le rapport.
@@ -40,7 +41,7 @@
 ## Gestes d'Antoine
 - Tâche 1 : aucun. Elle lit `DATABASE_TEST_URL` de `.env` (rôle propriétaire de `test`), et l'hôte est vérifié avant, sans l'afficher.
 - Après la fusion de la PR A : `pnpm db:migrate:test` (à la main d'Antoine, hôte vérifié), puis `pnpm db:migrate` sur `dev` (gotcha « e2e qui surveillent la console »). En production, la migration passe par la CI (ADR-010) ; le seed est lancé en production par `migrate-production.yml` (`pnpm db:seed`) : les catégories de départ de Nexxia et de Trustup sont créées à la fusion, sans geste (décision CTO du 2026-12-03, qui remplace la décision Q1). Le bouton de l'écran vide ne sert plus qu'à un espace vidé ou à un nouveau compte.
-- 2026-12-07 : `dev` a reçu 0017 et 0018 **avant la fusion** de la PR A (`pnpm db:migrate`, exception ponctuelle autorisée par Antoine pour jouer la critique et le `/qa` en local ; hôte comparé à celui de la branche `dev` sans l'afficher, 19 migrations ensuite, tables `clients`, `task_categories` et colonne `tasks.client_id` vérifiées). Le geste « `pnpm db:migrate` sur `dev` » d'après fusion n'est donc plus à faire pour 0017 et 0018. Ne fait pas jurisprudence. **0017 et 0018 sont figées** : toute correction de schéma passe par une nouvelle migration. `test` et la production n'ont pas été touchées.
+- 2026-12-07 : `dev` a reçu 0018 et 0019 **avant la fusion** de la PR A (`pnpm db:migrate`, exception ponctuelle autorisée par Antoine pour jouer la critique et le `/qa` en local ; hôte comparé à celui de la branche `dev` sans l'afficher, 19 migrations ensuite, tables `clients`, `task_categories` et colonne `tasks.client_id` vérifiées). Le geste « `pnpm db:migrate` sur `dev` » d'après fusion n'est donc plus à faire pour 0018 et 0019. Ne fait pas jurisprudence. **0018 et 0019 sont figées** : toute correction de schéma passe par une nouvelle migration. `test` et la production n'ont pas été touchées.
 - Validation iPhone avant la fusion de chaque PR, sur la preview.
 
 ## Blocs de relecture
@@ -108,15 +109,15 @@
     - « aucun import de zod » (lecture du fichier, comme `sides.ts`).
   - Fini quand : tests verts ; le fichier est importable par un composant client.
 
-- [ ] **3. Migration 0017 : `clients`, `task_categories`, unique de `contexts`** [security]
+- [ ] **3. Migration 0018 : `clients`, `task_categories`, unique de `contexts`** [security]
   - Fichiers :
     - `src/db/schema/clients.ts` (`clients`, `taskCategories`) ;
     - `src/db/schema/core.ts` (unique `contexts_workspace_id_unique` sur `(workspace_id, id)`) ;
     - `src/db/schema/index.ts` (export) ;
-    - `drizzle/0017_clients_task_categories.sql` (généré, complété à la main : colonne générée ou repli de la tâche 1, `context_kind` sans droit d'écriture, GRANT par colonne, triggers `app.set_updated_at`) ;
+    - `drizzle/0018_clients_task_categories.sql` (généré, complété à la main : colonne générée ou repli de la tâche 1, `context_kind` sans droit d'écriture, GRANT par colonne, triggers `app.set_updated_at`) ;
     - `tests/factories/sweep-fixtures.ts` (`DELETE_ORDER` : `clients` avec les marques d'abord, puis `task_categories`, après `tasks`) ;
     - `tests/db/delete-order-sweep.test.ts` si besoin.
-  - Test à écrire d'abord : `tests/db/migration-0017.test.ts`, connexion `app_backend`, plus la connexion propriétaire pour le SQL direct :
+  - Test à écrire d'abord : `tests/db/migration-0018.test.ts`, connexion `app_backend`, plus la connexion propriétaire pour le SQL direct :
     - « client dans un espace Privé refusé (FK) » ;
     - « marque d'un autre espace que son parent refusée » ;
     - « parent_id = id refusé » ;
@@ -137,20 +138,20 @@
     - Tâches 5 et 7 : une 23505 sur les uniques `name_key` porte la clé dans son `detail` ; la traduire en code fixe (`client_name_taken`…), sans renvoyer ni journaliser le `detail`.
     - Test d'isolation manquant à ajouter avec le module `clients` (tâche 5) : B ne rattache pas un client à un parent de A (`parent_id`, FK composite, `FOREIGN_KEY_VIOLATION`).
 
-- [ ] **4. Migration 0018 : `tasks.client_id` et `tasks.category_id`** [security]
+- [ ] **4. Migration 0019 : `tasks.client_id` et `tasks.category_id`** [security]
   - Fichiers :
     - `src/db/schema/tasks.ts` ;
-    - `drizzle/0018_tasks_client_category.sql` (généré, complété à la main : FK composites `tasks_client_fk` et `tasks_category_fk` sur `(workspace_id, …, context_id)`, CHECK `tasks_client_context_check` et `tasks_category_context_check`, index partiels, `GRANT INSERT, UPDATE (client_id, category_id)`).
-  - Test à écrire d'abord : `tests/db/migration-0018.test.ts` :
+    - `drizzle/0019_tasks_client_category.sql` (généré, complété à la main : FK composites `tasks_client_fk` et `tasks_category_fk` sur `(workspace_id, …, context_id)`, CHECK `tasks_client_context_check` et `tasks_category_context_check`, index partiels, `GRANT INSERT, UPDATE (client_id, category_id)`).
+  - Test à écrire d'abord : `tests/db/migration-0019.test.ts` :
     - « tâche Nexxia avec un client Trustup refusée (FK) », avec un témoin positif : même espace, fixtures pro des deux côtés ;
     - même chose pour la catégorie ;
     - « client_id avec context_id NULL refusé (CHECK) », même chose pour `category_id` ;
     - « client ou catégorie d'un autre workspace refusés » ;
     - « l'ancien code (insertion sans client ni catégorie) passe ».
   - Fini quand : comme la tâche 3.
-  - **Fait (2026-12-02)** : migration `0018_tasks_client_category.sql`. Instructions de 0017 et 0018 rejouées en transaction annulée sur `test` : FK et CHECK refusent comme prévu (23503, 23514), témoins positifs et « ancien code » passent, rien ne reste sur `test` (catalogue vérifié).
+  - **Fait (2026-12-02)** : migration `0019_tasks_client_category.sql`. Instructions de 0018 et 0019 rejouées en transaction annulée sur `test` : FK et CHECK refusent comme prévu (23503, 23514), témoins positifs et « ancien code » passent, rien ne reste sur `test` (catalogue vérifié).
   - Notes pour la suite :
-    - Nettoyage des tests qui posent un client ou une catégorie sur une tâche : tâches d'abord (`delete from tasks`), puis `deleteClientsFixture`, puis `deleteCoreFixture` (voir `tests/db/migration-0018.test.ts`). `deleteCoreFixture` n'a pas été modifiée : y supprimer `clients` et `task_categories` rendrait tous les tests de base rouges (42P01) tant que 0017 n'est pas sur `test`. À intégrer après la fusion.
+    - Nettoyage des tests qui posent un client ou une catégorie sur une tâche : tâches d'abord (`delete from tasks`), puis `deleteClientsFixture`, puis `deleteCoreFixture` (voir `tests/db/migration-0019.test.ts`). `deleteCoreFixture` n'a pas été modifiée : y supprimer `clients` et `task_categories` rendrait tous les tests de base rouges (42P01) tant que 0018 n'est pas sur `test`. À intégrer après la fusion.
     - Effet de bord voulu : supprimer un espace dont une tâche porte un client ou une catégorie est refusé (SET NULL de `context_id` contre les CHECK).
     - Pour les tâches 5 à 11 : la base accepte de rattacher une tâche à un client/catégorie archivé, le refus se fait dans le module ; les 23503/23514 sont traduits en erreurs métier sans message Postgres ; l'Instant Rollback vers l'ancien code ne peut pas déplacer d'espace une tâche qui porte un client (23503), cas habituel d'une donnée créée par la nouvelle version.
 

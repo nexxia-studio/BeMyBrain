@@ -28,7 +28,7 @@ export function isOlderThan(
 
 // Aucune FK en cascade (toutes `no action`) : enfants avant parents. `shopping_items` et
 // `shopping_share_links` ont une FK composite vers `shopping_lists`, `tasks` vers `contexts`. `clients` et
-// `task_categories` (0017) après `tasks` (FK de tasks, 0018) ; les marques d'un client partent avec lui dans
+// `task_categories` (0018) après `tasks` (FK de tasks, 0019) ; les marques d'un client partent avec lui dans
 // la même requête (FK NO ACTION vérifiée en fin d'instruction).
 export const DELETE_ORDER = [
   "shopping_share_links",

@@ -15,8 +15,8 @@ import {
 
 import { appBackend, contexts, workspaces } from "./core";
 
-// Clients et catégories par espace (spec docs/features/todo-pro/spec.md, migration drizzle/0017). Complété à la
-// main dans 0017 (Drizzle ne l'exprime pas) : triggers updated_at, GRANT par colonne d'app_backend. Aucun
+// Clients et catégories par espace (spec docs/features/todo-pro/spec.md, migration drizzle/0018). Complété à la
+// main dans 0018 (Drizzle ne l'exprime pas) : triggers updated_at, GRANT par colonne d'app_backend. Aucun
 // DELETE (ni policy ni GRANT) : archivage par archived_at. Toute FK vers une ligne métier est composite avec
 // workspace_id.
 //

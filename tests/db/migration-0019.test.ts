@@ -19,12 +19,12 @@ import {
   tagged,
 } from "../factories/refusal";
 
-// Migration 0018 (tasks.client_id et tasks.category_id), en app_backend, claims posés à la main, AUCUN filtre
+// Migration 0019 (tasks.client_id et tasks.category_id), en app_backend, claims posés à la main, AUCUN filtre
 // applicatif. Chaque transaction d'app_backend est annulée ; les lignes de départ, posées par le propriétaire,
 // partent dans l'ordre tâches, clients et catégories, espaces (la FK de tasks vers clients l'exige).
 // Workspace A : proA1 (client clientA1, catégorie categoryA1), proA2 (client clientA2, catégorie categoryA2),
 // tous deux « pro ». Workspace B : contextB (pro), client et catégorie de B.
-// Ces tests exigent 0017 et 0018 : rouges en local (42P01 puis colonne absente) tant qu'elles ne sont pas
+// Ces tests exigent 0018 et 0019 : rouges en local (42P01 puis colonne absente) tant qu'elles ne sont pas
 // appliquées (jamais avant la fusion de leur PR, gotcha), verts sur la base éphémère de la CI.
 
 vi.setConfig({ testTimeout: 20_000 });
@@ -33,7 +33,7 @@ const ownerUrl = process.env.DATABASE_TEST_URL;
 const backendUrl = process.env.DATABASE_TEST_AUTHENTICATED_URL;
 if (!ownerUrl || !backendUrl) {
   throw new Error(
-    "tests/db/migration-0018.test.ts : DATABASE_TEST_URL et DATABASE_TEST_AUTHENTICATED_URL requises (branche Neon test). Voir .env.example.",
+    "tests/db/migration-0019.test.ts : DATABASE_TEST_URL et DATABASE_TEST_AUTHENTICATED_URL requises (branche Neon test). Voir .env.example.",
   );
 }
 
@@ -121,7 +121,7 @@ const addTask = (
     [f.workspaceA, contextId, clientId, categoryId],
   );
 
-describe("migration 0018 : le client d'une tâche est de l'espace de la tâche", () => {
+describe("migration 0019 : le client d'une tâche est de l'espace de la tâche", () => {
   it("refuse un client d'un autre espace (FK), accepte celui de l'espace de la tâche", async () => {
     const attempt = (clientId: string) =>
       outcome(asUser(f.userA, (db) => addTask(db, proA1, { clientId })));
@@ -185,7 +185,7 @@ describe("migration 0018 : le client d'une tâche est de l'espace de la tâche",
   });
 });
 
-describe("migration 0018 : la catégorie d'une tâche est de l'espace de la tâche", () => {
+describe("migration 0019 : la catégorie d'une tâche est de l'espace de la tâche", () => {
   it("refuse une catégorie d'un autre espace (FK), accepte celle de l'espace de la tâche", async () => {
     const attempt = (categoryId: string) =>
       outcome(asUser(f.userA, (db) => addTask(db, proA1, { categoryId })));
@@ -252,7 +252,7 @@ describe("migration 0018 : la catégorie d'une tâche est de l'espace de la tâc
   });
 });
 
-describe("migration 0018 : une tâche liée ne peut pas quitter son espace", () => {
+describe("migration 0019 : une tâche liée ne peut pas quitter son espace", () => {
   // Tâche de départ posée dans la transaction (annulée), avec le lien voulu, puis l'UPDATE testé.
   const moveLinked = (link: Link, set: string, params: unknown[]) =>
     outcome(
@@ -345,8 +345,8 @@ describe("migration 0018 : une tâche liée ne peut pas quitter son espace", () 
   });
 });
 
-describe("migration 0018 : droits d'app_backend sur tasks", () => {
-  it("client_id et category_id ont INSERT et UPDATE ; la 0018 n'ajoute aucune autre colonne", async () => {
+describe("migration 0019 : droits d'app_backend sur tasks", () => {
+  it("client_id et category_id ont INSERT et UPDATE ; la 0019 n'ajoute aucune autre colonne", async () => {
     const result = await tagged(
       owner.query(
         `select
@@ -361,7 +361,7 @@ describe("migration 0018 : droits d'app_backend sur tasks", () => {
       ),
     );
 
-    // Colonnes de 0006 et 0008, plus les deux de 0018.
+    // Colonnes de 0006 et 0008, plus les deux de 0019.
     expect(result.rows).toEqual([
       {
         insert_columns: [
@@ -402,7 +402,7 @@ describe("migration 0018 : droits d'app_backend sur tasks", () => {
   });
 });
 
-describe("migration 0018 : rétrocompatibilité", () => {
+describe("migration 0019 : rétrocompatibilité", () => {
   it("l'ancien code (insertion sans client ni catégorie, avec ou sans espace) passe", async () => {
     const outcomes = {
       sansEspace: await outcome(asUser(f.userA, (db) => addTask(db, null))),

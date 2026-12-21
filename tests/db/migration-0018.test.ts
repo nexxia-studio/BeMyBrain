@@ -21,11 +21,11 @@ import {
   UNIQUE_VIOLATION,
 } from "../factories/refusal";
 
-// Migration 0017 (clients, catégories de tâches, unique de contexts), en app_backend, claims posés à la main,
+// Migration 0018 (clients, catégories de tâches, unique de contexts), en app_backend, claims posés à la main,
 // AUCUN filtre applicatif. Chaque transaction d'app_backend est annulée ; les lignes de départ, posées par le
 // propriétaire, partent avec deleteClientsFixture puis deleteCoreFixture.
 // Espaces du workspace A : `private` (contextA, Privé), proA1 (a un client), proA2 (a une catégorie), proA3
-// (vide). Ces tests exigent la migration 0017 : rouges en local (42P01, relation absente) tant qu'elle n'est
+// (vide). Ces tests exigent la migration 0018 : rouges en local (42P01, relation absente) tant qu'elle n'est
 // pas appliquée (jamais avant la fusion de sa PR, gotcha), verts sur la base éphémère de la CI.
 
 vi.setConfig({ testTimeout: 20_000 });
@@ -34,7 +34,7 @@ const ownerUrl = process.env.DATABASE_TEST_URL;
 const backendUrl = process.env.DATABASE_TEST_AUTHENTICATED_URL;
 if (!ownerUrl || !backendUrl) {
   throw new Error(
-    "tests/db/migration-0017.test.ts : DATABASE_TEST_URL et DATABASE_TEST_AUTHENTICATED_URL requises (branche Neon test). Voir .env.example.",
+    "tests/db/migration-0018.test.ts : DATABASE_TEST_URL et DATABASE_TEST_AUTHENTICATED_URL requises (branche Neon test). Voir .env.example.",
   );
 }
 
@@ -97,7 +97,7 @@ const addClient = (
 const addCategory = (db: PoolClient, contextId: string, name: string) =>
   db.query(INSERT_CATEGORY, [f.workspaceA, contextId, name]);
 
-describe("migration 0017 : un client vit dans un espace pro du même workspace", () => {
+describe("migration 0018 : un client vit dans un espace pro du même workspace", () => {
   it("refuse un client dans un espace Privé (FK), accepte le même dans un espace pro", async () => {
     const attempt = (contextId: string) =>
       outcome(asUser(f.userA, (db) => addClient(db, contextId, "Acme")));
@@ -164,7 +164,7 @@ describe("migration 0017 : un client vit dans un espace pro du même workspace",
   });
 });
 
-describe("migration 0017 : name_key", () => {
+describe("migration 0018 : name_key", () => {
   it("est calculée par la base : minuscules sans accents", async () => {
     const key = await asUser(f.userA, async (db) => {
       await addClient(db, proA1, "Éléonore");
@@ -207,7 +207,7 @@ describe("migration 0017 : name_key", () => {
   });
 });
 
-describe("migration 0017 : catégories, unique par espace", () => {
+describe("migration 0018 : catégories, unique par espace", () => {
   it("accepte SEO dans deux espaces du même workspace", async () => {
     const result = await asUser(f.userA, async (db) => {
       const first = await outcome(tagged(addCategory(db, proA1, "SEO")));
@@ -229,7 +229,7 @@ describe("migration 0017 : catégories, unique par espace", () => {
   });
 });
 
-describe("migration 0017 : droits d'app_backend par colonne", () => {
+describe("migration 0018 : droits d'app_backend par colonne", () => {
   it.each([
     ["clients", "delete from clients where id = $1", () => parentClientA],
     [
@@ -292,7 +292,7 @@ describe("migration 0017 : droits d'app_backend par colonne", () => {
   });
 });
 
-describe("migration 0017 : un espace qui a des clients ou des catégories", () => {
+describe("migration 0018 : un espace qui a des clients ou des catégories", () => {
   it("ne peut pas passer en Privé s'il a des clients (FK), un espace sans client le peut", async () => {
     const attempt = (contextId: string) =>
       outcome(
@@ -335,7 +335,7 @@ describe("migration 0017 : un espace qui a des clients ou des catégories", () =
   });
 });
 
-describe("migration 0017 : le catalogue Postgres", () => {
+describe("migration 0018 : le catalogue Postgres", () => {
   const TABLES = ["clients", "task_categories"];
 
   it.each(TABLES)("la RLS est activée sur %s", async (table) => {
