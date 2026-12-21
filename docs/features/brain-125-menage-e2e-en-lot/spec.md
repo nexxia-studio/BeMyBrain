@@ -51,6 +51,9 @@ Cause établie (non rediagnostiquée) : une navigation et un clic par tâche, ju
 6. **Fichier à part, `e2e/task-cleanup.ts`** : testable par Vitest sans charger Playwright.
 7. **Requête du balayage dans `e2e/`, pas dans `src/modules/tasks/queries.ts`** : écart à la règle 5 de la constitution, assumé, car aucun code produit n'est ajouté pour les tests. RLS active et filtre `workspace_id` présents.
 8. **Attente d'un verrou bornée** : 5 s, puis 0,1 s par tâche après un premier verrou refusé. Sans borne, une transaction de l'app restée en vol ferait tomber la fixture sans liste des restes.
+9. **Inventaire des pools (`tests/db/pool-inventory.test.ts`)** : `e2e/task-cleanup.ts` ajouté par son chemin exact aux fichiers qui peuvent appeler `createPool`. Conséquence directe de la décision : le ménage ouvre sa propre connexion.
+10. **`e2e/` interdit d'import depuis `src/`** (eslint) : ce dossier sait maintenant écrire en base.
+11. **`scripts/neon-host.mjs` non modifié** : l'audit y a trouvé un défaut (hôte encodé non décodé), fermé ici pour le ménage seulement. Le fichier est partagé avec l'app et les migrations : à traiter à part.
 
 ## Limites connues
 - Des e2e lancés contre une preview (`E2E_BASE_URL` en https) avec le `.env` de `dev` : le ménage est refusé (session d'une autre branche) et le test échoue. Ce mode n'est pas utilisé, faute de compte e2e sur les previews.

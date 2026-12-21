@@ -29,8 +29,8 @@ export const PREFIX = "KBe2e";
  * propre délai. Dans un `afterEach`, il puiserait dans le délai du test (60 s en CI) : un test long ou arrêté par
  * le délai n'avait plus de temps pour sa corbeille (BRAIN-102, « Tâches non mises à la corbeille »). Mêmes garanties
  * qu'un `afterEach` : joué après un succès, un échec ou un délai dépassé. Le ménage se fait en base, en un lot
- * (`task-cleanup.ts`) : son délai ne dépend plus du nombre de tâches. Mesure :
- * docs/features/brain-125-menage-e2e-en-lot/qa-report.md.
+ * (`task-cleanup.ts`) : environ 0,1 s par tâche en local (24 tâches : 2,6 s), 5 fois plus en CI au pire. 30 s
+ * couvrent le plus gros lot (`fillUnstartedUntil`). Mesures : docs/features/brain-125-menage-e2e-en-lot/qa-report.md.
  */
 export const test = base.extend<{ tidy: void }>({
   tidy: [
