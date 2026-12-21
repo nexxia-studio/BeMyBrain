@@ -373,6 +373,43 @@ describe("migration 0018 : le catalogue Postgres", () => {
     },
   );
 
+  it.each(TABLES)(
+    "les policies de %s ne visent que le rôle app_backend",
+    async (table) => {
+      const result = await tagged(
+        owner.query(
+          `select policyname, roles::text[] as roles from pg_policies
+           where schemaname = 'public' and tablename = $1`,
+          [table],
+        ),
+      );
+
+      expect(result.rows).toHaveLength(3);
+      for (const row of result.rows) {
+        expect(row.roles).toEqual(["app_backend"]);
+      }
+    },
+  );
+
+  it.each(TABLES)(
+    "app_guest n'a aucun droit, ni de table ni de colonne, sur %s",
+    async (table) => {
+      const result = await tagged(
+        owner.query(
+          `select has_table_privilege('app_guest', ('public.' || $1)::regclass,
+                    'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER') as table_privilege,
+                  has_any_column_privilege('app_guest', ('public.' || $1)::regclass,
+                    'SELECT, INSERT, UPDATE, REFERENCES') as column_privilege`,
+          [table],
+        ),
+      );
+
+      expect(result.rows).toEqual([
+        { table_privilege: false, column_privilege: false },
+      ]);
+    },
+  );
+
   it.each(TABLES)("name_key de %s est une colonne générée", async (table) => {
     const result = await tagged(
       owner.query(

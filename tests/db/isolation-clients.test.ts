@@ -219,4 +219,17 @@ describe("isolation des clients et des catégories : écriture croisée", () => 
 
     expect(result).toBe(GRANT_REFUSAL);
   });
+
+  it("l'utilisateur de B ne déplace pas une catégorie de B vers A (aucun droit sur workspace_id)", async () => {
+    const result = await outcome(
+      asUser(f.userB, (db) =>
+        db.query("update task_categories set workspace_id = $1 where id = $2", [
+          f.workspaceA,
+          categoryB,
+        ]),
+      ),
+    );
+
+    expect(result).toBe(GRANT_REFUSAL);
+  });
 });
