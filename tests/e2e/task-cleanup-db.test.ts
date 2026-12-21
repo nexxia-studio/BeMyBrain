@@ -25,7 +25,7 @@ import {
   insertCoreFixture,
   newCoreFixture,
 } from "../factories/core";
-import { errorTag, rejectionTag } from "../factories/error-tag";
+import { errorTag } from "../factories/error-tag";
 import {
   insertTasks,
   insertTasksFixture,
@@ -89,6 +89,31 @@ async function activeAmong(ids: string[]): Promise<string[]> {
   return rows.map((row) => row.id);
 }
 
+/** Exécute `fn` pendant qu'une autre connexion tient le verrou pris par `lock`, dans une transaction ouverte. */
+async function whileHeld<T>(
+  lock: string,
+  params: string[],
+  fn: () => Promise<T>,
+): Promise<T> {
+  const holder = createOwnerPool(ownerUrl!);
+  try {
+    const client = await holder.connect();
+    try {
+      await client.query("begin");
+      await client.query(lock, params);
+      return await fn();
+    } finally {
+      await client.query("rollback").catch(() => undefined);
+      client.release(true);
+    }
+  } catch (error) {
+    // `client.query` rend l'erreur brute du pilote : étiquette seulement.
+    throw new Error(`Verrou de test en échec (${errorTag(error)}).`);
+  } finally {
+    await holder.end();
+  }
+}
+
 const trash = (ids: string[]) =>
   db.asUser(f.userA, (tx) => trashAll(f.workspaceA, ids, tx));
 
@@ -135,30 +160,40 @@ describe("mise à la corbeille en un lot", () => {
 
   it("poursuit après une erreur SQL sur une tâche et liste celle qui reste", async () => {
     const ids = await addToA([task("Avant"), task("Tenue"), task("Après")]);
-    // Ligne verrouillée par une autre connexion : le verrou de la tâche échoue (55P03) au bout d'une seconde.
-    const holder = createOwnerPool(ownerUrl);
-    const client = await holder.connect();
-    let result: Awaited<ReturnType<typeof trash>>;
-    try {
-      await client.query("begin");
-      await client.query("select 1 from tasks where id = $1 for update", [
-        ids[1],
-      ]);
 
-      result = await db.asUser(f.userA, async (tx) => {
-        await tx.execute("set local lock_timeout = '1s'");
-        return trashAll(f.workspaceA, ids, tx);
-      });
-    } finally {
-      await client.query("rollback").catch(() => undefined);
-      client.release(true);
-      await holder.end();
-    }
+    // Ligne tenue par une autre connexion : le verrou de la tâche échoue (55P03) au bout du délai du ménage.
+    const result = await whileHeld(
+      "select 1 from tasks where id = $1 for update",
+      [ids[1]],
+      () => trash(ids),
+    );
 
     expect(result.failed).toEqual([ids[1]]);
     expect(errorTag(result.cause)).toBe("55P03");
     expect(result.cause?.message).toBe("Erreur de base de données");
     expect(await activeAmong(ids)).toEqual([ids[1]]);
+  });
+
+  it("rend la main vite quand le verrou d'ordre du workspace est tenu, et liste tout le lot", async () => {
+    const ids = await addToA([1, 2, 3, 4, 5].map((n) => task(`Bloquée ${n}`)));
+    let elapsed = 0;
+
+    // Même nom que lockBoardOrder (src/modules/tasks/mutations.ts) : chaque tâche du lot l'attend.
+    const result = await whileHeld(
+      "select pg_advisory_xact_lock(hashtextextended($1, 0))",
+      [`tasks.sort_key:${f.workspaceA}`],
+      async () => {
+        const start = Date.now();
+        const outcome = await trash(ids);
+        elapsed = Date.now() - start;
+        return outcome;
+      },
+    );
+
+    expect(result.failed).toEqual(ids);
+    expect(errorTag(result.cause)).toBe("55P03");
+    // Sans le délai raccourci après le premier échec : cinq attentes de 5 s.
+    expect(elapsed).toBeLessThan(15_000);
   });
 });
 
@@ -237,12 +272,12 @@ describe("connexion du compte e2e", () => {
     }),
   } as unknown as Page;
 
-  async function signedInAs(email: string) {
+  async function signedInAs(email: string, userId = f.userA) {
     const { publicKey, privateKey } = await generateKeyPair("EdDSA");
     const jwk = { ...(await exportJWK(publicKey)), alg: "EdDSA", kid: "test" };
     const token = await new SignJWT({ email })
       .setProtectedHeader({ alg: "EdDSA", kid: "test" })
-      .setSubject(f.userA)
+      .setSubject(userId)
       .setIssuer(ORIGIN)
       .setAudience(ORIGIN)
       .setExpirationTime("5m")
@@ -280,13 +315,30 @@ describe("connexion du compte e2e", () => {
     expect(await activeAmong([id])).toEqual([]);
   });
 
+  /** Message du refus, ou « resolved ». */
+  const refusalOf = (promise: Promise<unknown>) =>
+    promise.then(
+      () => "resolved",
+      (error: unknown) => (error as Error).message,
+    );
+
   it("n'ouvre rien pour un autre compte que le compte e2e", async () => {
     await signedInAs("antoine@example.test");
     const work = vi.fn(async () => undefined);
 
-    const tag = await rejectionTag(withE2eAccount(page, work));
+    const message = await refusalOf(withE2eAccount(page, work));
 
-    expect(tag).toBe("Error");
+    expect(message).toContain("E2E_USER_EMAIL");
+    expect(work).not.toHaveBeenCalled();
+  });
+
+  it("dit que le compte n'a pas de workspace", async () => {
+    await signedInAs(EMAIL, randomUUID());
+    const work = vi.fn(async () => undefined);
+
+    const message = await refusalOf(withE2eAccount(page, work));
+
+    expect(message).toBe("Compte e2e sans workspace.");
     expect(work).not.toHaveBeenCalled();
   });
 });

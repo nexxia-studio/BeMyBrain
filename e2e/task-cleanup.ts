@@ -29,8 +29,18 @@ import { moveTaskToTrash } from "../src/modules/tasks/mutations";
 const PRODUCTION_ENDPOINT = "ep-autumn-cloud";
 const AUTH_COOKIE_PREFIX = "__Secure-neon-auth";
 const TOKEN_TIMEOUT_MS = 10_000;
+// Une transaction de l'app restée en vol peut tenir le verrou d'ordre ou une ligne : sans borne, le ménage
+// attendrait jusqu'au délai de la fixture, sans liste des restes. Après un premier échec, attente raccourcie :
+// le verrou d'ordre est commun au workspace, chaque tâche du lot l'attendrait à son tour.
+const LOCK_TIMEOUT_MS = 5_000;
+const LOCK_TIMEOUT_AFTER_FAILURE_MS = 100;
+const LOCK_NOT_AVAILABLE = "55P03";
 
 type Source = Record<string, string | undefined>;
+
+/** Réglage local à la transaction. Hors point de sauvegarde : un ROLLBACK TO l'effacerait. */
+const setLockTimeout = (ms: number, tx: UserTx) =>
+  tx.execute(sql`select set_config('lock_timeout', ${String(ms)}, true)`);
 
 const endpointOf = (host: string) => host.split(".")[0];
 
@@ -140,12 +150,15 @@ export async function withE2eAccount<T>(
       evictIdle: pool.evictIdle,
       poolName: "app_backend",
     });
-    return await withUserDb(token, async (tx, { userId }) => {
+    // Marqueur plutôt qu'une erreur : withUserDb masquerait son message.
+    const noWorkspace = Symbol();
+    const result = await withUserDb(token, async (tx, { userId }) => {
       // Même choix de workspace que l'app (session) : rien de nouveau sur « un utilisateur, un workspace ».
       const workspace = await getWorkspaceForUser(userId, tx);
-      if (!workspace) throw new Error("Compte e2e sans workspace.");
-      return fn(tx, workspace.id);
+      return workspace ? fn(tx, workspace.id) : noWorkspace;
     });
+    if (result === noWorkspace) throw new Error("Compte e2e sans workspace.");
+    return result;
   } finally {
     await pool.end();
   }
@@ -163,6 +176,7 @@ export async function trashAll(
 ): Promise<{ failed: string[]; cause?: Error }> {
   const failed: string[] = [];
   let cause: Error | undefined;
+  await setLockTimeout(LOCK_TIMEOUT_MS, tx);
   for (const id of new Set(ids)) {
     try {
       await tx.transaction((savepoint) =>
@@ -175,6 +189,9 @@ export async function trashAll(
           ? error
           : new DatabaseError(sqlStateOf(error));
       failed.push(id);
+      if (sqlStateOf(error) === LOCK_NOT_AVAILABLE) {
+        await setLockTimeout(LOCK_TIMEOUT_AFTER_FAILURE_MS, tx);
+      }
     }
   }
   return { failed, ...(cause && { cause }) };
