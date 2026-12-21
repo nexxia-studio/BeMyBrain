@@ -3,11 +3,14 @@ import { createTranslator } from "next-intl";
 
 import fr from "../messages/fr.json";
 import { getUserTimeZone, todayIn } from "../src/modules/core/time-zone";
+import type { UserTx } from "../src/db/user-db";
+import { findActiveTasks, trashAll, withE2eAccount } from "./task-cleanup";
 
 // Aides des parcours de la to-do (spec todo-unifiee, scénarios 1 à 7), interface en français.
 // Données isolées par test : chaque titre porte un suffixe unique, aucun parcours ne dépend d'un autre ni de
 // l'ordre. Aucune suppression définitive n'existe : ce qu'un parcours crée est mis à la corbeille à la fin
-// (`trashTasks`), pour que les listes et la tuile « Aujourd'hui » du compte e2e partagé restent courtes.
+// (`trashTasks`, en base et en un lot : `task-cleanup.ts`), pour que les listes et la tuile « Aujourd'hui » du
+// compte e2e partagé restent courtes.
 
 export const t = createTranslator({ locale: "fr", messages: fr });
 
@@ -192,36 +195,43 @@ export function detailDialog(page: Page): Locator {
 }
 
 /**
- * Met chaque tâche à la corbeille par son détail (adresse directe) ; une tâche déjà à la corbeille (page 404)
- * est ignorée. Appelé en fin de parcours, même après un échec.
- * La page 404 arrive en HTTP 200 (rendu en flux, le layout part avant `notFound()`) : on lit la page, pas le
- * statut.
+ * Un lot : une connexion, une transaction (`withE2eAccount`), les tâches rendues par `pick` mises à la corbeille.
+ * Lève en listant celles qui restent. Si le lot entier échoue, ce sont toutes celles connues (`asked`, puis le
+ * résultat de `pick`) ; aucune connue, l'erreur passe telle quelle. Renvoie le nombre de tâches traitées.
+ */
+async function trashBatch(
+  page: Page,
+  pick: (tx: UserTx, workspaceId: string) => Promise<readonly string[]>,
+  asked: readonly string[] = [],
+): Promise<number> {
+  let ids = asked;
+  const left = (rest: readonly string[], cause: unknown) =>
+    new Error(`Tâches non mises à la corbeille : ${rest.join(", ")}`, {
+      cause,
+    });
+  let result;
+  try {
+    result = await withE2eAccount(page, async (tx, workspaceId) => {
+      ids = await pick(tx, workspaceId);
+      return trashAll(workspaceId, ids, tx);
+    });
+  } catch (error) {
+    if (ids.length === 0) throw error;
+    throw left(ids, error);
+  }
+  if (result.failed.length > 0) throw left(result.failed, result.cause);
+  return ids.length;
+}
+
+/**
+ * Met chaque tâche à la corbeille, sous-tâches comprises, directement en base pour le compte e2e (session du
+ * navigateur de test requise, aucune navigation) ; une tâche inconnue ou déjà à la corbeille est ignorée.
+ * Appelé en fin de parcours, même après un échec.
  */
 export async function trashTasks(page: Page, ids: readonly string[]) {
-  const failed: string[] = [];
-  let firstCause: unknown;
-  // Un échec sur une tâche ne laisse pas les suivantes dans le compte : on les traite toutes, puis on le dit.
-  for (const id of new Set(ids)) {
-    try {
-      await page.goto(`/tasks/${id}`);
-      const detail = detailDialog(page);
-      const missing = page.getByRole("heading", { level: 1, name: "404" });
-      await expect(detail.or(missing)).toBeVisible();
-      if (await missing.isVisible()) continue;
-      await detail
-        .getByRole("button", { name: fr.tasks.detail.trash, exact: true })
-        .click();
-      await expect(page.getByText(fr.tasks.detail.trashed)).toBeVisible();
-    } catch (error) {
-      firstCause ??= error;
-      failed.push(id);
-    }
-  }
-  if (failed.length > 0) {
-    throw new Error(`Tâches non mises à la corbeille : ${failed.join(", ")}`, {
-      cause: firstCause,
-    });
-  }
+  const asked = [...new Set(ids)];
+  if (asked.length === 0) return;
+  await trashBatch(page, async () => asked, asked);
 }
 
 /**
@@ -354,31 +364,16 @@ export async function addSubtask(
 
 /**
  * Restes d'un parcours interrompu : toute tâche active dont le titre commence par `prefix`, des deux côtés,
- * terminées et annulées comprises, est mise à la corbeille (si `contains` est donné, seulement celles dont le titre
- * contient aussi ce texte : alphanumérique, jamais un motif). Renvoie le nombre de tâches trouvées.
+ * terminées, annulées et sous-tâches sans échéance comprises, est mise à la corbeille (si `contains` est donné,
+ * seulement celles dont le titre contient aussi ce texte ; du texte, jamais un motif). Cherche en base, sans
+ * naviguer. Renvoie le nombre de tâches trouvées.
  */
 export async function sweepTasks(
   page: Page,
   prefix: string,
   contains = "",
 ): Promise<number> {
-  const found = new Set<string>();
-  for (const side of ["private", "pro"] as const) {
-    await setBoardPreferences(page, { view: "list", side });
-    await page.goto("/tasks?completed=1");
-    await expect(
-      page.getByRole("heading", { level: 1, name: fr.tasks.list.title }),
-    ).toBeVisible();
-    await page.waitForLoadState("networkidle");
-    const links = page.getByRole("link", {
-      name: new RegExp(`^${prefix} .*${contains}`),
-    });
-    for (const href of await links.evaluateAll((all) =>
-      all.map((link) => link.getAttribute("href")),
-    )) {
-      found.add(idFromHref(href));
-    }
-  }
-  await trashTasks(page, [...found]);
-  return found.size;
+  return trashBatch(page, (tx, workspaceId) =>
+    findActiveTasks(workspaceId, { prefix, contains }, tx),
+  );
 }

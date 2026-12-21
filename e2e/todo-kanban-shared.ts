@@ -28,7 +28,9 @@ export const PREFIX = "KBe2e";
  * `test` du tableau : le ménage de fin de test (`cleanUp`) est le démontage d'une fixture automatique, qui a son
  * propre délai. Dans un `afterEach`, il puiserait dans le délai du test (60 s en CI) : un test long ou arrêté par
  * le délai n'avait plus de temps pour sa corbeille (BRAIN-102, « Tâches non mises à la corbeille »). Mêmes garanties
- * qu'un `afterEach` : joué après un succès, un échec ou un délai dépassé.
+ * qu'un `afterEach` : joué après un succès, un échec ou un délai dépassé. Le ménage se fait en base, en un lot
+ * (`task-cleanup.ts`) : son délai ne dépend plus du nombre de tâches. Mesure :
+ * docs/features/brain-125-menage-e2e-en-lot/qa-report.md.
  */
 export const test = base.extend<{ tidy: void }>({
   tidy: [
@@ -37,7 +39,7 @@ export const test = base.extend<{ tidy: void }>({
       await use();
       await cleanUp(page, context);
     },
-    { auto: true, timeout: 120_000 },
+    { auto: true, timeout: 30_000 },
   ],
 });
 export const STATUS = fr.tasks.detail.status;
@@ -95,8 +97,6 @@ export function beginTest(): void {
  * que le test a créé (identifiants notés ET créés par l'ajout rapide sans avoir été notés). Un test en échec balaye
  * en plus tout ce qui porte sa marque : un identifiant jamais rendu à `created` (échec en plein ajout) ne reste pas
  * dans le compte e2e. Le ménage qui échoue lève, après avoir tenté le balayage.
- * Limite connue : le balayage lit la vue Liste, qui cache les sous-tâches sans échéance ; une sous-tâche créée mais
- * jamais notée (échec de `addSubtask` après la création) n'y est pas rattrapée.
  */
 export async function cleanUp(
   page: Page,
@@ -555,7 +555,8 @@ export async function keyUnstartedColumn(page: Page): Promise<void> {
 /**
  * Précondition des mesures de hauteur : crée des cartes dans « À faire » jusqu'à ce que `enough` soit vrai
  * (au plus `max`). Les colonnes sont étirées à la plus haute ; un compte e2e neuf a une colonne de deux cartes.
- * Le résultat est vérifié, pas supposé. Beaucoup d'ajouts et de mises à la corbeille : délai triplé.
+ * Le résultat est vérifié, pas supposé. Beaucoup d'ajouts : délai du test triplé (la corbeille de fin de test, en
+ * un lot, n'y compte pas).
  */
 export async function fillUnstartedUntil(
   page: Page,
