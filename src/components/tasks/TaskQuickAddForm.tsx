@@ -9,12 +9,14 @@
 // Pendant l'appel : bouton désactivé (« Ajout… »), titre en lecture seule (le focus et le clavier restent),
 // pastilles désactivées. Succès : titre, date, tags et catégorie vidés, espace et client gardés (rafale pour un
 // même client), focus au titre, « Tâche ajoutée » + « Ouvrir ». Échec : saisie conservée, message (code traduit, sinon générique).
+// Syntaxe `@client` / `#catégorie` dans le titre (spec todo-pro) : `useQuickSyntax`, menu `QuickSyntaxMenu`,
+// puces `TokenChips` en tête du champ ; un jeton désarmé est souligné en pointillé par un calque sous la saisie.
 // Validation : titre non vide côté client seulement (zod interdit dans le bundle client, CSP) ; le schéma du
 // serveur (`createTaskInputSchema`) tranche.
 import { motion } from "motion/react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { useId, useState, useTransition } from "react";
+import { useId, useLayoutEffect, useRef, useState, useTransition } from "react";
 
 import { runAppAction } from "@/app/(app)/tasks/actions";
 import type { TaskErrorCode } from "@/modules/tasks/errors";
@@ -35,6 +37,7 @@ import {
   loadQuickAddClients,
 } from "./load-quick-add-refs";
 import { loadWorkspaceTags } from "./load-workspace-tags";
+import { QuickSyntaxMenu, syntaxOptionId } from "./QuickSyntaxMenu";
 import {
   afterAdd,
   type Change,
@@ -46,6 +49,8 @@ import {
   withContext,
 } from "./quick-add-refs";
 import { TagsChip } from "./TagsChip";
+import { TokenChips } from "./TokenChips";
+import { useQuickSyntax } from "./use-quick-syntax";
 
 type Status =
   | { kind: "idle" }
@@ -72,7 +77,6 @@ export function TaskQuickAddForm({
   const t = useTranslations("tasks");
   const titleId = useId();
   const [pending, startTransition] = useTransition();
-  const [title, setTitle] = useState("");
   const [draft, setDraft] = useState<Draft>({
     side: scope.side,
     contextId: scope.contextId,
@@ -86,6 +90,8 @@ export function TaskQuickAddForm({
   // Remonte les pastilles Date et Tags après un succès : sans champ d'heure ouvert, tags relus (ceux créés
   // par l'ajout précédent existent désormais en base).
   const [round, setRound] = useState(0);
+  // Remonte les pastilles Client et Catégorie après une création faite par la syntaxe.
+  const [refsRound, setRefsRound] = useState(0);
 
   // Espaces proposés : ceux du côté de la tâche (un client ou une catégorie la passe côté Pro).
   const proSpaces =
@@ -100,16 +106,38 @@ export function TaskQuickAddForm({
     setDraft(change.draft);
     setNotices(change.notices);
   }
+  const syntax = useQuickSyntax({
+    draft,
+    onChange: apply,
+    proSpaces,
+    inputRef: initialFocusRef,
+    busy: pending,
+    onCreated: () => setRefsRound((n) => n + 1),
+  });
+  const title = syntax.text;
+  const locked = pending || syntax.creating;
   const empty = title.trim() === "";
+  // Calque du soulignement : même défilement horizontal que le champ.
+  const mirror = useRef<HTMLSpanElement>(null);
+  function syncMirror() {
+    if (mirror.current && initialFocusRef.current) {
+      mirror.current.scrollLeft = initialFocusRef.current.scrollLeft;
+    }
+  }
+  useLayoutEffect(syncMirror);
 
   function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (empty || pending) return;
+    if (empty || locked) return;
+    const resolved = syntax.resolveForSubmit();
+    // Jetons seuls (« @gemology ») : les puces sont posées, il reste le titre à saisir.
+    if (resolved === null || resolved.title === "") return;
+    const { draft } = resolved;
     // Le client fixe lui-même l'espace (le registre refuse un espace différent) : `context` seulement sans client.
     const spaceName =
       draft.contextId === null ? undefined : spaceNames.get(draft.contextId);
     const params = {
-      title,
+      title: resolved.title,
       side: draft.side,
       ...(draft.client === null && spaceName && { context: spaceName }),
       ...(draft.client && { client: draft.client.name }),
@@ -119,13 +147,12 @@ export function TaskQuickAddForm({
       ...(tags.length > 0 && { tags }),
     };
     setStatus({ kind: "idle" });
-    setNotices([]);
     startTransition(async () => {
       const outcome = await settleAction(() =>
         runAppAction("tasks.create", params),
       );
       if (outcome.ok && outcome.value.ok) {
-        setTitle("");
+        syntax.reset();
         setDue(NO_DUE);
         setTags([]);
         setDraft(afterAdd(draft));
@@ -148,18 +175,72 @@ export function TaskQuickAddForm({
         <label htmlFor={titleId} className="text-small font-medium">
           {t("quickAdd.title")}
         </label>
-        <input
-          id={titleId}
-          ref={initialFocusRef}
-          type="text"
-          value={title}
-          readOnly={pending}
-          maxLength={TASK_TITLE_MAX}
-          autoComplete="off"
-          enterKeyHint="done"
-          onChange={(event) => setTitle(event.target.value)}
-          className="min-h-11 w-full rounded-lg border border-input bg-row px-3 text-base text-foreground"
-        />
+        <div onKeyDown={syntax.onEscape} className="flex flex-col gap-1.5">
+          <div className="flex min-h-11 w-full flex-wrap items-center gap-x-2 rounded-lg border border-input bg-row px-3 focus-within:border-ring">
+            <TokenChips
+              client={draft.client?.name ?? null}
+              category={draft.category?.name ?? null}
+              onRemoveClient={() => apply(withClient(draft, null))}
+              onRemoveCategory={() => apply(withCategory(draft, null))}
+              disabled={locked}
+            />
+            <span className="relative min-w-32 flex-1">
+              {syntax.disarmed.length > 0 && (
+                <span
+                  ref={mirror}
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 flex items-center overflow-hidden text-base whitespace-pre text-transparent"
+                >
+                  {syntax.disarmed.map((token, index) => (
+                    <span key={token.start}>
+                      {title.slice(
+                        syntax.disarmed[index - 1]?.end ?? 0,
+                        token.start,
+                      )}
+                      <span
+                        data-testid="disarmed-token"
+                        className="underline decoration-muted-foreground decoration-dashed underline-offset-4"
+                      >
+                        {token.raw}
+                      </span>
+                    </span>
+                  ))}
+                  <span>{title.slice(syntax.disarmed.at(-1)!.end)}</span>
+                </span>
+              )}
+              <input
+                id={titleId}
+                ref={initialFocusRef}
+                type="text"
+                value={title}
+                readOnly={locked}
+                maxLength={TASK_TITLE_MAX}
+                autoComplete="off"
+                enterKeyHint="done"
+                aria-controls={syntax.menu.label ? syntax.menu.id : undefined}
+                aria-activedescendant={
+                  syntax.menu.activeKey && !syntax.menu.step
+                    ? syntaxOptionId(syntax.menu.id, syntax.menu.activeKey)
+                    : undefined
+                }
+                onChange={(event) =>
+                  syntax.change(
+                    event.target.value,
+                    event.target.selectionStart ?? event.target.value.length,
+                  )
+                }
+                onSelect={(event) => {
+                  syntax.select(event.currentTarget.selectionStart ?? 0);
+                  syncMirror();
+                }}
+                onScroll={syncMirror}
+                onKeyDown={syntax.onKeyDown}
+                className="relative min-h-11 w-full bg-transparent text-base text-foreground outline-none"
+              />
+            </span>
+          </div>
+          <QuickSyntaxMenu menu={syntax.menu} />
+        </div>
       </div>
 
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
@@ -169,14 +250,15 @@ export function TaskQuickAddForm({
               contexts={spaceOptions}
               value={context?.id ?? null}
               onChange={(contextId) => apply(withContext(draft, contextId))}
-              disabled={pending}
+              disabled={locked}
               emptyLabel="label"
             />
           )}
           <ClientChip
+            key={`client-${refsRound}`}
             value={draft.client}
             onChange={(client) => apply(withClient(draft, client))}
-            disabled={pending}
+            disabled={locked}
             emptyLabel="label"
             loadClients={loadQuickAddClients}
             createClient={createQuickAddClient}
@@ -184,9 +266,10 @@ export function TaskQuickAddForm({
             spaceId={effectiveSpaceId(draft)}
           />
           <CategoryChip
+            key={`category-${refsRound}`}
             value={draft.category}
             onChange={(category) => apply(withCategory(draft, category))}
-            disabled={pending}
+            disabled={locked}
             emptyLabel="label"
             loadCategories={loadQuickAddCategories}
             createCategory={createQuickAddCategory}
@@ -198,7 +281,7 @@ export function TaskQuickAddForm({
             today={todayIn(getUserTimeZone(), new Date())}
             value={due}
             onChange={setDue}
-            disabled={pending}
+            disabled={locked}
             emptyLabel="label"
           />
           <TagsChip
@@ -206,14 +289,14 @@ export function TaskQuickAddForm({
             key={`tags-${round}`}
             value={tags}
             onChange={setTags}
-            disabled={pending}
+            disabled={locked}
             emptyLabel="label"
           />
         </div>
         <motion.button
           type="submit"
-          disabled={empty || pending}
-          whileTap={empty || pending ? undefined : { scale: 0.97 }}
+          disabled={empty || locked}
+          whileTap={empty || locked ? undefined : { scale: 0.97 }}
           transition={{ duration: 0.1, ease: "easeOut" }}
           className="flex min-h-11 shrink-0 items-center justify-center rounded-lg bg-primary px-5 text-body font-semibold text-primary-foreground hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60 lg:rounded-full"
         >

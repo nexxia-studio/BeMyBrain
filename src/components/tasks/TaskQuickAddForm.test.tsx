@@ -677,3 +677,412 @@ describe("ajout rapide : client et catégorie", () => {
     );
   });
 });
+
+// Syntaxe `@client` et `#catégorie` (spec todo-pro, « Syntaxe de saisie »).
+describe("ajout rapide : syntaxe @ et #", () => {
+  const client = (
+    id: string,
+    name: string,
+    space: typeof NEXXIA | typeof TRUSTUP = NEXXIA,
+    parent: { id: string; name: string } | null = null,
+  ) => ({
+    id,
+    name,
+    contextId: space.id,
+    context: space.name,
+    parentId: parent?.id ?? null,
+    parentName: parent?.name ?? null,
+  });
+  const CLIENTS = [
+    client("c1", "Gemology"),
+    client("c2", "Ouate", TRUSTUP),
+    client("c3", "Ouate France", TRUSTUP),
+    client("c4", "HElo"),
+    client("c5", "Lumen Bio", NEXXIA, { id: "c4", name: "HElo" }),
+  ];
+  const CATEGORIES = [
+    { id: "k1", name: "SEO", contextId: TRUSTUP.id, context: "Trustup" },
+    { id: "k2", name: "SEO", contextId: NEXXIA.id, context: "Nexxia" },
+  ];
+  const PRIVATE_SCOPE: QuickAddScope = {
+    side: "private",
+    contexts: [],
+    contextId: null,
+    proContexts: [TRUSTUP, NEXXIA],
+  };
+
+  beforeEach(() => {
+    runAppAction.mockImplementation(async (name: string) => {
+      if (name === "clients.list") return { ok: true, result: CLIENTS };
+      if (name === "clients.listRecent") return { ok: true, result: [] };
+      if (name === "tasks.listCategories")
+        return { ok: true, result: CATEGORIES };
+      if (name === "tasks.listTags") return { ok: true, result: [] };
+      return { ok: true, result: { id: TASK_ID } };
+    });
+  });
+
+  const input = () => title() as HTMLInputElement;
+  const option = (name: string | RegExp) =>
+    screen.findByRole("option", { name });
+  const message = () =>
+    screen.queryByTestId("quick-syntax-message")?.textContent ?? "";
+  const notice = () => screen.getByTestId("quick-add-notice").textContent;
+  const press = (key: string) => fireEvent.keyDown(input(), { key });
+  /** Entrée dans le titre : le navigateur envoie le formulaire si la touche n'est pas prise. */
+  function enter() {
+    if (fireEvent.keyDown(input(), { key: "Enter" })) fireEvent.submit(form());
+  }
+  const clientToken = (name: string) =>
+    screen.queryByRole("button", { name: `Retirer le client ${name}` });
+  const categoryToken = (name: string) =>
+    screen.queryByRole("button", { name: `Retirer la catégorie ${name}` });
+  const created = () =>
+    runAppAction.mock.calls.filter(([name]) => name === "tasks.create");
+  /** Listes lues (déclenchées par le premier jeton). */
+  async function loaded() {
+    await act(async () => {});
+  }
+
+  it("« @gem », Entrée → puce Gemology, jeton retiré du titre, tâche côté Pro", async () => {
+    renderForm(PRIVATE_SCOPE);
+    input().focus();
+    typeTitle("Corriger @gem");
+    await option("Gemology");
+
+    enter();
+
+    expect(clientToken("Gemology")).toBeTruthy();
+    expect(input().value.trim()).toBe("Corriger");
+    expect(created()).toHaveLength(0);
+    expect(document.activeElement).toBe(input());
+    expect(notice()).toBe("Tâche côté Pro · Nexxia");
+    expect(screen.queryByRole("listbox")).toBeNull();
+  });
+
+  it("correspondance exacte unique suivie d'une espace → puce sans passer par le menu", async () => {
+    renderForm();
+    typeTitle("@gemology");
+    await option("Gemology");
+
+    typeTitle("@gemology ");
+
+    expect(clientToken("Gemology")).toBeTruthy();
+    expect(input().value).toBe("");
+  });
+
+  it("« @ouate » + espace : pas de résolution, menu gardé sur Ouate, Entrée le choisit", async () => {
+    renderForm();
+    typeTitle("@ouate");
+    await option("Ouate");
+
+    typeTitle("@ouate ");
+
+    expect(clientToken("Ouate")).toBeNull();
+    expect(
+      screen
+        .getByRole("option", { name: "Ouate" })
+        .getAttribute("aria-selected"),
+    ).toBe("true");
+    enter();
+    expect(clientToken("Ouate")).toBeTruthy();
+  });
+
+  it("parent puis marques : « HElo · 1 marque », « Lumen Bio · HElo »", async () => {
+    renderForm();
+    typeTitle("@helo");
+
+    await option("HElo · 1 marque");
+    expect(
+      screen
+        .getAllByRole("option")
+        .slice(0, 2)
+        .map((row) => row.textContent),
+    ).toEqual(["HElo · 1 marque", "Lumen Bio · HElo"]);
+  });
+
+  it("flèches : la surbrillance descend, Entrée choisit la ligne", async () => {
+    renderForm();
+    typeTitle("@ouate");
+    await option("Ouate France");
+
+    press("ArrowDown");
+    enter();
+
+    expect(clientToken("Ouate France")).toBeTruthy();
+  });
+
+  it("« Créer » n'est jamais actif par défaut", async () => {
+    renderForm();
+    typeTitle("@gemolgy");
+
+    const create = await option("Créer le client « Gemolgy »");
+
+    expect(create.getAttribute("aria-selected")).toBe("false");
+    expect(input().getAttribute("aria-activedescendant")).toBeNull();
+    expect(screen.getByText("Aucun client « gemolgy »")).toBeTruthy();
+  });
+
+  it("« @gemolgy Test » puis Entrée → non créée, message ; Échap puis Entrée → créée avec le texte", async () => {
+    renderForm();
+    typeTitle("@gemolgy Test");
+    await loaded();
+
+    enter();
+
+    expect(message()).toBe(
+      "Choisis un client ou appuie sur Échap pour garder « @gemolgy » dans le titre.",
+    );
+    expect(created()).toHaveLength(0);
+    await option("Créer le client « Gemolgy »");
+
+    press("Escape");
+
+    expect(message()).toBe("");
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(screen.getByTestId("disarmed-token").textContent).toBe("@gemolgy");
+    enter();
+    await waitFor(() =>
+      expect(createParams()).toMatchObject({ title: "@gemolgy Test" }),
+    );
+    expect(createParams()).not.toHaveProperty("client");
+  });
+
+  it("sans clavier physique : la ligne « Garder … dans le titre » désarme", async () => {
+    renderForm();
+    typeTitle("@gemolgy");
+
+    fireEvent.click(await option("Garder « @gemolgy » dans le titre"));
+
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(screen.getByTestId("disarmed-token").textContent).toBe("@gemolgy");
+  });
+
+  it("jeton désarmé : le reste en tapant la suite, réarmé si on le modifie", async () => {
+    renderForm();
+    typeTitle("@gemo");
+    await option("Gemology");
+    press("Escape");
+
+    typeTitle("@gemo plus");
+    expect(screen.queryByRole("listbox")).toBeNull();
+    typeTitle("@gemol");
+
+    expect(await option("Gemology")).toBeTruthy();
+  });
+
+  it("jeton désarmé : suit sa place quand un jeton placé avant devient puce", async () => {
+    renderForm();
+    typeTitle("@ou");
+    await option("Ouate");
+    press("Escape");
+    // Même mot retapé devant : seul le curseur dit lequel est nouveau.
+    const setValue = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )!.set!;
+    setValue.call(input(), "@gemology @ou");
+    input().setSelectionRange(10, 10);
+    fireEvent.input(input());
+    await loaded();
+
+    fireEvent.click(submit());
+
+    await waitFor(() =>
+      expect(createParams()).toMatchObject({
+        title: "@ou",
+        client: "Gemology",
+      }),
+    );
+  });
+
+  it("« #2 » reste du texte : pas de menu, envoi direct", async () => {
+    renderForm();
+    typeTitle("Ticket #2");
+
+    expect(screen.queryByRole("listbox")).toBeNull();
+    enter();
+
+    await waitFor(() =>
+      expect(createParams()).toMatchObject({ title: "Ticket #2" }),
+    );
+  });
+
+  it("envoi avec « @gemology #seo » sans passer par le menu → client, catégorie de son espace, titre nettoyé", async () => {
+    renderForm(PRIVATE_SCOPE);
+    typeTitle("@gemology #seo Corriger les balises");
+    await loaded();
+
+    fireEvent.click(submit());
+
+    await waitFor(() =>
+      expect(createParams()).toEqual({
+        title: "Corriger les balises",
+        side: "pro",
+        client: "Gemology",
+        category: "SEO",
+      }),
+    );
+    // Client gardé pour la rafale, catégorie vidée.
+    await waitFor(() => expect(input().value).toBe(""));
+    expect(clientToken("Gemology")).toBeTruthy();
+    expect(categoryToken("SEO")).toBeNull();
+  });
+
+  it("catégorie sans espace fixé : l'espace accompagne le nom ; la choisir fixe l'espace", async () => {
+    renderForm(PRIVATE_SCOPE);
+    typeTitle("#seo");
+
+    fireEvent.click(await option("SEO · Nexxia"));
+
+    expect(categoryToken("SEO")).toBeTruthy();
+    expect(contextChip().textContent).toBe("Nexxia");
+  });
+
+  it("puce Catégorie posée, client d'un autre espace choisi au menu → catégorie retirée, message", async () => {
+    renderForm(PRO_TRUSTUP);
+    typeTitle("#seo");
+    fireEvent.click(await option("SEO"));
+    typeTitle("@gemology");
+
+    fireEvent.click(await option("Gemology"));
+
+    expect(categoryToken("SEO")).toBeNull();
+    expect(notice()).toContain("Catégorie retirée : elle appartient à Trustup");
+  });
+
+  it("puce Catégorie posée, client d'un autre espace résolu à l'envoi → catégorie retirée, message", async () => {
+    renderForm(PRO_TRUSTUP);
+    typeTitle("#seo");
+    fireEvent.click(await option("SEO"));
+    typeTitle("Balises @gemology");
+    await loaded();
+
+    fireEvent.click(submit());
+
+    await waitFor(() =>
+      expect(createParams()).toEqual({
+        title: "Balises",
+        side: "pro",
+        client: "Gemology",
+      }),
+    );
+    expect(notice()).toContain("Catégorie retirée : elle appartient à Trustup");
+  });
+
+  it("Retour arrière en tête de champ retire la dernière puce ; × retire la sienne", async () => {
+    renderForm(PRIVATE_SCOPE);
+    typeTitle("@gemology");
+    fireEvent.click(await option("Gemology"));
+    typeTitle("#seo");
+    fireEvent.click(await option("SEO"));
+
+    input().setSelectionRange(0, 0);
+    press("Backspace");
+
+    expect(categoryToken("SEO")).toBeNull();
+    fireEvent.click(clientToken("Gemology")!);
+    expect(clientToken("Gemology")).toBeNull();
+  });
+
+  it("créer le client : étape espace (pré-rempli) et parent, puis puce", async () => {
+    createClient.mockResolvedValue({
+      ok: true,
+      result: { id: "c9", name: "Zest", contextId: NEXXIA.id, parentId: "c4" },
+    });
+    renderForm(PRIVATE_SCOPE);
+    input().focus();
+    typeTitle("Relancer @zest");
+
+    fireEvent.click(await option("Créer le client « Zest »"));
+
+    const step = screen.getByTestId("quick-syntax-step");
+    expect(createClient).not.toHaveBeenCalled();
+    expect(
+      within(step)
+        .getByRole("button", { name: "Nexxia" })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+    fireEvent.click(within(step).getByRole("button", { name: "HElo" }));
+    fireEvent.click(within(step).getByRole("button", { name: "Créer" }));
+
+    await waitFor(() => expect(clientToken("Zest")).toBeTruthy());
+    expect(createClient).toHaveBeenCalledWith({
+      name: "Zest",
+      context: "Nexxia",
+      parent: "HElo",
+    });
+    expect(input().value.trim()).toBe("Relancer");
+    expect(document.activeElement).toBe(input());
+  });
+
+  it("créer une catégorie sans espace fixé : l'espace se choisit dans l'étape", async () => {
+    saveCategory.mockResolvedValue({
+      ok: true,
+      result: { id: "k9", name: "Audit", contextId: TRUSTUP.id },
+    });
+    renderForm(PRIVATE_SCOPE);
+    typeTitle("#audit");
+
+    fireEvent.click(await option("Créer la catégorie « Audit »"));
+
+    const step = screen.getByTestId("quick-syntax-step");
+    const confirm = () =>
+      within(step).getByRole("button", { name: "Créer" }) as HTMLButtonElement;
+    expect(confirm().disabled).toBe(true);
+    fireEvent.click(within(step).getByRole("button", { name: "Trustup" }));
+    fireEvent.click(confirm());
+
+    await waitFor(() => expect(categoryToken("Audit")).toBeTruthy());
+    expect(saveCategory).toHaveBeenCalledWith({
+      name: "Audit",
+      context: "Trustup",
+    });
+  });
+
+  it("créer une catégorie, espace fixé : directement dans l'espace ; refus affiché", async () => {
+    saveCategory.mockResolvedValue({ ok: false, code: "category_busy" });
+    renderForm(PRO_TRUSTUP);
+    typeTitle("#audit");
+
+    fireEvent.click(await option("Créer la catégorie « Audit » dans Trustup"));
+
+    await waitFor(() =>
+      expect(message()).toBe(
+        "Une autre modification touchait ces catégories en même temps. Réessaie.",
+      ),
+    );
+    expect(input().value).toBe("#audit");
+  });
+
+  it("Échap avec le menu ouvert ne remonte pas au tiroir ; un tap dans le menu laisse le focus au champ", async () => {
+    const outside = vi.fn();
+    document.addEventListener("keydown", outside);
+    renderForm();
+    typeTitle("@gemo");
+    const row = await option("Gemology");
+
+    // `false` : l'appui est annulé, le navigateur ne déplace pas le focus.
+    expect(fireEvent.mouseDown(row)).toBe(false);
+    press("Escape");
+    expect(outside).not.toHaveBeenCalled();
+    press("Escape");
+    expect(outside).toHaveBeenCalledTimes(1);
+    document.removeEventListener("keydown", outside);
+  });
+
+  it("clients non chargés : message, envoi bloqué, ni « Aucun client » ni « Créer »", async () => {
+    runAppAction.mockImplementation(async (name: string) =>
+      name === "clients.list" ? { ok: false } : { ok: true, result: [] },
+    );
+    renderForm();
+    typeTitle("@gemology");
+
+    expect(
+      await screen.findByText("Clients non chargés. Tu peux en créer."),
+    ).toBeTruthy();
+    expect(screen.queryByRole("option", { name: /^Créer/ })).toBeNull();
+    fireEvent.submit(form());
+    expect(created()).toHaveLength(0);
+  });
+});

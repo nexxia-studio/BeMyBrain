@@ -459,6 +459,7 @@
     - « Créer n'est jamais actif par défaut » ;
     - « @gem, Entrée → puce Gemology ».
   - Fini quand : tests verts ; essai sur iPhone noté par Antoine avant la PR.
+  - **Fait côté code ; essai iPhone à faire par Antoine.** Écarts : ligne « Garder « … » dans le titre » dans le menu (pas d'Échap sur iPhone) ; menu dans le flux sous le champ, pas sous le jeton ; puces du champ tirées du brouillon (un client ou une catégorie choisis par pastille y figurent aussi). Réutilisable par la tâche 26 : `use-quick-refs.ts`, `quickContextId` et `withResolution` (`quick-add-refs.ts`).
 
 - [ ] **26. Syntaxe dans la palette**
   - Fichiers : `src/components/command-palette/CommandPalette.tsx`, `commands.ts`, tests.
@@ -525,6 +526,9 @@
 - Motif des parcours de langue (e2e qui changent la langue du compte, projet `langue`) dupliqué à 4 endroits → `playwright.config.ts` (`ACCOUNT_LOCALE_SPEC`), `.github/workflows/e2e.yml` (×2) et `scripts/ci/e2e-parts.test.ts` ; un nouveau fichier de langue oublié dans l'un d'eux tourne dans la mauvaise passe ou nulle part → les modifier ensemble.
 - Nom de catégorie limité à 40 caractères (80 pour un client) → le suffixe unique des noms e2e (`uniqueName`, `e2e/todo-pro.ts`) doit rester court (`e2e-<run>-<départ>-<compteur>`, ~20 caractères) ; une base de nom trop longue fait refuser la création (`category_name_too_long`).
 - Tests de base dans un worktree neuf : « DATABASE_TEST_URL … requises », aucun test joué → `.env` est ignoré par git, un worktree n'en a pas → sans ce fichier, ces tests ne se prouvent qu'en CI.
+- (To-do Pro) La spec désarme un jeton par Échap, qui n'existe pas au clavier d'un iPhone → toute action réservée à une touche physique a aussi une ligne ou un bouton à toucher (`use-quick-syntax.ts`, ligne « Garder … dans le titre »).
+- (To-do Pro) Lint `react-hooks/refs` en erreur sur un hook qui construit au rendu des lignes de menu avec leurs gestes, dès qu'un geste écrit une ref → garder la valeur en état (`restore`, `use-quick-syntax.ts`).
+- (To-do Pro) `fireEvent.change` avec `selectionStart` replace le curseur à la fin (la valeur est posée après) → pour une saisie au milieu du texte : setter natif de `value`, `setSelectionRange`, puis `fireEvent.input` (`TaskQuickAddForm.test.tsx`).
 
 ## Corrections QA
 <!-- Alimenté par /qa. Même format que les tâches. -->

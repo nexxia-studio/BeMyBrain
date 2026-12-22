@@ -364,6 +364,24 @@
         "loadFailed": "Tags non chargés. Tu peux en créer.",
         "limit": "{max} tags au plus."
       },
+      "syntax": {
+        "menuClient": "Clients proposés",
+        "menuCategory": "Catégories proposées",
+        "removeClient": "Retirer le client {name}",
+        "removeCategory": "Retirer la catégorie {name}",
+        "brandCount": "{count, plural, one {# marque} other {# marques}}",
+        "createClient": "Créer le client « {name} »",
+        "createCategory": "Créer la catégorie « {name} »",
+        "createCategoryIn": "Créer la catégorie « {name} » dans {space}",
+        "keep": "Garder « {token} » dans le titre",
+        "unresolvedClient": "Choisis un client ou appuie sur Échap pour garder « {token} » dans le titre.",
+        "unresolvedCategory": "Choisis une catégorie ou appuie sur Échap pour garder « {token} » dans le titre.",
+        "space": "Espace",
+        "parent": "Client parent (facultatif)",
+        "noParent": "Aucun",
+        "confirm": "Créer",
+        "cancel": "Annuler"
+      },
       "client": {
         "label": "Client",
         "none": "Aucun",

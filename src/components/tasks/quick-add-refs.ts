@@ -104,3 +104,44 @@ export function withContext(draft: Draft, contextId: string | null): Change {
 export function afterAdd(draft: Draft): Draft {
   return { ...draft, category: null };
 }
+
+/** Espace donné à la syntaxe `@` / `#` : l'espace Pro de la tâche s'il est fixé, sinon `null`. */
+export function quickContextId(
+  draft: Draft,
+  proSpaces: readonly { id: string }[],
+): string | null {
+  const id = effectiveSpaceId(draft);
+  return draft.side === "pro" && proSpaces.some((space) => space.id === id)
+    ? id
+    : null;
+}
+
+/**
+ * Pose sur le brouillon ce que le texte a résolu à l'envoi (`resolveQuickInput`). La résolution ne connaît que
+ * le texte : la comparaison avec les puces déjà posées se fait ici (`withClient`, `withCategory`).
+ */
+export function withResolution(
+  draft: Draft,
+  resolved: {
+    client: ClientOption | null;
+    category: CategoryOption | null;
+    removedCategory: CategoryOption | null;
+  },
+): Change {
+  const { client, category, removedCategory } = resolved;
+  let change: Change = client
+    ? withClient(draft, client)
+    : { draft, notices: [] };
+  const notices = [...change.notices];
+  const removed = (dropped: CategoryOption) =>
+    notices.push({ kind: "categoryRemoved", space: dropped.context });
+  if (removedCategory) removed(removedCategory);
+  if (category) {
+    if (client && category.contextId !== client.contextId) removed(category);
+    else {
+      change = withCategory(change.draft, category);
+      notices.push(...change.notices);
+    }
+  }
+  return { draft: change.draft, notices };
+}

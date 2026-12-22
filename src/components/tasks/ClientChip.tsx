@@ -5,7 +5,7 @@
 // forme compacte), récents en tête, puis les clients groupés par espace, marques sous leur parent. « Aucun »
 // retire. « Créer le client « … » » en bas quand aucun nom ne correspond exactement : par `createClient` de
 // Réglages > Clients, dans l'espace de la tâche s'il est Pro, sinon Nexxia ou le premier espace Pro.
-// raccourci: pas d'étape « espace et parent » avant de créer (la spec en prévoit une) — à ajouter avec la syntaxe @ (PR B).
+// raccourci: pas d'étape « espace et parent » ici (la syntaxe `@` l'a, `QuickSyntaxMenu`) — à partager si demandé.
 import { Building2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
@@ -41,7 +41,7 @@ type ClientChipProps = {
 };
 
 /** Espace où se crée un client : celui de la tâche s'il est Pro, sinon Nexxia, sinon le premier. */
-function creationSpace(spaces: ProSpace[], spaceId: string | null) {
+export function creationSpace(spaces: ProSpace[], spaceId: string | null) {
   return (
     spaces.find((space) => space.id === spaceId) ??
     spaces.find((space) => nameKey(space.name) === "nexxia") ??
