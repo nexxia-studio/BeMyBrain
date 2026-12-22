@@ -53,3 +53,58 @@ Aucun.
 - Écarté après relecture : décalage du menu de ligne des catégories (déjà sous le bouton, sans effet) ; troncature des noms du menu Client (les lignes font déjà 44 px, et la troncature cachait le parent sur iPhone, où `title` ne s'affiche pas).
 - Vide au-dessus d'une carte filtrée (capture d'une première passe) : non reproduit au QA. Hauteur de la tuile mesurée à 416 px avant filtre, 272 px après le filtre Client, 128 px une seconde après le filtre Catégorie. La capture avait été prise pendant la sortie animée des lignes.
 - Laissés en l'état (décisions de la spec ou à trancher avec Antoine) : puces de filtres actives en plus des valeurs dans les menus ; bascule Privé affichée dans les Réglages ; « Récents » et la section d'espace répètent un même client.
+
+## QA — todo-pro (PR B) — 2026-12-23
+SHA testé : `6866c2e` · URL : http://localhost:3217 (app déjà servie, base `dev`) · compte e2e (session des e2e) · suffixe de test `qab`.
+Outil : scripts Playwright (Chromium, viewport tactile en mobile ; pas d'iPhone réel), mobile 390x844, bureau 1280x800.
+Noms : clients « HElo Cosmetics qab », « Gemologyqab », « Origineqab », « Lumenqab » ; catégories « SEO qab » et « Modifs site qab » (aucune catégorie Nexxia n'était active au départ).
+
+| # | Scénario | Résultat | Preuve |
+|---|---|---|---|
+| 2 | Saisie par syntaxe (mobile) | PASS | `b-s02-menu-client-mobile.png`, `b-s02-message-pro-mobile.png`, `b-s02-puces-mobile.png`, `b-s02-apres-ajout-mobile.png`, `b-s02-liste-nexxia-mobile.png` |
+| 4 | Client inconnu (bureau, variante Échap) | PASS | `b-s04-jeton-inconnu-bureau.png`, `b-s04-corrige-puce-bureau.png`, `b-s04-echap-desarme-bureau.png` |
+| 4m | Variante mobile « Garder « @gemolgy » comme texte » | PASS | `b-s04-jeton-inconnu-mobile.png`, `b-s04-garder-texte-mobile.png` |
+| 5 | Créer un client depuis la saisie (mobile) | PASS | `b-s05-menu-creer-mobile.png`, `b-s05-etape-creer-mobile.png`, `b-s05-puce-lumen-mobile.png`, `b-s05-reglages-clients-mobile.png` |
+| 6 | Palette (bureau, ⌘K) | PASS (origine `palette` non vérifiée) | `b-s06-palette-bureau.png`, `b-s06-liste-bureau.png` |
+| 7 | Partie « Par client » (mobile) | PASS | `b-s07-par-client-mobile.png` |
+
+Captures dans `docs/features/todo-pro/captures/`.
+
+Constats :
+- 2 : depuis Privé, « @gem » propose « Gemologyqab · HElo Cosmetics qab » ; « #se » propose « SEO qab » ; puces dans le champ ; pastille Nexxia et « Tâche côté Pro · Nexxia » (le message s'efface à la frappe suivante). Après ajout : client gardé, catégorie vidée. Liste Pro filtrée Nexxia : légende « Gemologyqab  SEO qab » (espacée, sans « · », comme en PR A).
+- 4 : « @gemolgy » + Entrée : aucune tâche, message affiché, pas de ligne « Aucun client » dessous. Correction sur place : le menu reste ouvert, correspondance exacte en surbrillance, Entrée pose la puce. Échap désarme sans fermer ; la tâche est créée avec « @gemolgy » dans son titre, sans client.
+- 4m : bouton de 44 px de haut, focus gardé sur le champ, jeton désarmé, tâche créée sans client.
+- 5 : « Créer le client « Lumenqab » » jamais présélectionné (Entrée seule affiche le message, rien ne se crée) ; Nexxia et « Aucun » préremplis ; double clic sur « Créer » = un seul client, visible dans Réglages > Clients.
+- 6 : « @origineqab » + espace, « #modifs » choisi dans la liste, « Ajouter la tâche « Changer le bandeau qab » · Origineqab · Modifs site qab » ; double clic = une seule tâche, avec client et catégorie. Aucun écran n'affiche l'origine et la base n'a pas été lue (l'e2e la vérifie).
+- 7 : « HElo Cosmetics qab » avant « Lumenqab », « Sans client » en dernier ; gardé après rechargement ; section repliable ; interrupteur absent en tableau et côté Privé, état retrouvé au retour. Filtres liste et tableau : couverts en PR A, non rejoués.
+
+### Vérifications après la critique
+| Point | Résultat | Preuve |
+|---|---|---|
+| Noms longs à 390 px (client parent et marque d'environ 65 caractères, catégorie de 40) : liste, « Par client », tableau, tableau de bord | PASS : aucune largeur qui déborde (`scrollWidth` = 390) | `b-long-liste-mobile.png`, `b-long-par-client-mobile.png`, `b-long-tableau-mobile.png`, `b-long-dashboard-mobile.png` |
+| Palette à 390 px : titre de la ligne d'ajout | PASS : titre entier sur deux lignes ; la légende, elle, est tronquée (voir plus bas) | `b-long-palette-mobile.png` |
+| Puces dans le champ, noms longs | PASS : tronquées avec « … », × visible, 44 px, pas de débordement | `b-long-puces-champ-mobile.png`, `b-long-menu-client-mobile.png` |
+| Puces récentes | PASS : tap pose, second tap retire ; effacées pendant le menu et le message | `b-long-recents-mobile.png` (noms longs) |
+| Jeton inconnu dans la palette (`@` et `#`) | PASS : rien créé, message et « Garder … » | `b-s06-palette-jeton-inconnu-mobile.png` |
+| Revérification après `c2cf3fb` : tuile « Tâches pro » à 390 px, client et catégorie longs (défaut « N.. » constaté sur `6866c2e`) ; tableau de bord côté Privé | PASS : pastille « Nexxia » entière, client et catégorie tronqués, aucune largeur qui déborde (Pro et Privé) ; console et réseau : rien ; 1 tâche à la corbeille, 1 client et 1 catégorie archivés en plus | `b-long-tuile-pro-mobile.png` (remplacée) |
+
+Autres cas : état vide (liste Pro sans tâche) correct ; double soumission de l'ajout rapide = une tâche ; retour arrière menu ouvert = tiroir fermé, page précédente ; session expirée à l'envoi = `/login`, rien créé (le texte saisi est perdu).
+
+### Console et réseau
+Aucune erreur ni avertissement console, aucune requête 4xx/5xx ni échouée sur les passes terminées (ajout rapide, palette, liste, tableau, tableau de bord, Réglages). Les passes interrompues par une erreur de mon script n'ont pas rendu leur relevé : la console n'est donc pas couverte pour la partie noms longs en liste, « Par client » et légende de la palette (mesures et captures faites).
+
+### Échecs détaillés
+Aucun.
+
+### Hors spec mais observé
+- Palette à 390 px, noms longs : la légende tient sur une ligne tronquée, la catégorie n'est plus lisible, et elle commence par « · » (`b-long-palette-mobile.png`).
+- Deux puces longues empilées dans le champ (ajout rapide et palette) se touchent, sans espace entre elles.
+- Étape « Créer le client » ouverte après un envoi refusé : le message « Choisis un client… » et « Garder… » restent au-dessus de l'étape (`b-s05-etape-creer-mobile.png`).
+
+### Nettoyage
+7 tâches mises à la corbeille, aucune tâche active `qab` restante. 6 clients et 3 catégories de test archivés (restent en base, pas de DELETE). Catégories Nexxia : aucune active, comme au départ. Trustup non modifié. Les tâches privées préexistantes du compte n'ont pas été touchées.
+
+## Critique design (PR B, avant le QA, 2026-12-22)
+- Deux évaluations isolées : revue de design 26/40 (Operate) ; détecteur Impeccable 0 constat sur 13 fichiers, et en navigateur un seul (`overused-font`, Inter : écarté, c'est la police de `DESIGN.md`). Anti-slop : aucun motif.
+- Corrigé et relu : nom de client long qui élargissait `/tasks` à 466 px sur 390 (P0, code de la PR A) ; titre caché dans la ligne d'ajout de la palette ; récents qui encombraient le menu et le message ; ligne « Aucun … » en double sous le message ; anneaux rognés et espacements (`78e127d` à `a022150`).
+- Laissé à Antoine : client répété en puce, « Récents » et pastille (spec) ; rien n'annonce `@` ni `#` (un signe seul n'ouvre pas de menu, spec) ; noms de clients en capitales dans les en-têtes « Par client » (surtitre de `DESIGN.md`) ; en-têtes « Par client » plus hauts que ceux d'échéance ; puce qui passe la loupe de la palette à la ligne ; compteur de section non annoncé au lecteur d'écran.
