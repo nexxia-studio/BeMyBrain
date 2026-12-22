@@ -13,9 +13,9 @@ Chaque Server Action retardée de 3 à 6 s par une fixture temporaire, retirée 
 
 Avant : environ 6,3 s par tâche, soit environ 150 s pour 24 tâches (calculé, non joué), au-delà des 120 s de la fixture.
 
-## 2. Délai de `tidy` : 120 s → 30 s
+## 2. Délai de `tidy` : 120 s → 60 s
 Lots créés en base puis passés à `trashTasks` : 1 tâche 0,4 s ; 6 tâches 0,8 s ; 24 tâches 2,6 s ; 25 tâches 2,6 s. Balayage sans reste : 0,3 s.
-La base de CI est jusqu'à 5 fois plus lente (`docs/gotchas.md`) : environ 13 s pour 24 tâches. **Mesuré en CI** (run 50925500424, étapes « Fixture tidy » des rapports) : 12,4 s au plus, sur :640, :690 et :728. 30 s gardent plus du double.
+La base de CI est jusqu'à 5 fois plus lente (`docs/gotchas.md`) : environ 13 s pour 24 tâches. **Mesuré en CI** (run 50925500424, étapes « Fixture tidy » des rapports) : 12,4 s au plus, sur :640, :690 et :728. Mesure faite sur un seul run : 60 s gardent une marge pour les vagues lentes de Neon.
 
 ## 3. Requête de contrôle
 Après chacun des trois ménages, tâches actives du compte e2e : 0 avec la marque du test, 0 avec le préfixe `KBe2e`.

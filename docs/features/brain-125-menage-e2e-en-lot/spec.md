@@ -31,7 +31,7 @@ Cause établie (non rediagnostiquée) : une navigation et un clic par tâche, ju
 - [x] Refus avant toute connexion : hôte `ep-autumn-cloud`, hôte de `NEON_PRODUCTION_HOST`, rôle autre que `app_backend`.
 - [x] Refus si la session du navigateur n'est pas celle du compte e2e.
 - [x] Aucune erreur ne porte d'URL, d'hôte, de jeton ou d'erreur brute du pilote.
-- [x] Le délai de `tidy` est justifié par une mesure et ne dépend plus du nombre de tâches.
+- [x] Le délai de `tidy` est de 60 s : 12,4 s mesurés en CI sur un seul run, marge gardée pour les vagues lentes de Neon.
 
 ## Scénarios (joués pour le qa-report)
 1. `todo-kanban-glisser.spec.ts` :640, :690, :728 avec 3 à 6 s de retard sur chaque Server Action : verts, durée du ménage avant et après.
