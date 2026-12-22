@@ -16,7 +16,7 @@
 import { motion } from "motion/react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { useId, useLayoutEffect, useRef, useState, useTransition } from "react";
+import { useId, useState, useTransition } from "react";
 
 import { runAppAction } from "@/app/(app)/tasks/actions";
 import type { TaskErrorCode } from "@/modules/tasks/errors";
@@ -29,6 +29,7 @@ import type { QuickAddFormProps } from "../quick-add/quick-add-types";
 import { CategoryChip } from "./CategoryChip";
 import { ClientChip } from "./ClientChip";
 import { ContextChip } from "./ContextChip";
+import { DisarmedUnderline, useDisarmedMirror } from "./DisarmedUnderline";
 import { type DueDate, DueDateChip } from "./DueDateChip";
 import {
   createQuickAddCategory,
@@ -44,6 +45,7 @@ import {
   type Draft,
   effectiveSpaceId,
   type Notice,
+  taskRefParams,
   withCategory,
   withClient,
   withContext,
@@ -117,14 +119,7 @@ export function TaskQuickAddForm({
   const title = syntax.text;
   const locked = pending || syntax.creating;
   const empty = title.trim() === "";
-  // Calque du soulignement : même défilement horizontal que le champ.
-  const mirror = useRef<HTMLSpanElement>(null);
-  function syncMirror() {
-    if (mirror.current && initialFocusRef.current) {
-      mirror.current.scrollLeft = initialFocusRef.current.scrollLeft;
-    }
-  }
-  useLayoutEffect(syncMirror);
+  const { mirror, syncMirror } = useDisarmedMirror(initialFocusRef);
 
   function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -133,15 +128,9 @@ export function TaskQuickAddForm({
     // Jetons seuls (« @gemology ») : les puces sont posées, il reste le titre à saisir.
     if (resolved === null || resolved.title === "") return;
     const { draft } = resolved;
-    // Le client fixe lui-même l'espace (le registre refuse un espace différent) : `context` seulement sans client.
-    const spaceName =
-      draft.contextId === null ? undefined : spaceNames.get(draft.contextId);
     const params = {
       title: resolved.title,
-      side: draft.side,
-      ...(draft.client === null && spaceName && { context: spaceName }),
-      ...(draft.client && { client: draft.client.name }),
-      ...(draft.category && { category: draft.category.name }),
+      ...taskRefParams(draft, spaceNames),
       ...(due.date !== null && { dueDate: due.date }),
       ...(due.time !== null && { dueTime: due.time }),
       ...(tags.length > 0 && { tags }),
@@ -185,29 +174,11 @@ export function TaskQuickAddForm({
               disabled={locked}
             />
             <span className="relative min-w-32 flex-1">
-              {syntax.disarmed.length > 0 && (
-                <span
-                  ref={mirror}
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 flex items-center overflow-hidden text-base whitespace-pre text-transparent"
-                >
-                  {syntax.disarmed.map((token, index) => (
-                    <span key={token.start}>
-                      {title.slice(
-                        syntax.disarmed[index - 1]?.end ?? 0,
-                        token.start,
-                      )}
-                      <span
-                        data-testid="disarmed-token"
-                        className="underline decoration-muted-foreground decoration-dashed underline-offset-4"
-                      >
-                        {token.raw}
-                      </span>
-                    </span>
-                  ))}
-                  <span>{title.slice(syntax.disarmed.at(-1)!.end)}</span>
-                </span>
-              )}
+              <DisarmedUnderline
+                ref={mirror}
+                text={title}
+                tokens={syntax.disarmed}
+              />
               <input
                 id={titleId}
                 ref={initialFocusRef}

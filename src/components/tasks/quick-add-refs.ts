@@ -145,3 +145,26 @@ export function withResolution(
   }
   return { draft: change.draft, notices };
 }
+
+/**
+ * Paramètres d'espace, de client et de catégorie de `tasks.create`. Le client fixe lui-même l'espace (le
+ * registre refuse un espace différent) : `context` seulement sans client.
+ */
+export function taskRefParams(
+  draft: Draft,
+  spaceNames: ReadonlyMap<string, string>,
+): {
+  side: Side;
+  context?: string;
+  client?: string;
+  category?: string;
+} {
+  const space =
+    draft.contextId === null ? undefined : spaceNames.get(draft.contextId);
+  return {
+    side: draft.side,
+    ...(draft.client === null && space && { context: space }),
+    ...(draft.client && { client: draft.client.name }),
+    ...(draft.category && { category: draft.category.name }),
+  };
+}

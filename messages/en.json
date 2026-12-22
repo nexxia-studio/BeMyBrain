@@ -278,6 +278,10 @@
       },
       "switchLocaleKeywords": "language langue translation"
     },
+    "syntax": {
+      "client": "Client · {name}",
+      "category": "Category · {name}"
+    },
     "navigationKeywords": "page go open",
     "current": "Current",
     "pending": "Running…",

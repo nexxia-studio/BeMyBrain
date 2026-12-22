@@ -377,16 +377,26 @@ export function useQuickSyntax({
     else keep(token!);
   }
 
+  function resolveText() {
+    return resolveQuickInput<ClientOption, CategoryOption>(
+      parsed,
+      { clients: refs.clients.list, categories: refs.categories.list },
+      { contextId, recentIds: refs.clients.recentIds },
+    );
+  }
+
+  /** Ce que l'envoi créerait, sans rien poser : titre nettoyé et brouillon. */
+  function preview(): { title: string; draft: Draft } {
+    const result = resolveText();
+    return { title: result.title, draft: withResolution(draft, result).draft };
+  }
+
   /**
    * À l'envoi : pose ce que le texte résout et rend le titre nettoyé avec le brouillon à envoyer ; `null` tant
    * qu'un jeton armé n'a pas de résolution (le message s'affiche).
    */
   function resolveForSubmit(): { title: string; draft: Draft } | null {
-    const result = resolveQuickInput<ClientOption, CategoryOption>(
-      parsed,
-      { clients: refs.clients.list, categories: refs.categories.list },
-      { contextId, recentIds: refs.clients.recentIds },
-    );
+    const result = resolveText();
     const waiting = result.unresolved[0];
     if (waiting) {
       setBlocked(disarm(waiting));
@@ -413,6 +423,7 @@ export function useQuickSyntax({
     select: setCaret,
     onKeyDown,
     onEscape,
+    preview,
     resolveForSubmit,
     /** Après une création de tâche réussie. */
     reset() {
@@ -423,6 +434,7 @@ export function useQuickSyntax({
     },
     menu: {
       id: listId,
+      sign: token?.sign ?? null,
       label: token
         ? t(token.sign === "@" ? "menuClient" : "menuCategory")
         : null,

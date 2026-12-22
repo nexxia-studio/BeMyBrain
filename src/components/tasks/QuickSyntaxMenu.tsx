@@ -14,7 +14,7 @@ import { chipItemClass, chipTriggerClass } from "./chip-styles";
 import type { QuickSyntaxMenuModel, SyntaxItem } from "./use-quick-syntax";
 
 // Séparateur typographique, pas un texte traduisible.
-const DETAIL_SEPARATOR = "\u00B7";
+export const DETAIL_SEPARATOR = "\u00B7";
 
 const ICONS = { create: Plus, keep: TextCursorInput } as const;
 
@@ -123,7 +123,7 @@ function Option({
   );
 }
 
-function CreateStep({
+export function CreateStep({
   step,
   disabled,
 }: {

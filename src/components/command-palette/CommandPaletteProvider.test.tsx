@@ -626,9 +626,9 @@ describe("palette de commandes", () => {
     });
 
     expect(search.className).toContain("outline-none");
-    expect(search.parentElement?.className).toContain(
-      "focus-within:border-ring",
-    );
+    expect(
+      search.closest('[data-testid="palette-search"]')?.className,
+    ).toContain("focus-within:border-ring");
     expect(highlighted.className).toContain("data-highlighted:ring-2");
     expect(highlighted.className).toContain("data-highlighted:ring-ring");
     expect(highlighted.className).toContain(

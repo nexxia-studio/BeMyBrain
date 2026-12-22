@@ -474,6 +474,7 @@
     - « @origine #modifs Changer le bandeau → élément avec Origine · Modifs site » ;
     - « choisir une ligne client ne ferme pas la palette ».
   - Fini quand : tests verts.
+  - **Fait.** Écarts : « #modifs » n'est qu'un début de « Modifs site », la ligne se choisit dans le menu (pas de résolution à l'espace) ; puces retirables en tête du champ de la palette ; ligne « Garder … dans le titre » ; sans correspondance, « Ajouter la tâche » passe en tête pour que « Créer » ne soit jamais en surbrillance. Tests dans `CommandPalette.test.tsx`.
 
 - [ ] **27. Puces des derniers clients**
   - Fichiers : `src/components/tasks/RecentClientChips.tsx`, `TaskQuickAddForm.tsx`, tests.
@@ -529,6 +530,7 @@
 - (To-do Pro) La spec désarme un jeton par Échap, qui n'existe pas au clavier d'un iPhone → toute action réservée à une touche physique a aussi une ligne ou un bouton à toucher (`use-quick-syntax.ts`, ligne « Garder … dans le titre »).
 - (To-do Pro) Lint `react-hooks/refs` en erreur sur un hook qui construit au rendu des lignes de menu avec leurs gestes, dès qu'un geste écrit une ref → garder la valeur en état (`restore`, `use-quick-syntax.ts`).
 - (To-do Pro) `fireEvent.change` avec `selectionStart` replace le curseur à la fin (la valeur est posée après) → pour une saisie au milieu du texte : setter natif de `value`, `setSelectionRange`, puis `fireEvent.input` (`TaskQuickAddForm.test.tsx`).
+- (To-do Pro) `Autocomplete` de Base UI avec une saisie à jetons : choisir une ligne recopie son libellé dans le champ (`onValueChange`, raison `item-press`, à ignorer) et Échap agit avant notre code → `event.preventBaseUIHandler()` dans `onKeyDown` de l'`Input` (`PalettePanel.tsx`).
 
 ## Corrections QA
 <!-- Alimenté par /qa. Même format que les tâches. -->

@@ -20,9 +20,10 @@ import {
   TASKS_PATH,
   TRASH_PATH,
 } from "@/components/shell/nav-items";
+import { type Draft, taskRefParams } from "@/components/tasks/quick-add-refs";
 import { type AppLocale, locales } from "@/i18n/locales";
 import type { CurrentScope } from "@/lib/context-filter";
-import type { Side } from "@/modules/core/sides";
+import type { ContextOption } from "@/modules/core/context-colors";
 import { TASK_TITLE_MAX } from "@/modules/tasks/sides";
 
 /** Écrans de gestion de To-do Pro (Réglages). */
@@ -33,15 +34,14 @@ export const CATEGORIES_PATH = "/settings/categories";
 export { TASKS_PATH, TRASH_PATH };
 
 /** Côté et espace courants de la coque : la tâche ajoutée depuis la palette les prend (comme l'ajout rapide). */
-export type PaletteScope = CurrentScope;
+export type PaletteScope = CurrentScope & {
+  /** Espaces Pro, quel que soit le côté actif (syntaxe `@` / `#` depuis le côté Privé). */
+  proContexts?: ContextOption[];
+};
 
 /** Clés de `palette.commands` des commandes des tâches. */
 type TaskCommandKey =
-  | "newTask"
-  | "openTodo"
-  | "openTrash"
-  | "manageClients"
-  | "manageCategories";
+  "newTask" | "openTodo" | "openTrash" | "manageClients" | "manageCategories";
 
 export type NavigationCommand = {
   kind: "navigate";
@@ -92,7 +92,9 @@ type AddTaskCommand = {
   kind: "action";
   id: string;
   action: "tasks.create";
-  params: { title: string; side: Side; context?: string };
+  params: { title: string } & ReturnType<typeof taskRefParams>;
+  /** Client et catégorie posés par la syntaxe, montrés en légende. */
+  legend: string[];
   /** Clé de `palette.commands`, avec `{title}`. */
   labelKey: "addTask";
   keywordsKey?: undefined;
@@ -113,23 +115,38 @@ export type PaletteCommandGroup = {
   commands: PaletteCommand[];
 };
 
-/** « Ajouter la tâche « … » » pour la saisie courante ; rien sans saisie ou au-delà de la longueur admise. */
+/**
+ * « Ajouter la tâche « … » » pour la saisie courante ; rien sans saisie ou au-delà de la longueur admise.
+ * `draft` : côté, espace, client et catégorie posés par la syntaxe `@` / `#` ; absent, le côté et l'espace
+ * courants.
+ */
 function addTaskCommand(
   query: string,
   scope: PaletteScope,
+  draft: Draft = {
+    side: scope.side,
+    contextId: scope.contextId,
+    client: null,
+    category: null,
+  },
 ): AddTaskCommand | null {
   const title = query.trim();
   if (title === "" || title.length > TASK_TITLE_MAX) return null;
-  const context = scope.contexts.find((c) => c.id === scope.contextId);
+  const spaces = [...scope.contexts, ...(scope.proContexts ?? [])];
   return {
     kind: "action",
     id: "tasks.create",
     action: "tasks.create",
     params: {
       title,
-      side: scope.side,
-      ...(context && { context: context.name }),
+      ...taskRefParams(
+        draft,
+        new Map(spaces.map((space) => [space.id, space.name])),
+      ),
     },
+    legend: [draft.client?.name, draft.category?.name].filter(
+      (name) => name !== undefined,
+    ),
     labelKey: "addTask",
     title,
     icon: Plus,
@@ -138,9 +155,13 @@ function addTaskCommand(
 
 export function paletteGroups(
   current: AppLocale,
-  { query, scope }: { query: string; scope: PaletteScope },
+  {
+    query,
+    scope,
+    draft,
+  }: { query: string; scope: PaletteScope; draft?: Draft },
 ): PaletteCommandGroup[] {
-  const addTask = addTaskCommand(query, scope);
+  const addTask = addTaskCommand(query, scope, draft);
   return [
     {
       value: "tasks",
@@ -192,15 +213,13 @@ export function paletteGroups(
       // Sans la To-do : « Ouvrir la to-do » du groupe Tâches y mène déjà (pas de doublon).
       commands: navItemsFor(scope.side)
         .filter(({ href }) => href !== TASKS_PATH)
-        .map(
-        ({ href, labelKey, icon }) => ({
+        .map(({ href, labelKey, icon }) => ({
           kind: "navigate",
           id: `navigate:${href}`,
           href,
           labelKey,
           icon,
-        }),
-      ),
+        })),
     },
     {
       value: "actions",
