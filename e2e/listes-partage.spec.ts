@@ -28,8 +28,8 @@ import { uniqueTitle } from "./todo";
 // - « Lien réaffiché » : `SHARE_TOKEN_KEY`.
 // Aucun `test.skip` : les variables manquantes font échouer les tests. En CI (job e2e), `ABLY_API_KEY` n'est pas posée :
 // les scénarios Ably portent le tag @ably dans le titre et sont exclus par `--grep-invert @ably`.
-// Le nettoyage est une fixture automatique au délai propre : il tourne après un échec comme après un succès, et ne
-// puise pas dans les 60 s du test (un `afterEach` partage le délai du test).
+// Le nettoyage est une fixture automatique au délai propre de 120 s : la suppression différée de l'app (5 s par bulle)
+// et l'attente des réponses du serveur le rendent long sur une base lente (un `afterEach` aurait 60 s en CI).
 const test = base.extend<{ tidy: void }>({
   tidy: [
     async ({ page }, use) => {

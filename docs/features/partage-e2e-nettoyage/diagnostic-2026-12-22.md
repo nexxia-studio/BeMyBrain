@@ -28,12 +28,12 @@ Build de production, base `dev` (hôte vérifié avant), sans clé Ably comme en
 | ---------------------------- | -------------------------------------------- | ------------------------------------------------------------------------------------- |
 | Sans retard                  | 4 verts sur 4                                | non joué                                                                              |
 | Processeur ralenti ×6        | 4 verts sur 4                                | 4 verts sur 4                                                                         |
-| Actions retardées de 1 s     | `:281` 8 rouges sur 8, `:368` 2 rouges sur 8 | `:281` et `:368` : 10 verts de suite chacun, sur mobile et sur ordinateur (40 sur 40) |
+| Actions retardées de 1 s     | `:281` 7 rouges sur 7, `:368` 2 rouges sur 8 | `:281` et `:368` : 10 verts de suite chacun, sur mobile et sur ordinateur (40 sur 40) |
 | Actions retardées de 3 à 6 s | non joué                                     | 6 verts sur 6                                                                         |
 
 `:368` échoue toujours à la ligne 207, comme en CI. Pour `:281`, le retard montre aussi un second défaut du test : le propriétaire recharge avant que le coche de l'invité soit enregistré (« Lait » non coché, ligne 316).
 
-Un des 8 rouges de `:281` (le premier de la seconde série) est une connexion échouée pendant la coupure réseau décrite au § 5 : il ne prouve rien.
+Un huitième passage de `:281` est écarté : connexion échouée après la coupure réseau décrite au § 5.
 
 ## 4. Couverture par la PR
 
@@ -42,10 +42,11 @@ Un des 8 rouges de `:281` (le premier de la seconde série) est une connexion é
 | Suppression coupée par le rechargement    | le nettoyage compte les réponses des actions avant de recharger |
 | Rechargement avant l'écriture de l'invité | `afterWrite` attend la réponse de l'action                      |
 
-Deux soupçons vérifiés, sans suite :
+Trois soupçons vérifiés, sans suite :
 
 - une réponse tardive (« Vider les cochés », révocation) comptée pour une suppression : ces feuilles ne se ferment qu'après leur réponse ;
-- la demande de jeton temps réel prise pour l'ajout de l'invité : l'article ne s'affiche qu'après la réponse de l'ajout, et le test attend cet affichage.
+- la demande de jeton temps réel prise pour l'ajout de l'invité : l'article ne s'affiche qu'après la réponse de l'ajout, et le test attend cet affichage ;
+- la même demande, côté propriétaire, comptée pour une suppression : Next envoie les actions l'une après l'autre, et le nettoyage attend d'abord une lecture lancée après elle.
 
 ## 5. Série écartée
 
