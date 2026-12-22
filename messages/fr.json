@@ -255,6 +255,7 @@
     "search": "Chercher une commande",
     "placeholder": "Chercher ou ajouter une tâche…",
     "titleTooLong": "Trop long pour un titre de tâche ({max} caractères au plus).",
+    "titleRequired": "Saisis le titre de la tâche",
     "groups": {
       "tasks": "Tâches",
       "navigation": "Aller à",
@@ -277,6 +278,10 @@
         "en": "Passer en anglais"
       },
       "switchLocaleKeywords": "langue language traduction"
+    },
+    "syntax": {
+      "client": "Client · {name}",
+      "category": "Catégorie · {name}"
     },
     "navigationKeywords": "page aller ouvrir",
     "current": "Ici",
@@ -364,6 +369,24 @@
         "loadFailed": "Tags non chargés. Tu peux en créer.",
         "limit": "{max} tags au plus."
       },
+      "syntax": {
+        "menuClient": "Clients proposés",
+        "menuCategory": "Catégories proposées",
+        "removeClient": "Retirer le client {name}",
+        "removeCategory": "Retirer la catégorie {name}",
+        "brandCount": "{count, plural, one {# marque} other {# marques}}",
+        "createClient": "Créer le client « {name} »",
+        "createCategory": "Créer la catégorie « {name} »",
+        "createCategoryIn": "Créer la catégorie « {name} » dans {space}",
+        "keep": "Garder « {token} » comme texte",
+        "unresolvedClient": "Choisis un client, ou garde « {token} » comme texte.",
+        "unresolvedCategory": "Choisis une catégorie, ou garde « {token} » comme texte.",
+        "space": "Espace",
+        "parent": "Client parent (facultatif)",
+        "noParent": "Aucun",
+        "confirm": "Créer",
+        "cancel": "Annuler"
+      },
       "client": {
         "label": "Client",
         "none": "Aucun",
@@ -416,6 +439,7 @@
     },
     "list": {
       "title": "To-do",
+      "groupByClient": "Par client",
       "completedToggle": "Terminées",
       "sections": {
         "overdue": "En retard",

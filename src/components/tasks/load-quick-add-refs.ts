@@ -92,19 +92,28 @@ export async function loadQuickAddCategories(): Promise<
 export type CreateOutcome<T> =
   { ok: true; option: T } | { ok: false; code?: string };
 
-/** Crée un client dans un espace Pro (`createClient` de Réglages > Clients). */
+/** Crée un client, ou une marque de `parent`, dans un espace Pro (`createClient` de Réglages > Clients). */
 export async function createQuickAddClient(
   name: string,
   space: { id: string; name: string },
+  parent?: { name: string },
 ): Promise<CreateOutcome<ClientOption>> {
   const outcome = await settleAction(() =>
-    createClient({ name, context: space.name }),
+    createClient({
+      name,
+      context: space.name,
+      ...(parent && { parent: parent.name }),
+    }),
   );
   if (!outcome.ok) return { ok: false };
   if (!outcome.value.ok) return { ok: false, code: outcome.value.code };
   const created = clientOption(
     isRecord(outcome.value.result)
-      ? { ...outcome.value.result, context: space.name }
+      ? {
+          ...outcome.value.result,
+          context: space.name,
+          parentName: parent?.name ?? null,
+        }
       : null,
   );
   return created ? { ok: true, option: created } : { ok: false };

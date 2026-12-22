@@ -44,13 +44,14 @@ export function ShellScopeProvider({
     }),
     [showSide, showSelection],
   );
-  const scope = currentScope(side, sides[side]);
+  const scope = {
+    ...currentScope(side, sides[side]),
+    proContexts: sides.pro.contexts,
+  };
 
   return (
     <ShowPreferenceContext value={show}>
-      <QuickAddProvider
-        scope={{ ...scope, proContexts: sides.pro.contexts }}
-      >
+      <QuickAddProvider scope={scope}>
         <CommandPaletteProvider scope={scope}>
           {children}
         </CommandPaletteProvider>

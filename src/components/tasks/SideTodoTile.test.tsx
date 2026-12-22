@@ -279,6 +279,29 @@ describe("tuile « To-do pro »", () => {
     expect(spaces.classList.contains("overflow-hidden")).toBe(true);
   });
 
+  it("client au nom long : la pastille d'espace ne rétrécit pas, la légende client est tronquée", () => {
+    const name = "Coopérative des artisans indépendants de la province";
+    renderTile([
+      buildTask({
+        side: "pro",
+        title: "Relancer le devis",
+        contextName: "Nexxia",
+        contextColor: "indigo",
+        client: { id: "c1", name, parentName: null, archived: false },
+      }),
+    ]);
+
+    const link = within(tile()).getByRole("link", { name: /Relancer/ });
+    const chip = within(link).getByText("Nexxia");
+    expect(chip.classList.contains("shrink-0")).toBe(true);
+    expect(chip.classList.contains("truncate")).toBe(false);
+    expect(
+      within(link)
+        .getByText(name)
+        .parentElement!.classList.contains("truncate"),
+    ).toBe(true);
+  });
+
   it.each([1, 2, 4])(
     "%i tâche(s) sur 5 : aucun état de remplissage sous les lignes",
     (count) => {

@@ -13,7 +13,7 @@
 // lignes, légende plus haute, nombre de lignes). Une colonne à toutes les largeurs.
 // Vue Tableau : le vrai en-tête, la place de la rangée d'options, puis `TaskBoardFrost` (repli sous 768 px : une
 // colonne sous la barre d'onglets, comme le tableau).
-// Contrôles de l'en-tête (sélecteur de vue ; interrupteur « Terminées » en vue Liste) et rangée d'options du
+// Contrôles de l'en-tête (sélecteur de vue ; en vue Liste, interrupteurs « Par client » côté Pro et « Terminées ») et rangée d'options du
 // tableau : rendus invisibles et inertes, ils réservent leur place (leur taille ne dépend pas de leur état). CSS
 // pur, aucune boucle.
 // Filtre d'espace de l'en-tête (mobile) : place réservée, invisible et inerte (`filterInert`) ; utilisable
@@ -27,6 +27,7 @@ import { FrostTile } from "@/components/loading/FrostTile";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { TASKS_PATH } from "@/components/shell/nav-items";
 import { BoardOptions } from "@/components/tasks/BoardOptions";
+import { ClientGroupSwitch } from "@/components/tasks/ClientGroupSwitch";
 import { CompletedToggle } from "@/components/tasks/CompletedToggle";
 import {
   TASK_LIST_CLASSES,
@@ -114,6 +115,11 @@ export default async function TasksLoading() {
         actions={
           <>
             {viewSwitch}
+            {side === "pro" && (
+              <div aria-hidden="true" inert className="invisible">
+                <ClientGroupSwitch checked={false} />
+              </div>
+            )}
             <div aria-hidden="true" inert className="invisible">
               <CompletedToggle checked={false} href={TASKS_PATH} />
             </div>

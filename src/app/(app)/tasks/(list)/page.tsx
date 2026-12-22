@@ -2,7 +2,8 @@
 // `/tasks` : titre, filtre d'espace (existant) et sélecteur de vue Liste / Tableau (cookie, liste par défaut) ;
 // puis la vue mémorisée, du côté actif et de l'espace filtré ; puis le lien vers la corbeille.
 // - Liste (spec todo-unifiee, « Liste ») : interrupteur « Terminées » dans l'en-tête, sections d'échéance. Une
-//   colonne à toutes les largeurs (repli sous 768 px sans objet).
+//   colonne à toutes les largeurs (repli sous 768 px sans objet). Côté Pro, interrupteur « Par client » (spec
+//   todo-pro, cookie) : une section par client à la place des échéances.
 // - Tableau (spec todo-kanban, « Tableau ») : options de sous-tâches au-dessus, puis les colonnes de statut ;
 //   repli sous 768 px : une colonne à la fois sous des onglets (`SortableBoard`). Terminée et Annulée : 20 cartes,
 //   « Tout voir » par l'adresse (`?done=all`, `?canceled=all`), qui porte la limite au plafond de lecture.
@@ -23,6 +24,7 @@ import { ActiveFilterChips } from "@/components/tasks/ActiveFilterChips";
 import { BoardOptions } from "@/components/tasks/BoardOptions";
 import { CategoryFilterMenu } from "@/components/tasks/CategoryFilterMenu";
 import { ClientFilterMenu } from "@/components/tasks/ClientFilterMenu";
+import { ClientGroupSwitch } from "@/components/tasks/ClientGroupSwitch";
 import { CompletedToggle } from "@/components/tasks/CompletedToggle";
 import type { EmptyFilter } from "@/components/tasks/empty-filter";
 import { FilterUrlSync } from "@/components/tasks/FilterUrlSync";
@@ -226,6 +228,8 @@ export default async function TasksPage({ searchParams }: TasksPageProps) {
   }
 
   const showCompleted = search[COMPLETED_PARAM] === "1";
+  // Côté Privé : le cookie est ignoré (pas de client).
+  const groupByClient = pro && (await readBoardOptions()).groupByClient;
   // raccourci: une seule lecture plafonnée à 200 (plafond de tasks.list), sous-tâches sans échéance et
   // terminées comprises — pagination ou lecture par section si une liste dépasse ce volume.
   const list = await loadTaskList(token, session.workspaceId, {
@@ -243,6 +247,7 @@ export default async function TasksPage({ searchParams }: TasksPageProps) {
         actions={
           <>
             <ViewSwitch view={view} />
+            {pro && <ClientGroupSwitch checked={groupByClient} />}
             <CompletedToggle
               checked={showCompleted}
               href={`${TASKS_PATH}${listQueryWith(search, COMPLETED_PARAM, showCompleted ? null : "1")}`}
@@ -259,6 +264,7 @@ export default async function TasksPage({ searchParams }: TasksPageProps) {
         filtered={scope.contextId !== null}
         showContext={showContextChip(scope)}
         listQuery={listQuery(search)}
+        groupByClient={groupByClient}
       />
       {list.truncated && (
         <p className="text-caption text-foreground">

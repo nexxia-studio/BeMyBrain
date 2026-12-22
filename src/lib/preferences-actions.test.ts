@@ -143,6 +143,7 @@ describe("options du tableau (Server Action)", () => {
     ["hideDoneSubtasks", true, "bmb_board_hide_done_subtasks", "1"],
     ["canceledOpen", true, "bmb_board_canceled_open", "1"],
     ["canceledOpen", false, "bmb_board_canceled_open", "0"],
+    ["groupByClient", true, "bmb_list_group_by_client", "1"],
   ])(
     "enregistre %s = %s dans %s (« %s »), avec les attributs du cookie du côté",
     async (option, value, cookie, written) => {
@@ -162,6 +163,7 @@ describe("options du tableau (Server Action)", () => {
   it.each([
     "sousTaches",
     "bmb_board_subtasks",
+    "bmb_list_group_by_client",
     "",
     "__proto__",
     "toString",

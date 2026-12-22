@@ -418,7 +418,7 @@
 
 # PR B — Saisie rapide (branche `todo-pro-b`, partie de `main` après la fusion de A)
 
-- [ ] **22. `quick-syntax.ts` : découpe et résolution**
+- [x] **22. `quick-syntax.ts` : découpe et résolution**
   - Fichiers : `src/modules/tasks/quick-syntax.ts`, `quick-syntax.test.ts`. Pur, sans zod ni React ; s'appuie sur `src/modules/core/name-key.ts`.
   - Contenu :
     - `parseQuickInput(text, caret)` rend les jetons (signe, texte, position, état `armed` ou `disarmed`), le titre restant et le jeton sous le curseur ;
@@ -433,18 +433,18 @@
     - « jeton désarmé reste désarmé tant qu'il n'est pas modifié ».
   - Fini quand : tests verts.
 
-- [ ] **23. Parité SQL et JS de `name_key`**
+- [x] **23. Parité SQL et JS de `name_key`**
   - Fichiers : `tests/db/name-key-parity.test.ts`.
   - Test : pour chaque nom de la liste fixe (spec, « Comparaison SQL et JS »), `nameKey()` égale la valeur calculée par la base (colonne `name_key` d'un client créé puis archivé ; ou expression lue en `SELECT` sur la connexion `app_backend`).
   - Fini quand : vert sur la CI et en local (la migration est sur `test` après la fusion de A).
 
-- [ ] **24. Création depuis la saisie : test de non-régression**
+- [x] **24. Création depuis la saisie : test de non-régression**
   - **Décision du CTO (2026-12-02)** : pas de nouvelle Server Action. On réutilise celles de la tâche 11 (la création depuis les pastilles existe dès la tâche 15). La tâche devient un test de non-régression et perd sa marque `[security]` : aucune écriture neuve, aucun passage seul chez `security-auditor`.
   - Fichiers : tests seulement (les actions de la tâche 11 ne changent pas).
   - Test à écrire d'abord : « créer Lumen depuis l'ajout rapide → client créé dans Nexxia, jeton résolu » ; « sans session → redirection ».
   - Fini quand : tests verts.
 
-- [ ] **25. Syntaxe dans l'ajout rapide**
+- [x] **25. Syntaxe dans l'ajout rapide**
   - Fichiers : `src/components/tasks/TaskQuickAddForm.tsx`, `src/components/tasks/QuickSyntaxMenu.tsx`, `TokenChips.tsx`, tests.
   - Contenu :
     - menu sous le jeton : flèches, Entrée, Échap ;
@@ -459,8 +459,9 @@
     - « Créer n'est jamais actif par défaut » ;
     - « @gem, Entrée → puce Gemology ».
   - Fini quand : tests verts ; essai sur iPhone noté par Antoine avant la PR.
+  - **Fait côté code ; essai iPhone à faire par Antoine.** Écarts : ligne « Garder « … » comme texte » dans le menu, et en bouton sous le message de jeton non résolu (retour iPhone d'Antoine : pas d'Échap) ; menu dans le flux sous le champ, pas sous le jeton ; puces du champ tirées du brouillon (un client ou une catégorie choisis par pastille y figurent aussi). Réutilisable par la tâche 26 : `use-quick-refs.ts`, `quickContextId` et `withResolution` (`quick-add-refs.ts`).
 
-- [ ] **26. Syntaxe dans la palette**
+- [x] **26. Syntaxe dans la palette**
   - Fichiers : `src/components/command-palette/CommandPalette.tsx`, `commands.ts`, tests.
   - Contenu :
     - « Ajouter la tâche « … » · Gemology · SEO » ;
@@ -473,8 +474,9 @@
     - « @origine #modifs Changer le bandeau → élément avec Origine · Modifs site » ;
     - « choisir une ligne client ne ferme pas la palette ».
   - Fini quand : tests verts.
+  - **Fait.** Écarts : « #modifs » n'est qu'un début de « Modifs site », la ligne se choisit dans le menu (pas de résolution à l'espace) ; puces retirables en tête du champ de la palette ; ligne « Garder … comme texte » (bouton sous le message à l'envoi bloqué) ; sans correspondance, « Ajouter la tâche » passe en tête pour que « Créer » ne soit jamais en surbrillance. Tests dans `CommandPalette.test.tsx`.
 
-- [ ] **27. Puces des derniers clients**
+- [x] **27. Puces des derniers clients**
   - Fichiers : `src/components/tasks/RecentClientChips.tsx`, `TaskQuickAddForm.tsx`, tests.
   - Contenu :
     - rangée défilante de 5 au plus, `min-h-11` ;
@@ -486,8 +488,9 @@
     - « tap → client posé, second tap → retiré » ;
     - « aucun client → rien ».
   - Fini quand : tests verts.
+  - **Fait côté code ; essai iPhone à faire par Antoine.** Écarts : rangée placée après le menu de syntaxe (le menu reste collé au champ) ; aucune hauteur réservée pendant la lecture (le tiroir grandit d'une rangée à l'arrivée des récents, rien sans client) ; récents relus après chaque ajout.
 
-- [ ] **28. Regroupement « Par client »** [security]
+- [x] **28. Regroupement « Par client »** [security]
   - Marqué `[security]` : l'option est enregistrée par une action serveur qui écrit un cookie, sur le modèle des options du tableau (`src/lib/save-board-option.ts`, `board-option-cookie.ts`).
   - Fichiers :
     - `src/modules/tasks/view.ts` (fonction pure `groupTasksByClient`) ;
@@ -506,12 +509,15 @@
     - `ClientGroupSwitch.test.tsx` : « rechargement garde l'état » ;
     - « valeur de cookie hors liste refusée par l'action ».
   - Fini quand : tests verts.
+  - **Fait côté code.** Option `groupByClient` (cookie `bmb_list_group_by_client`, défaut éteint) ajoutée à la liste fermée de `setBoardOption` : aucune nouvelle action. Choix : les tâches fermées (« Terminées » allumé) restent dans la section de leur client, après les ouvertes ; le regroupement s'appuie sur le nom du client racine, unique dans le workspace.
+  - Pour la tâche 29 : l'interrupteur est un `role="switch"` « Par client » ; chaque titre de section est un bouton (`aria-expanded`) dans un `h2`.
 
-- [ ] **29. Scénarios e2e de la saisie**
+- [x] **29. Scénarios e2e de la saisie**
   - Fichiers : `e2e/todo-pro-saisie.spec.ts`, `scripts/ci/e2e-parts.json`, helper de la tâche 19.
   - Scénarios (spec) : 2 (syntaxe, mobile), 4 (client inconnu), 5 (créer depuis la saisie), 6 (palette), 7 (« Par client »).
   - Noms à suffixe unique ; le jeton tapé porte le suffixe compacté (ex. « @gemologye2e… »), ou le test choisit dans le menu.
   - Fini quand : vert deux fois de suite ; aucune donnée restante ; aucun `retries` ni `fixme`.
+  - **Vert deux fois en local** après les corrections de la critique (11/11, `next start`, base `dev`, 2026-12-22). `todo-pro-gestion` et `todo-pro-selecteurs` rejoués : le contrôle final « espace Trustup vide » (mobile) a échoué une fois, puis 13/13 au rejeu ; cause non établie. `palette.spec` 2/2.
 
 - [ ] **30. Livraison de la PR B**
   - Anti-slop puis `/impeccable critique` : ajout rapide avec syntaxe, palette, « Par client ».
@@ -524,9 +530,22 @@
 - (To-do Pro) Filtre d'adresse `?client=none` : « none » est le littéral « Sans client » (et `?category=none` « Sans catégorie »), donc un client ou une catégorie nommé « none » ne se filtre pas par son nom depuis l'adresse (limite acceptée, décision CTO du 2026-12-03) → ne pas y chercher un bug ; les autres filtres passent par l'identifiant (uuid validé).
 - Motif des parcours de langue (e2e qui changent la langue du compte, projet `langue`) dupliqué à 4 endroits → `playwright.config.ts` (`ACCOUNT_LOCALE_SPEC`), `.github/workflows/e2e.yml` (×2) et `scripts/ci/e2e-parts.test.ts` ; un nouveau fichier de langue oublié dans l'un d'eux tourne dans la mauvaise passe ou nulle part → les modifier ensemble.
 - Nom de catégorie limité à 40 caractères (80 pour un client) → le suffixe unique des noms e2e (`uniqueName`, `e2e/todo-pro.ts`) doit rester court (`e2e-<run>-<départ>-<compteur>`, ~20 caractères) ; une base de nom trop longue fait refuser la création (`category_name_too_long`).
+- Tests de base dans un worktree neuf : « DATABASE_TEST_URL … requises », aucun test joué → `.env` est ignoré par git, un worktree n'en a pas → sans ce fichier, ces tests ne se prouvent qu'en CI.
+- (To-do Pro) La spec désarme un jeton par Échap, qui n'existe pas au clavier d'un iPhone → toute action réservée à une touche physique a aussi une ligne ou un bouton à toucher (`use-quick-syntax.ts`, « Garder … comme texte » : ligne du menu et bouton du message).
+- (To-do Pro) Lint `react-hooks/refs` en erreur sur un hook qui construit au rendu des lignes de menu avec leurs gestes, dès qu'un geste écrit une ref → garder la valeur en état (`restore`, `use-quick-syntax.ts`).
+- (To-do Pro) `fireEvent.change` avec `selectionStart` replace le curseur à la fin (la valeur est posée après) → pour une saisie au milieu du texte : setter natif de `value`, `setSelectionRange`, puis `fireEvent.input` (`TaskQuickAddForm.test.tsx`).
+- (To-do Pro) `Autocomplete` de Base UI avec une saisie à jetons : choisir une ligne recopie son libellé dans le champ (`onValueChange`, raison `item-press`, à ignorer) et Échap agit avant notre code → `event.preventBaseUIHandler()` dans `onKeyDown` de l'`Input` (`PalettePanel.tsx`).
+- (To-do Pro) Côté Pro, l'ajout rapide lit les récents dès l'ouverture → un test qui compte tous les appels de `runAppAction` casse → filtrer par nom d'action (`TaskQuickAddForm.test.tsx`).
+- (To-do Pro) `loading.test.tsx` rend la page de chargement sans `NextIntlClientProvider` → tout nouveau contrôle client posé dans le givre y est remplacé par un `vi.mock`.
+- (To-do Pro) Un test jsdom qui cherche le `textbox` d'un champ casse dès qu'on lui donne `role="combobox"`, y compris hors du dossier du composant (`ShellScopeProvider.test.tsx`) → chercher les sélecteurs dans tout `src/` et `e2e/`.
+- (To-do Pro, scénario 6 et tâche 29) « #modifs » n'est qu'un début de « Modifs site » : pas de résolution à la frappe → choisir la ligne du menu, ou taper « #modifssite ».
+- (To-do Pro) « Par client » allumé : l'en-tête de section (44 px) est plus haut que celui de l'écran de chargement, les lignes descendent d'environ 28 px à l'arrivée du contenu (relevé à la relecture, non mesuré, non corrigé).
+- (To-do Pro) e2e : les puces « Récents » de l'ajout rapide portent le nom du client, comme les lignes du menu de la pastille → `refOption` (`e2e/todo-pro.ts`, cherché dans toute la page) trouverait deux boutons pour un client qui a déjà une tâche → aujourd'hui aucun parcours ne le rechoisit ; sinon, limiter la recherche au menu.
+- Page élargie à 390 px (barre d'onglets et « + » hors écran) par un nom long pourtant tronqué → un `sr-only` (absolu) dans un `truncate` sans ancêtre positionné échappe au rognage, jsdom n'en voit rien → `relative` sur l'élément tronqué (`ClientLegend.tsx`, `CategoryLegend.tsx`) ; e2e sur `scrollWidth <= clientWidth`.
 
 ## Corrections QA
 <!-- Alimenté par /qa. Même format que les tâches. -->
+- [x] Tuile « Tâches pro » à 390 px : avec un nom de client long, la pastille d'espace était écrasée (« N.. ») ; elle ne rétrécit plus dans les lignes de tuile, les légendes client et catégorie se tronquent (`TaskRow`, variante `tile`).
 
 ## Terminé
 <!-- scribe déplace ici les tâches cochées avec la date. -->

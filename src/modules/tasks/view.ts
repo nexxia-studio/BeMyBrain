@@ -120,6 +120,44 @@ export function groupBySection(tasks: Task[], today: string): TaskSection[] {
     .filter((section) => section.tasks.length > 0);
 }
 
+/** Section de la liste regroupée « Par client » ; `name` null : « Sans client ». */
+export type ClientGroup = { name: string | null; tasks: Task[] };
+
+// Ouvertes dans l'ordre de la liste, puis fermées (si la lecture les inclut) par fin décroissante.
+function compareInClientGroup(a: Task, b: Task): number {
+  return (
+    Number(!isOpen(a)) - Number(!isOpen(b)) ||
+    (isOpen(a) ? compareTasks(a, b) : compareCompleted(a, b))
+  );
+}
+
+/**
+ * Sections « Par client » (spec todo-pro, « Grouper par client ») : une par client parent (avec ses marques) ou
+ * client sans marque, par ordre alphabétique, « Sans client » en dernier. Le nom désigne le client : il est unique
+ * dans le workspace (unique `(workspace_id, name_key)`). Sous-tâches : mêmes règles que `groupBySection` ; leur
+ * client est déjà celui de la parente.
+ */
+export function groupTasksByClient(tasks: Task[]): ClientGroup[] {
+  const byName = new Map<string | null, Task[]>();
+  for (const task of tasks) {
+    if (!isListed(task)) continue;
+    const name = task.client?.parentName ?? task.client?.name ?? null;
+    const list = byName.get(name);
+    if (list) list.push(task);
+    else byName.set(name, [task]);
+  }
+  return [...byName]
+    .sort(([a], [b]) => {
+      if (a === null) return 1;
+      if (b === null) return -1;
+      return a.localeCompare(b, "fr");
+    })
+    .map(([name, list]) => ({
+      name,
+      tasks: list.sort(compareInClientGroup),
+    }));
+}
+
 /**
  * Instant à afficher pour une échéance `YYYY-MM-DD` (formatage par next-intl, dans le fuseau de
  * l'utilisateur) : midi UTC, qui tombe le même jour dans tout fuseau de -11 h à +11 h.

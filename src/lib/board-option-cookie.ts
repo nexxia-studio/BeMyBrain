@@ -1,4 +1,4 @@
-// Cookies des options du tableau, partagés par le serveur (lecture dans `preferences.ts`, écriture dans
+// Cookies des options du tableau et de la liste (« Par client »), partagés par le serveur (lecture dans `preferences.ts`, écriture dans
 // `preferences-actions.ts`) et par les contrôles clients, qui posent le même cookie au clic. Sans `server-only`
 // ni zod : importable dans le bundle client.
 import type { BoardOption } from "./tasks-view";
@@ -7,6 +7,7 @@ export const BOARD_OPTION_COOKIES: Record<BoardOption, string> = {
   subtasks: "bmb_board_subtasks",
   hideDoneSubtasks: "bmb_board_hide_done_subtasks",
   canceledOpen: "bmb_board_canceled_open",
+  groupByClient: "bmb_list_group_by_client",
 };
 
 const ONE_YEAR_SECONDS = 60 * 60 * 24 * 365;

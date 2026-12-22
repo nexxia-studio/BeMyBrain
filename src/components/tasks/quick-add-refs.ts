@@ -104,3 +104,67 @@ export function withContext(draft: Draft, contextId: string | null): Change {
 export function afterAdd(draft: Draft): Draft {
   return { ...draft, category: null };
 }
+
+/** Espace donné à la syntaxe `@` / `#` : l'espace Pro de la tâche s'il est fixé, sinon `null`. */
+export function quickContextId(
+  draft: Draft,
+  proSpaces: readonly { id: string }[],
+): string | null {
+  const id = effectiveSpaceId(draft);
+  return draft.side === "pro" && proSpaces.some((space) => space.id === id)
+    ? id
+    : null;
+}
+
+/**
+ * Pose sur le brouillon ce que le texte a résolu à l'envoi (`resolveQuickInput`). La résolution ne connaît que
+ * le texte : la comparaison avec les puces déjà posées se fait ici (`withClient`, `withCategory`).
+ */
+export function withResolution(
+  draft: Draft,
+  resolved: {
+    client: ClientOption | null;
+    category: CategoryOption | null;
+    removedCategory: CategoryOption | null;
+  },
+): Change {
+  const { client, category, removedCategory } = resolved;
+  let change: Change = client
+    ? withClient(draft, client)
+    : { draft, notices: [] };
+  const notices = [...change.notices];
+  if (removedCategory)
+    notices.push({
+      kind: "categoryRemoved",
+      space: removedCategory.context,
+    });
+  // La résolution écarte déjà une catégorie d'un autre espace que le client (`removedCategory`).
+  if (category) {
+    change = withCategory(change.draft, category);
+    notices.push(...change.notices);
+  }
+  return { draft: change.draft, notices };
+}
+
+/**
+ * Paramètres d'espace, de client et de catégorie de `tasks.create`. Le client fixe lui-même l'espace (le
+ * registre refuse un espace différent) : `context` seulement sans client.
+ */
+export function taskRefParams(
+  draft: Draft,
+  spaceNames: ReadonlyMap<string, string>,
+): {
+  side: Side;
+  context?: string;
+  client?: string;
+  category?: string;
+} {
+  const space =
+    draft.contextId === null ? undefined : spaceNames.get(draft.contextId);
+  return {
+    side: draft.side,
+    ...(draft.client === null && space && { context: space }),
+    ...(draft.client && { client: draft.client.name }),
+    ...(draft.category && { category: draft.category.name }),
+  };
+}

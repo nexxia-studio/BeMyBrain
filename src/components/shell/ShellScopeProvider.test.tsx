@@ -84,7 +84,7 @@ function renderShell(scope: ShellScope, controls: React.ReactNode) {
 /** Ouvre l'ajout rapide, tape un titre et valide. */
 function addTaskNow(title: string) {
   fireEvent.click(screen.getByRole("button", { name: "ajouter" }));
-  fireEvent.change(screen.getByRole("textbox", { name: "Tâche" }), {
+  fireEvent.change(screen.getByRole("combobox", { name: "Tâche" }), {
     target: { value: title },
   });
   fireEvent.click(screen.getByRole("button", { name: "Ajouter" }));
