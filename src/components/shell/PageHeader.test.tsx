@@ -45,6 +45,26 @@ describe("en-tête de page", () => {
     expect(screen.getByRole("button", { name: "Terminées" })).toBeTruthy();
   });
 
+  it("place les filtres de la page après le filtre d'espace ; inertes et masqués pendant le chargement", async () => {
+    loadContextFilter.mockResolvedValue(null);
+    const element = await PageHeader({
+      title: "To-do",
+      filters: <button type="button">Client</button>,
+      filterInert: true,
+    });
+
+    render(
+      <NextIntlClientProvider locale="fr" messages={messages}>
+        {element}
+      </NextIntlClientProvider>,
+    );
+
+    const holder = screen.getByTestId("page-header-filters");
+    expect(holder.hasAttribute("inert")).toBe(true);
+    expect(holder.classList.contains("invisible")).toBe(true);
+    expect(holder.getAttribute("aria-hidden")).toBe("true");
+  });
+
   it("rend le titre de page en h1", async () => {
     loadContextFilter.mockResolvedValue(null);
 

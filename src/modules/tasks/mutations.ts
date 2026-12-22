@@ -14,11 +14,14 @@ import {
 import { z } from "zod";
 
 import type { UserTx } from "@/db/client";
+import { taskCategories } from "@/db/schema/clients";
 import { tags, taskRelations, tasks, taskTags } from "@/db/schema/tasks";
 import { actionOrigins, type ActionOrigin } from "@/modules/actions/types";
+import { lockClient, type ClientRecord } from "@/modules/clients/queries";
 import { sideSchema, uuidSchema } from "@/modules/core/schemas";
 import type { Side } from "@/modules/core/sides";
 
+import { pgCodeOf } from "./categories";
 import { TaskError } from "./errors";
 import {
   findContextByName,
@@ -68,7 +71,17 @@ import { keyBetween, keysFor, SORT_KEY_MAX_LENGTH } from "./sort-key";
 //      selon l'état de la parente et des sous-tâches). Jamais pour un titre, des notes, des tags, une
 //      échéance ou une priorité : une seule ligne écrite, aucune clé ;
 //   2. la parente (lockTask) : celle de la tâche, ou celle qu'on lui donne (setTaskParent) ;
-//   3. la tâche (lockTask), puis ses sous-tâches par l'instruction qui les écrit.
+//   3. la tâche (lockTask), puis ses sous-tâches par l'instruction qui les écrit ;
+//   4. le client visé (lockClient, `share`), puis la catégorie visée (`share`), après la tâche. Sans croisement
+//      possible : les écritures de clients et de catégories ne verrouillent jamais une tâche, et un client
+//      n'est verrouillé qu'ici, seul, sans parent ni marque (ordre « parent avant marque » de lockClient hors
+//      de propos). Le verrou relit l'état d'archivage : un archivage concurrent attend la fin de la
+//      transaction ou est vu ici.
+// Client et catégorie (todo-pro, tâche 8) : `clientId` fixe le côté pro et l'espace du client ; `categoryId`
+// doit être de l'espace de la tâche (celui d'arrivée si l'espace change). Écriture de la famille (parente et
+// sous-tâches, `WHERE id = $1 OR parent_id = $1`) en UNE instruction dès que l'espace, le côté ou le client
+// changent : espace et client suivent la parente, les catégories sont vidées quand l'espace change, sauf
+// celle fournie pour la parente. Les sous-tâches n'héritent jamais de la catégorie (Q5).
 // Jamais lockBoardOrder après un verrou de ligne.
 // Relations (addTaskRelation, removeTaskRelation) : lockBoardOrder aussi, bien qu'aucune ligne de `tasks` ne
 // soit écrite (elles jugent l'état de deux tâches et lisent task_relations), puis les deux tâches par
@@ -96,6 +109,8 @@ type LockedTask = {
   side: Side;
   contextId: string | null;
   parentId: string | null;
+  clientId: string | null;
+  categoryId: string | null;
   dueDate: string | null;
   statusCategory: string;
   priority: number;
@@ -116,6 +131,8 @@ async function lockTask(
       side: tasks.side,
       contextId: tasks.contextId,
       parentId: tasks.parentId,
+      clientId: tasks.clientId,
+      categoryId: tasks.categoryId,
       dueDate: tasks.dueDate,
       statusCategory: tasks.statusCategory,
       priority: tasks.priority,
@@ -231,6 +248,83 @@ async function resolveContext(
   return context;
 }
 
+/**
+ * Client à poser sur une tâche, verrouillé en `share` (voir en tête du fichier) ; absent d'un autre workspace
+ * (RLS) ou du nôtre → client_not_found ; archivé → client_archived. Jamais l'identifiant ni le nom dans l'erreur.
+ */
+async function requireUsableClient(
+  workspace: string,
+  id: string,
+  tx: UserTx,
+): Promise<ClientRecord> {
+  const client = await lockClient(workspace, id, "share", tx);
+  if (!client) throw new TaskError("client_not_found");
+  if (client.archived) throw new TaskError("client_archived");
+  return client;
+}
+
+/**
+ * Catégorie à poser sur une tâche de l'espace `contextId`, verrouillée en `share` : absente →
+ * category_not_found ; d'un autre espace, ou tâche sans espace → category_context_mismatch ; archivée →
+ * category_archived.
+ */
+async function requireUsableCategory(
+  workspace: string,
+  id: string,
+  contextId: string | null,
+  tx: UserTx,
+): Promise<void> {
+  const [row] = await tx
+    .select({
+      contextId: taskCategories.contextId,
+      archivedAt: taskCategories.archivedAt,
+    })
+    .from(taskCategories)
+    .where(
+      and(eq(taskCategories.workspaceId, workspace), eq(taskCategories.id, id)),
+    )
+    .for("share");
+  if (!row) throw new TaskError("category_not_found");
+  if (contextId === null || row.contextId !== contextId.toLowerCase()) {
+    throw new TaskError("category_context_mismatch");
+  }
+  if (row.archivedAt !== null) throw new TaskError("category_archived");
+}
+
+// Liste exacte (jamais une sous-chaîne : `tasks_status_category_check` n'est pas une contrainte de catégorie).
+const CATEGORY_CONSTRAINTS: ReadonlySet<string> = new Set([
+  "tasks_category_fk",
+  "tasks_category_context_check",
+]);
+const CLIENT_CONSTRAINTS: ReadonlySet<string> = new Set([
+  "tasks_client_fk",
+  "tasks_client_context_check",
+]);
+
+/**
+ * Traduit le refus d'une clé étrangère ou d'un CHECK de client ou de catégorie (23503, 23514) en code métier
+ * fixe, sans le texte de Postgres. Les autres erreurs repartent telles quelles.
+ */
+export async function withRefErrors<T>(run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    const code = pgCodeOf(error);
+    if (code === "23503" || code === "23514") {
+      const constraint = [error, (error as { cause?: unknown } | null)?.cause]
+        .map((e) => (e as { constraint?: unknown } | null)?.constraint)
+        .find((c): c is string => typeof c === "string");
+      if (constraint && CATEGORY_CONSTRAINTS.has(constraint)) {
+        throw new TaskError("category_context_mismatch");
+      }
+      if (constraint && CLIENT_CONSTRAINTS.has(constraint)) {
+        throw new TaskError("client_context_mismatch");
+      }
+    }
+    throw error;
+  }
+}
+
 /** Prédicat SQL « lower(tags.name) parmi ces noms », comparés par lower() côté base. */
 function tagNameIn(names: string[]): SQL {
   return sql`lower(${tags.name}) in (${sql.join(
@@ -316,9 +410,14 @@ export async function createTask(
 
   let side: Side;
   let contextId: string | null = null;
+  let clientId: string | null = null;
   let priority = i.priority ?? 0;
   if (i.parentId !== undefined) {
-    if (i.side !== undefined || i.context !== undefined) {
+    if (
+      i.side !== undefined ||
+      i.context !== undefined ||
+      i.clientId !== undefined
+    ) {
       throw new TaskError("subtask_follows_parent");
     }
     // Verrou : la parente ne change ni de côté, ni d'espace, ni de priorité avant l'insertion.
@@ -328,7 +427,27 @@ export async function createTask(
     if (parent.parentId !== null) throw new TaskError("subtask_depth");
     side = parent.side;
     contextId = parent.contextId;
+    // Hérité tel quel, même archivé depuis : le client est celui de la parente, pas un choix.
+    clientId = parent.clientId;
     priority = i.priority ?? parent.priority;
+  } else if (i.clientId !== undefined) {
+    const client = await requireUsableClient(
+      workspace,
+      i.clientId.toLowerCase(),
+      tx,
+    );
+    if (i.side !== undefined && i.side !== "pro") {
+      throw new TaskError("client_context_mismatch");
+    }
+    if (i.context !== undefined) {
+      const context = await resolveContext(workspace, i.context, i.side, tx);
+      if (context.id !== client.contextId) {
+        throw new TaskError("client_context_mismatch");
+      }
+    }
+    side = "pro";
+    contextId = client.contextId;
+    clientId = client.id;
   } else if (i.context !== undefined) {
     const context = await resolveContext(workspace, i.context, i.side, tx);
     side = context.side;
@@ -339,23 +458,40 @@ export async function createTask(
     throw new TaskError("invalid_params");
   }
 
+  // Catégorie : de l'espace d'arrivée, jamais héritée de la parente (Q5).
+  const categoryId = i.categoryId?.toLowerCase() ?? null;
+  if (categoryId !== null) {
+    await requireUsableCategory(workspace, categoryId, contextId, tx);
+  }
+
   const [sortKey] = await arrivalKeys(workspace, status, 1, tx);
-  const result = await tx.execute<{ id: string }>(sql`
-    insert into ${tasks} (workspace_id, side, context_id, parent_id, title, notes, status_category, priority,
-      due_date, due_time, completed_at, origin, sort_key)
-    values (${workspace}, ${side}, ${contextId}, ${i.parentId ?? null}, ${i.title}, ${i.notes ?? null},
-      ${status}, ${priority}, ${i.dueDate ?? null}, ${i.dueTime ?? null},
+  const result = await withRefErrors(() =>
+    tx.execute<{ id: string }>(sql`
+    insert into ${tasks} (workspace_id, side, context_id, client_id, category_id, parent_id, title, notes,
+      status_category, priority, due_date, due_time, completed_at, origin, sort_key)
+    values (${workspace}, ${side}, ${contextId}, ${clientId}, ${categoryId}, ${i.parentId ?? null}, ${i.title},
+      ${i.notes ?? null}, ${status}, ${priority}, ${i.dueDate ?? null}, ${i.dueTime ?? null},
       case when ${status} in ${closedCategories} then now() end, ${taskOrigin}, ${sortKey ?? null})
-    returning id`);
+    returning id`),
+  );
   const id = result.rows[0].id;
   if (i.tags !== undefined) await addTags(workspace, id, i.tags, tx);
   return reload(workspace, id, tx);
 }
 
+/** Détail d'une tâche écrite ; `categoryCleared` seulement quand un changement d'espace dû à un client a vidé une catégorie. */
+export type UpdateTaskResult = TaskDetail & { categoryCleared?: true };
+
 /**
  * Modifie une tâche active et renvoie son détail. Tags par `addTags` / `removeTags`, jamais de remplacement.
  * Côté et espace (refusés sur une sous-tâche) : un espace donne son côté ; un côté seul qui change retire
  * l'espace (un espace n'a qu'un côté). La parente et ses sous-tâches changent ensemble.
+ * Client (refusé sur une sous-tâche) : `clientId` fixe le côté pro et l'espace du client ; un client d'un autre
+ * espace déplace la tâche ET ses sous-tâches (espace, client), les catégories sont vidées partout (celle
+ * fournie vaut pour la parente) et le retour porte `categoryCleared: true` si une catégorie a été vidée.
+ * `context` ou `side` incompatibles avec le client → client_context_mismatch, rien ne change. `clientId: null`
+ * retire le client de la famille. Changer l'espace sans client ni catégorie fournis vide les deux, partout.
+ * Catégorie : de l'espace d'arrivée de la tâche, `null` la retire ; archivée → category_archived.
  * `completed_at` : posé au passage à completed ou canceled (gardé entre les deux), vidé sinon (statusChange).
  * Place dans le tableau : catégorie inchangée ou absente → clé inchangée ; autre catégorie → arrivée hors
  * dépôt (arrivalKeys : tête d'une colonne ouverte ordonnée, sans clé sinon, Terminée et Annulée comprises).
@@ -364,33 +500,50 @@ export async function updateTask(
   workspaceId: string,
   input: UpdateTaskInput,
   tx: UserTx,
-): Promise<TaskDetail> {
+): Promise<UpdateTaskResult> {
   const workspace = parseTaskInput(uuidSchema, workspaceId);
   const {
     taskId,
     side,
     context,
+    clientId: rawClientId,
+    categoryId: rawCategoryId,
     addTags: add,
     removeTags: remove,
     ...fields
   } = parseTaskInput(updateTaskInputSchema, input);
-  const changes = Object.values({ side, context, add, remove, ...fields });
+  // Postgres rend les uuid en minuscules : mêmes identifiants pour les comparaisons faites ici.
+  const clientId =
+    typeof rawClientId === "string" ? rawClientId.toLowerCase() : rawClientId;
+  const changes = Object.values({
+    side,
+    context,
+    clientId,
+    categoryId: rawCategoryId,
+    add,
+    remove,
+    ...fields,
+  });
   if (changes.every((value) => value === undefined)) {
     throw new TaskError("invalid_params");
   }
 
-  // Catégorie (clé) ou côté et espace (famille écrite en une instruction) : verrou d'ordre avant le verrou
-  // de ligne (voir en tête du fichier).
+  // Catégorie (clé), côté, espace ou client (famille écrite en une instruction) : verrou d'ordre avant le
+  // verrou de ligne (voir en tête du fichier). Une catégorie seule n'écrit qu'une ligne.
   if (
     fields.statusCategory !== undefined ||
     side !== undefined ||
-    context !== undefined
+    context !== undefined ||
+    clientId !== undefined
   ) {
     await lockBoardOrder(workspace, tx);
   }
   const task = await lockTask(workspace, taskId, tx);
   if (!task || task.deleted) throw new TaskError("not_found");
-  if (task.parentId !== null && (side !== undefined || context !== undefined)) {
+  if (
+    task.parentId !== null &&
+    (side !== undefined || context !== undefined || clientId !== undefined)
+  ) {
     throw new TaskError("subtask_follows_parent");
   }
   const dueDate = fields.dueDate === undefined ? task.dueDate : fields.dueDate;
@@ -399,7 +552,21 @@ export async function updateTask(
   }
 
   let placement: { side: Side; contextId: string | null } | null = null;
-  if (typeof context === "string") {
+  let client: ClientRecord | null = null;
+  if (typeof clientId === "string") {
+    client = await requireUsableClient(workspace, clientId, tx);
+    // Un client est toujours côté pro, dans son espace : tout autre espace ou côté demandé est refusé.
+    if (context === null || (side !== undefined && side !== "pro")) {
+      throw new TaskError("client_context_mismatch");
+    }
+    if (typeof context === "string") {
+      const resolved = await resolveContext(workspace, context, side, tx);
+      if (resolved.id !== client.contextId) {
+        throw new TaskError("client_context_mismatch");
+      }
+    }
+    placement = { side: "pro", contextId: client.contextId };
+  } else if (typeof context === "string") {
     const resolved = await resolveContext(workspace, context, side, tx);
     placement = { side: resolved.side, contextId: resolved.id };
   } else if (context === null) {
@@ -407,20 +574,80 @@ export async function updateTask(
   } else if (side !== undefined && side !== task.side) {
     placement = { side, contextId: null };
   }
-  if (
+  const contextChanges =
+    placement !== null && placement.contextId !== task.contextId;
+  const placementChanges =
     placement !== null &&
-    (placement.side !== task.side || placement.contextId !== task.contextId)
-  ) {
+    (placement.side !== task.side || placement.contextId !== task.contextId);
+
+  // Client des lignes de la famille : fourni, retiré, ou vidé avec l'espace ; undefined = inchangé.
+  const clientTarget =
+    typeof clientId === "string"
+      ? clientId
+      : clientId === null || contextChanges
+        ? null
+        : undefined;
+  // Catégorie de la parente (les sous-tâches la perdent quand l'espace change) ; undefined = inchangée.
+  let categoryTarget: string | null | undefined;
+  if (typeof rawCategoryId === "string") {
+    categoryTarget = rawCategoryId.toLowerCase();
+    await requireUsableCategory(
+      workspace,
+      categoryTarget,
+      placement === null ? task.contextId : placement.contextId,
+      tx,
+    );
+  } else if (rawCategoryId === null || contextChanges) {
+    categoryTarget = null;
+  }
+
+  const familyNeeded =
+    placementChanges ||
+    (clientTarget !== undefined && clientTarget !== task.clientId);
+  let categoryCleared = false;
+  if (familyNeeded) {
+    if (typeof clientId === "string" && contextChanges) {
+      // Une catégorie va-t-elle être vidée ? La parente garde celle qu'on lui fournit.
+      const [cleared] = await tx
+        .select({ n: sql<number>`count(*)::int` })
+        .from(tasks)
+        .where(
+          and(
+            eq(tasks.workspaceId, workspace),
+            or(eq(tasks.id, taskId), eq(tasks.parentId, taskId)),
+            isActive,
+            isNotNull(tasks.categoryId),
+            typeof categoryTarget === "string"
+              ? ne(tasks.id, taskId)
+              : undefined,
+          ),
+        );
+      // Annonce seulement : l'écran dit « catégorie retirée » ; ne change rien à l'écriture. Vrai si au moins une
+      // tâche active de la famille portait une catégorie qui va être vidée (la parente garde celle fournie).
+      categoryCleared = (cleared?.n ?? 0) > 0;
+    }
     // Une seule instruction pour la famille (voir en tête du fichier).
-    await tx
-      .update(tasks)
-      .set(placement)
-      .where(
-        and(
-          eq(tasks.workspaceId, workspace),
-          or(eq(tasks.id, taskId), eq(tasks.parentId, taskId)),
+    await withRefErrors(() =>
+      tx
+        .update(tasks)
+        .set({
+          ...(placementChanges ? placement : {}),
+          ...(clientTarget === undefined ? {} : { clientId: clientTarget }),
+          ...(categoryTarget === undefined && !contextChanges
+            ? {}
+            : {
+                categoryId: sql`case when ${tasks.id} = ${taskId}
+                  then ${categoryTarget === undefined ? sql`${tasks.categoryId}` : sql`${categoryTarget}::uuid`}
+                  else ${contextChanges ? sql`null::uuid` : sql`${tasks.categoryId}`} end`,
+              }),
+        })
+        .where(
+          and(
+            eq(tasks.workspaceId, workspace),
+            or(eq(tasks.id, taskId), eq(tasks.parentId, taskId)),
+          ),
         ),
-      );
+    );
   }
 
   const { statusCategory, dueTime, ...rest } = fields;
@@ -434,18 +661,25 @@ export async function updateTask(
     dueTime: fields.dueDate === null && dueTime === undefined ? null : dueTime,
     ...(statusCategory === undefined ? {} : statusChange(statusCategory)),
     ...(arrival.length === 0 ? {} : { sortKey: arrival[0] }),
+    // Catégorie seule : une ligne écrite (la famille l'a déjà fait sinon).
+    ...(familyNeeded || categoryTarget === undefined
+      ? {}
+      : { categoryId: categoryTarget }),
   };
   if (Object.values(set).some((value) => value !== undefined)) {
-    await tx
-      .update(tasks)
-      .set(set)
-      .where(
-        and(eq(tasks.workspaceId, workspace), eq(tasks.id, taskId), isActive),
-      );
+    await withRefErrors(() =>
+      tx
+        .update(tasks)
+        .set(set)
+        .where(
+          and(eq(tasks.workspaceId, workspace), eq(tasks.id, taskId), isActive),
+        ),
+    );
   }
   if (remove !== undefined) await removeTags(workspace, taskId, remove, tx);
   if (add !== undefined) await addTags(workspace, taskId, add, tx);
-  return reload(workspace, taskId, tx);
+  const detail = await reload(workspace, taskId, tx);
+  return categoryCleared ? { ...detail, categoryCleared: true } : detail;
 }
 
 /** Raccourci : passe une tâche active à completed (ses sous-tâches gardent leur catégorie). */
@@ -651,7 +885,12 @@ export async function setTaskParent(
   if (!task || task.deleted) throw new TaskError("not_found");
   if (self) throw new TaskError("invalid_params");
 
-  let set: { parentId: string | null; contextId?: string | null } | null;
+  let set: {
+    parentId: string | null;
+    contextId?: string | null;
+    clientId?: string | null;
+    categoryId?: null;
+  } | null;
   if (parentId === null) {
     set = task.parentId === null ? null : { parentId: null };
   } else {
@@ -672,18 +911,30 @@ export async function setTaskParent(
         subtask.deleted ? "has_trashed_subtasks" : "has_subtasks",
       );
     }
+    // Le client de la parente (même absent) ; la catégorie est vidée si l'espace change (elle n'existe que dans
+    // l'espace de la tâche). `tasks_client_fk` et `tasks_category_fk` sont vérifiées sur la ligne finale.
     set =
       task.parentId === parent.id
         ? null
-        : { parentId: parent.id, contextId: parent.contextId };
+        : {
+            parentId: parent.id,
+            contextId: parent.contextId,
+            clientId: parent.clientId,
+            ...(task.contextId === parent.contextId
+              ? {}
+              : { categoryId: null }),
+          };
   }
   if (set !== null) {
-    await tx
-      .update(tasks)
-      .set(set)
-      .where(
-        and(eq(tasks.workspaceId, workspace), eq(tasks.id, taskId), isActive),
-      );
+    const values = set;
+    await withRefErrors(() =>
+      tx
+        .update(tasks)
+        .set(values)
+        .where(
+          and(eq(tasks.workspaceId, workspace), eq(tasks.id, taskId), isActive),
+        ),
+    );
   }
   return reload(workspace, taskId, tx);
 }

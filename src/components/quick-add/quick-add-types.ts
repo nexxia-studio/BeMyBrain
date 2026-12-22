@@ -6,9 +6,16 @@ import type { ComponentType, RefObject } from "react";
 
 import { TaskQuickAddForm } from "@/components/tasks/TaskQuickAddForm";
 import type { CurrentScope } from "@/lib/context-filter";
+import type { ContextOption } from "@/modules/core/context-colors";
 
 /** Côté et espace courants de la coque (bascule Privé / Pro, filtre d'espace), lus par le serveur. */
-export type QuickAddScope = CurrentScope;
+export type QuickAddScope = CurrentScope & {
+  /**
+   * Espaces Pro, quel que soit le côté actif : choisir un client ou une catégorie depuis le côté Privé place la
+   * tâche côté Pro. Absent : seuls les espaces du côté actif sont connus.
+   */
+  proContexts?: ContextOption[];
+};
 
 export type QuickAddFormProps = {
   scope: QuickAddScope;

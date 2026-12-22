@@ -187,7 +187,7 @@ describe("étape « Choisir les fichiers de la part »", () => {
       for (const f of r.main) expect(f).not.toMatch(langueRegex);
       for (const f of r.langue)
         expect(f).toMatch(
-          /(changer-de-langue|palette|todo-langue|listes-langue)\.spec\.ts$/,
+          /(changer-de-langue|palette|todo-langue|todo-pro-langue|listes-langue)\.spec\.ts$/,
         );
       all.push(...r.main, ...r.langue);
     }

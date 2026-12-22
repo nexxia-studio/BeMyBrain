@@ -358,6 +358,65 @@ describe("carte d'une tâche du tableau", () => {
     expect(card.querySelector("[data-legend-group]")).toBeNull();
   });
 
+  it("Gemology · SEO en légende : marque seule à l'encre, catégorie en texte secondaire, noms complets lus", () => {
+    const { legend } = renderCard({
+      client: {
+        id: "c1",
+        name: "Gemology",
+        parentName: "HElo Cosmetics",
+        archived: false,
+      },
+      category: { id: "k1", name: "SEO", archived: false },
+    });
+
+    const brand = within(legend!).getByText("Gemology");
+    const category = within(legend!).getByText("SEO");
+    expect(brand.getAttribute("aria-hidden")).toBe("true");
+    expect(
+      within(legend!).queryByText(/›/, { selector: "[aria-hidden]" }),
+    ).toBeNull();
+    expect(classes(brand.parentElement!)).toEqual(
+      expect.arrayContaining(["truncate", "text-foreground"]),
+    );
+    expect(classes(category.parentElement!)).toContain("truncate");
+    expect(classes(category.parentElement!)).not.toContain("text-foreground");
+    expect(legend!.textContent).toContain("Client HElo Cosmetics › Gemology");
+    expect(legend!.textContent).toContain("Catégorie SEO");
+  });
+
+  it("client et catégorie viennent après la pastille d'espace ; archivés, ils s'affichent tels quels", () => {
+    const { legend } = renderCard({
+      contextName: "Nexxia",
+      contextColor: "indigo",
+      client: { id: "c1", name: "Gemology", parentName: null, archived: true },
+      category: { id: "k1", name: "SEO", archived: true },
+    });
+
+    const text = legend!.textContent!;
+    expect(text.indexOf("Nexxia")).toBeLessThan(text.indexOf("Gemology"));
+    expect(text.indexOf("Gemology")).toBeLessThan(text.indexOf("SEO"));
+    expect(text).not.toContain("archivé");
+  });
+
+  it("carte avec seulement une priorité : hauteur inchangée, badge à droite du titre, aucune légende", () => {
+    const { card, legend } = renderCard({ priority: 2, title: "Titre seul" });
+
+    expect(legend).toBeNull();
+    expect(card.children).toHaveLength(1);
+  });
+
+  it("un client (ou une catégorie) seul ouvre la légende, le badge de priorité s'y accroche", () => {
+    const { card, legend } = renderCard({
+      priority: 2,
+      category: { id: "k1", name: "SEO", archived: false },
+    });
+
+    expect(card.children).toHaveLength(2);
+    const group = legend!.querySelector("[data-legend-group]") as HTMLElement;
+    expect(within(group).getByText("SEO")).toBeDefined();
+    expect(within(group).getByText("Priorité haute")).toBeDefined();
+  });
+
   it("priorité avec une autre information : le badge reste dans la légende", () => {
     const { card, legend } = renderCard({ priority: 4, tags: ["devis"] });
 

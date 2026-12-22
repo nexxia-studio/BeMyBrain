@@ -138,6 +138,35 @@ describe("tuile « To-do pro »", () => {
     expect(within(link).getByText("Trustup")).toBeTruthy();
   });
 
+  it("Gemology · SEO en légende de la ligne, sur une ligne, noms complets lus", () => {
+    renderTile([
+      buildTask({
+        side: "pro",
+        title: "Corriger les balises",
+        client: {
+          id: "c1",
+          name: "Gemology",
+          parentName: "HElo Cosmetics",
+          archived: false,
+        },
+        category: { id: "k1", name: "SEO", archived: false },
+      }),
+    ]);
+
+    const link = within(tile()).getByRole("link", {
+      name: /Corriger les balises/,
+    });
+    const brand = within(link).getByText("Gemology");
+    expect(brand.parentElement!.className.split(/\s+/)).toContain(
+      "text-foreground",
+    );
+    expect(
+      within(link).getByText("SEO").parentElement!.className,
+    ).not.toContain("text-foreground");
+    expect(link.textContent).toContain("Client HElo Cosmetics › Gemology");
+    expect(link.textContent).toContain("Catégorie SEO");
+  });
+
   it("priorité en badge teinté à icône dans la ligne de la tuile, rien pour 0", () => {
     renderTile([
       buildTask({ side: "pro", title: "Urgente du jour", priority: 1 }),

@@ -18,6 +18,12 @@ type PageHeaderProps = {
    * démonterait un menu ouvert pendant l'attente.
    */
   filterInert?: boolean;
+  /**
+   * Filtres propres à la page (menus Client et Catégorie de `/tasks`, côté Pro), après le filtre d'espace, à
+   * toutes les largeurs. Même traitement que ce filtre dans un `loading.tsx` : invisibles, inertes et masqués
+   * aux lecteurs d'écran (`filterInert`), leur place gardée.
+   */
+  filters?: React.ReactNode;
   /** Contrôles propres à la page (interrupteur « Terminées » de la to-do), après le filtre, à toutes les largeurs. */
   actions?: React.ReactNode;
 };
@@ -26,6 +32,7 @@ export async function PageHeader({
   title,
   contextFilter = true,
   filterInert = false,
+  filters,
   actions,
 }: PageHeaderProps) {
   const filter = contextFilter ? await loadContextFilter() : null;
@@ -46,6 +53,19 @@ export async function PageHeader({
             contexts={filter.contexts}
             selected={filter.selected}
           />
+        </div>
+      ) : null}
+      {filters ? (
+        <div
+          data-testid="page-header-filters"
+          aria-hidden={filterInert || undefined}
+          inert={filterInert}
+          className={cn(
+            "flex min-w-0 flex-wrap gap-2",
+            filterInert && "invisible",
+          )}
+        >
+          {filters}
         </div>
       ) : null}
       {actions}

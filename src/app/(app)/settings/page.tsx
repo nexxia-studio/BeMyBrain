@@ -4,7 +4,9 @@
 // Repli : une colonne sous 1024 px, deux colonnes au-dessus (la tuile Compte y est masquée).
 // Pas de pastille de filtre d'espace : rien ici ne dépend des espaces.
 import { getLocale, getTranslations } from "next-intl/server";
+import { ChevronRight } from "lucide-react";
 import { cookies } from "next/headers";
+import Link from "next/link";
 
 import { SignOutButton } from "@/components/auth/SignOutButton";
 import { LocalePicker } from "@/components/settings/LocalePicker";
@@ -59,6 +61,41 @@ export default async function SettingsPage() {
             </p>
           </div>
           <ThemePicker preference={theme} />
+        </section>
+        <section aria-labelledby="settings-todo-pro" className={TILE}>
+          <div className="flex flex-col gap-1.5">
+            <h2
+              id="settings-todo-pro"
+              className="font-heading text-title text-foreground"
+            >
+              {t("todoPro.title")}
+            </h2>
+            <p className="text-small text-muted-foreground">
+              {t("todoPro.description")}
+            </p>
+          </div>
+          <Link
+            href="/settings/clients"
+            className="flex min-h-11 items-center justify-between rounded-lg bg-row px-3.5 text-body text-foreground outline-none hover:bg-pill-track focus-visible:outline-2 focus-visible:outline-ring"
+          >
+            {t("todoPro.clients")}
+            <ChevronRight
+              aria-hidden="true"
+              className="size-4.5 text-muted-foreground"
+              strokeWidth={2}
+            />
+          </Link>
+          <Link
+            href="/settings/categories"
+            className="flex min-h-11 items-center justify-between rounded-lg bg-row px-3.5 text-body text-foreground outline-none hover:bg-pill-track focus-visible:outline-2 focus-visible:outline-ring"
+          >
+            {t("todoPro.categories")}
+            <ChevronRight
+              aria-hidden="true"
+              className="size-4.5 text-muted-foreground"
+              strokeWidth={2}
+            />
+          </Link>
         </section>
         <section
           aria-labelledby="settings-account"

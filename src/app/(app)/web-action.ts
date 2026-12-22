@@ -22,7 +22,25 @@ import {
  * l'écran ; absent pour une panne. Jamais de texte de la base ni de valeur reçue.
  */
 export type WebActionResult =
-  { ok: true; result: unknown } | { ok: false; code?: string };
+  | { ok: true; result: unknown }
+  | { ok: false; code?: string; archived?: boolean; id?: string };
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/**
+ * Détail d'un « nom pris » : seulement `archived` (booléen) et l'`id` de l'archivé (uuid vérifié), jamais le
+ * nom ni un autre champ de l'erreur.
+ */
+function nameTakenDetail(error: DomainError): {
+  archived?: boolean;
+  id?: string;
+} {
+  const { archived, id } = error as { archived?: unknown; id?: unknown };
+  if (typeof archived !== "boolean") return {};
+  return typeof id === "string" && UUID.test(id)
+    ? { archived, id }
+    : { archived };
+}
 
 /**
  * Effets propres au web d'une action réussie (cookies, rendu) : le registre est sans Next, ils vivent ici.
@@ -40,7 +58,10 @@ const ACTION_NAME = /^[a-z]+\.[A-Za-z]+$/;
 
 // Actions dont l'erreur brute ne doit jamais sortir : partage (paramètres SQL : hachage, chiffré du jeton) et
 // listes d'envies (titres, liens et prix saisis ; une erreur brute du pilote porte son client, hôte et mot de passe).
-const REDUCED_ACTION = /^(?:shopping\.\w*Share\w*|wishlist\.\w+|bucket\.\w+)$/;
+// Clients et catégories de tâches : noms saisis (aucun nom dans les traces, spec todo-pro). tasks.create et
+// tasks.update gardent l'erreur entière : seule une erreur qui ressemble à du SQL avec paramètres est réduite.
+const REDUCED_ACTION =
+  /^(?:shopping\.\w*Share\w*|wishlist\.\w+|bucket\.\w+|clients\.\w+|tasks\.\w*Categor\w+)$/;
 // Message d'une erreur du pilote Drizzle : « Failed query: <SQL> params: <valeurs> ».
 const SQL_WITH_PARAMS =
   /failed query|\b(?:select|insert|update|delete)\b[\s\S]*\bparams?\b/i;
@@ -121,7 +142,7 @@ export async function runWebAction(
     // Refus métier (registre ou module : ActionError, TaskError, CoreError…) : attendu, pas une panne.
     if (error instanceof DomainError) {
       console.warn("[actions] action refusée", { code: error.code });
-      return { ok: false, code: error.code };
+      return { ok: false, code: error.code, ...nameTakenDetail(error) };
     }
     // Journal serveur gardé avec Sentry : inactif en local et en CI, quota ou panne possibles en production.
     console.error("[actions] action en échec", loggable(error, name));

@@ -4,6 +4,8 @@ import type { UserTx } from "@/db/client";
 import { contexts, workspaceMembers, workspaces } from "@/db/schema/core";
 import type { AppLocale } from "@/i18n/locales";
 
+import { matchExactName } from "./name-key";
+
 import {
   contextColorSchema,
   type ContextColor,
@@ -86,6 +88,49 @@ export async function listContexts(
     side: sideSchema.parse(kind),
     color: contextColorSchema.parse(color),
   }));
+}
+
+/** Tous les contextes du workspace, les deux côtés, triés par côté, position puis nom. */
+export async function listAllContexts(
+  workspaceId: string,
+  tx: UserTx,
+): Promise<Context[]> {
+  const workspace = parseInput(uuidSchema, workspaceId);
+  const rows = await tx
+    .select({
+      id: contexts.id,
+      name: contexts.name,
+      kind: contexts.kind,
+      position: contexts.position,
+      color: contexts.color,
+    })
+    .from(contexts)
+    .where(eq(contexts.workspaceId, workspace))
+    .orderBy(asc(contexts.kind), asc(contexts.position), asc(contexts.name));
+  return rows.map(({ kind, color, ...rest }) => ({
+    ...rest,
+    side: sideSchema.parse(kind),
+    color: contextColorSchema.parse(color),
+  }));
+}
+
+/**
+ * Espace désigné par son nom comme le fait une action (casse et accents ignorés, forme compacte, jamais un
+ * préfixe) ; null s'il n'existe pas ou si le nom en désigne plusieurs. `side` borne la recherche à un côté :
+ * pour les clients et les catégories, `"pro"`, afin qu'un espace Privé du même nom ne rende pas le nom ambigu.
+ */
+export async function findContextByLooseName(
+  workspaceId: string,
+  name: string,
+  tx: UserTx,
+  side?: Side,
+): Promise<Context | null> {
+  const all = await listAllContexts(workspaceId, tx);
+  const found = matchExactName(
+    name,
+    side === undefined ? all : all.filter((c) => c.side === side),
+  );
+  return found.length === 1 ? found[0]! : null;
 }
 
 /** Langue de l'utilisateur de la session dans le workspace ; null si userId n'est pas lui ou n'est pas membre. */

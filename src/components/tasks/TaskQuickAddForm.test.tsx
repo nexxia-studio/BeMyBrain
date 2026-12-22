@@ -17,6 +17,10 @@ import type { QuickAddScope } from "../quick-add/quick-add-types";
 
 const runAppAction = vi.hoisted(() => vi.fn());
 vi.mock("@/app/(app)/tasks/actions", () => ({ runAppAction }));
+const createClient = vi.hoisted(() => vi.fn());
+vi.mock("@/app/(app)/settings/clients/actions", () => ({ createClient }));
+const saveCategory = vi.hoisted(() => vi.fn());
+vi.mock("@/app/(app)/settings/categories/actions", () => ({ saveCategory }));
 
 import { TaskQuickAddForm } from "./TaskQuickAddForm";
 
@@ -394,5 +398,282 @@ describe("ajout rapide : formulaire tâche", () => {
       pending.resolve({ ok: true, result: { id: TASK_ID } }),
     );
     await waitFor(() => expect((title() as HTMLInputElement).value).toBe(""));
+  });
+});
+
+// Pastilles Client et Catégorie (spec todo-pro, « Ajout rapide »).
+describe("ajout rapide : client et catégorie", () => {
+  const GEMOLOGY = {
+    id: "c1",
+    name: "Gemology",
+    contextId: NEXXIA.id,
+    context: "Nexxia",
+    parentId: null,
+    parentName: null,
+    archived: false,
+    brandCount: 0,
+  };
+  const CLIENTS = [
+    GEMOLOGY,
+    {
+      ...GEMOLOGY,
+      id: "c2",
+      name: "Ouate",
+      contextId: TRUSTUP.id,
+      context: "Trustup",
+    },
+  ];
+  const SEO_TRUSTUP = {
+    id: "k1",
+    name: "Référencement",
+    contextId: TRUSTUP.id,
+    context: "Trustup",
+    position: 0,
+    archived: false,
+  };
+  const SEO_NEXXIA = {
+    id: "k2",
+    name: "SEO",
+    contextId: NEXXIA.id,
+    context: "Nexxia",
+    position: 0,
+    archived: false,
+  };
+  const PRIVATE_SCOPE: QuickAddScope = {
+    side: "private",
+    contexts: [],
+    contextId: null,
+    proContexts: [TRUSTUP, NEXXIA],
+  };
+
+  beforeEach(() => {
+    runAppAction.mockImplementation(async (name: string) => {
+      if (name === "clients.list") return { ok: true, result: CLIENTS };
+      if (name === "clients.listRecent")
+        return { ok: true, result: [CLIENTS[1]] };
+      if (name === "tasks.listCategories")
+        return { ok: true, result: [SEO_TRUSTUP, SEO_NEXXIA] };
+      if (name === "tasks.listTags") return { ok: true, result: [] };
+      return { ok: true, result: { id: TASK_ID } };
+    });
+  });
+
+  const clientChip = () => screen.getByRole("button", { name: /^Client :/ });
+  const categoryChip = () =>
+    screen.getByRole("button", { name: /^Catégorie :/ });
+
+  async function chooseClient(name: string) {
+    fireEvent.click(clientChip());
+    const popupEl = (await screen.findByRole("searchbox")).closest(
+      "[role='dialog']",
+    ) as HTMLElement;
+    fireEvent.click(await within(popupEl).findByRole("button", { name }));
+  }
+
+  it("ordre des pastilles : Espace, Client, Catégorie, Date, Tags", () => {
+    renderForm(PRIVATE_SCOPE);
+    const names = screen
+      .getAllByRole("button")
+      .map((b) => b.getAttribute("aria-label") ?? "")
+      .filter((n) => /^(Espace|Client|Catégorie|Date|Tags) :/.test(n))
+      .map((n) => n.split(" :")[0]);
+    // Sans espace sur le côté Privé, la pastille Espace est absente.
+    expect(names).toEqual(["Client", "Catégorie", "Date", "Tags"]);
+    expect(clientChip().textContent).toBe("Client");
+    expect(categoryChip().textContent).toBe("Catégorie");
+  });
+
+  it("choisir Gemology côté Privé → Pro, Nexxia, message, création côté Pro", async () => {
+    renderForm(PRIVATE_SCOPE);
+
+    await chooseClient("Gemology");
+
+    expect(clientChip().textContent).toBe("Gemology");
+    expect(screen.getByTestId("quick-add-notice").textContent).toBe(
+      "Tâche côté Pro · Nexxia",
+    );
+    expect(contextChip().textContent).toBe("Nexxia");
+
+    typeTitle("Corriger les balises");
+    fireEvent.click(submit());
+    await waitFor(() =>
+      expect(createParams()).toEqual({
+        title: "Corriger les balises",
+        side: "pro",
+        client: "Gemology",
+      }),
+    );
+  });
+
+  it("côté Privé avec un espace privé filtré : une catégorie Pro passe la tâche en Pro dans son espace", async () => {
+    const HOME = {
+      id: "11111111-1111-4111-8111-111111111111",
+      name: "Maison",
+      color: "warm",
+    } as const;
+    renderForm({
+      side: "private",
+      contexts: [HOME],
+      contextId: HOME.id,
+      proContexts: [TRUSTUP, NEXXIA],
+    });
+
+    fireEvent.click(categoryChip());
+    fireEvent.click(await screen.findByRole("button", { name: /^SEO/ }));
+
+    expect(screen.getByTestId("quick-add-notice").textContent).toBe(
+      "Tâche côté Pro · Nexxia",
+    );
+    expect(contextChip().textContent).toBe("Nexxia");
+  });
+
+  it("catégorie Trustup puis client Nexxia → catégorie retirée, message", async () => {
+    renderForm({
+      ...PRO_TRUSTUP,
+      contextId: null,
+      proContexts: [TRUSTUP, NEXXIA],
+    });
+
+    fireEvent.click(categoryChip());
+    fireEvent.click(
+      await screen.findByRole("button", { name: /^Référencement/ }),
+    );
+    expect(categoryChip().textContent).toBe("Référencement");
+
+    await chooseClient("Gemology");
+
+    expect(categoryChip().textContent).toBe("Catégorie");
+    expect(screen.getByTestId("quick-add-notice").textContent).toContain(
+      "Catégorie retirée : elle appartient à Trustup",
+    );
+  });
+
+  it("Créer n'est pas l'option active à l'ouverture, ni quand rien ne correspond", async () => {
+    renderForm(PRIVATE_SCOPE);
+    fireEvent.click(clientChip());
+    const search = await screen.findByRole("searchbox");
+
+    fireEvent.change(search, { target: { value: "Gemolgy" } });
+
+    const create = await screen.findByRole("button", {
+      name: /^Créer le client « Gemolgy » dans/,
+    });
+    expect(create.hasAttribute("data-highlighted")).toBe(false);
+    expect(screen.getByText("Aucun client « Gemolgy »")).toBeTruthy();
+    for (const button of screen.getAllByRole("button")) {
+      expect(button.hasAttribute("data-highlighted")).toBe(false);
+    }
+  });
+
+  it("recherche sans accent ni casse, Entrée choisit la première ligne", async () => {
+    renderForm(PRIVATE_SCOPE);
+    fireEvent.click(clientChip());
+    const search = await screen.findByRole("searchbox");
+    await screen.findByRole("button", { name: "Aucun" });
+
+    fireEvent.change(search, { target: { value: "GÉMO" } });
+    fireEvent.keyDown(search, { key: "Enter" });
+
+    await waitFor(() => expect(clientChip().textContent).toBe("Gemology"));
+  });
+
+  it("« Créer le client » appelle createClient de Réglages et choisit le client créé", async () => {
+    createClient.mockResolvedValue({
+      ok: true,
+      result: {
+        id: "c9",
+        name: "Gemolgy",
+        contextId: NEXXIA.id,
+        parentId: null,
+        archived: false,
+      },
+    });
+    renderForm(PRIVATE_SCOPE);
+    fireEvent.click(clientChip());
+    const search = await screen.findByRole("searchbox");
+    fireEvent.change(search, { target: { value: "Gemolgy" } });
+
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: /^Créer le client « Gemolgy »/,
+      }),
+    );
+
+    await waitFor(() => expect(clientChip().textContent).toBe("Gemolgy"));
+    expect(createClient).toHaveBeenCalledWith({
+      name: "Gemolgy",
+      context: "Nexxia",
+    });
+    expect(runAppAction).not.toHaveBeenCalledWith(
+      "clients.create",
+      expect.anything(),
+    );
+  });
+
+  it("« Créer la catégorie » appelle saveCategory dans l'espace fixé", async () => {
+    saveCategory.mockResolvedValue({
+      ok: true,
+      result: {
+        id: "k9",
+        name: "Blog",
+        contextId: TRUSTUP.id,
+        position: 1,
+        archived: false,
+      },
+    });
+    renderForm();
+    fireEvent.click(categoryChip());
+    const search = await screen.findByRole("searchbox");
+    fireEvent.change(search, { target: { value: "Blog" } });
+
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: /^Créer la catégorie « Blog » dans Trustup/,
+      }),
+    );
+
+    await waitFor(() => expect(categoryChip().textContent).toBe("Blog"));
+    expect(saveCategory).toHaveBeenCalledWith({
+      name: "Blog",
+      context: "Trustup",
+    });
+  });
+
+  it("après ajout : client et espace gardés, catégorie vidée", async () => {
+    renderForm(PRIVATE_SCOPE);
+    await chooseClient("Gemology");
+    fireEvent.click(categoryChip());
+    fireEvent.click(await screen.findByRole("button", { name: /^SEO/ }));
+    expect(categoryChip().textContent).toBe("SEO");
+
+    typeTitle("Corriger les balises");
+    fireEvent.click(submit());
+    await waitFor(() =>
+      expect(createParams()).toMatchObject({
+        client: "Gemology",
+        category: "SEO",
+      }),
+    );
+    await screen.findByText("Tâche ajoutée");
+
+    expect(clientChip().textContent).toBe("Gemology");
+    expect(contextChip().textContent).toBe("Nexxia");
+    expect(categoryChip().textContent).toBe("Catégorie");
+  });
+
+  it("changer d'espace à la main retire un client d'un autre espace, avec message", async () => {
+    renderForm({ ...PRO_TRUSTUP, proContexts: [TRUSTUP, NEXXIA] });
+    await chooseClient("Gemology");
+    expect(contextChip().textContent).toBe("Nexxia");
+
+    fireEvent.click(contextChip());
+    fireEvent.click(
+      await screen.findByRole("menuitemradio", { name: "Trustup" }),
+    );
+
+    expect(clientChip().textContent).toBe("Client");
+    expect(screen.getByTestId("quick-add-notice").textContent).toContain(
+      "Client retiré : il appartient à Nexxia",
+    );
   });
 });
