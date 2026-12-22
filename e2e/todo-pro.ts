@@ -1,6 +1,9 @@
 import { expect, type Locator, type Page } from "@playwright/test";
+import { and, eq } from "drizzle-orm";
 
 import fr from "../messages/fr.json";
+import { tasks } from "../src/db/schema/tasks";
+import { withE2eAccount } from "./task-cleanup";
 import {
   openQuickAdd,
   quickAddTitle,
@@ -58,6 +61,22 @@ export function trackTask(id: string) {
 }
 const createdClients: string[] = [];
 const createdCategories: { name: string; space: string }[] = [];
+
+/** Note un client créé depuis la saisie (hors `createClient`) : `cleanup()` l'archive. */
+export function trackClient(name: string) {
+  createdClients.push(name);
+}
+
+/** Origine enregistrée d'une tâche du compte e2e (aucun écran ne l'affiche), lue en base. */
+export function taskOrigin(page: Page, id: string) {
+  return withE2eAccount(page, async (tx, workspaceId) => {
+    const [task] = await tx
+      .select({ origin: tasks.origin })
+      .from(tasks)
+      .where(and(eq(tasks.workspaceId, workspaceId), eq(tasks.id, id)));
+    return task?.origin;
+  });
+}
 
 /** Écran Réglages > Clients, chargé. */
 export async function openClients(page: Page) {
@@ -285,9 +304,10 @@ export async function cleanup(page: Page) {
 export async function expectNoActiveLeftovers(page: Page) {
   expect(await sweepTasks(page, TASK_PREFIX)).toBe(0);
   await openClients(page);
-  await expect(page.getByRole("button", { name: / e2e-/ })).toHaveCount(0);
+  // « -e2e- » : un client créé depuis la saisie n'a pas d'espace dans son nom.
+  await expect(page.getByRole("button", { name: /[ -]e2e-/ })).toHaveCount(0);
   for (const space of [NEXXIA, TRUSTUP]) {
     await openCategories(page, space);
-    await expect(page.getByRole("button", { name: / e2e-/ })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /[ -]e2e-/ })).toHaveCount(0);
   }
 }

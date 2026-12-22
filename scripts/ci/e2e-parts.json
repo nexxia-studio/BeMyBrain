@@ -129,6 +129,10 @@
       "part": 4,
       "seconds": 120
     },
+    "e2e/todo-pro-saisie.spec.ts": {
+      "part": 3,
+      "seconds": 240
+    },
     "e2e/todo-pro-selecteurs.spec.ts": {
       "part": 3,
       "seconds": 420

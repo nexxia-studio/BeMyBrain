@@ -517,6 +517,7 @@
   - Scénarios (spec) : 2 (syntaxe, mobile), 4 (client inconnu), 5 (créer depuis la saisie), 6 (palette), 7 (« Par client »).
   - Noms à suffixe unique ; le jeton tapé porte le suffixe compacté (ex. « @gemologye2e… »), ou le test choisit dans le menu.
   - Fini quand : vert deux fois de suite ; aucune donnée restante ; aucun `retries` ni `fixme`.
+  - **Écrite, jamais jouée** (worktree sans `.env`) : types, lint, `--list` et `e2e-parts.test.ts` seulement. Reste les deux passages en local.
 
 - [ ] **30. Livraison de la PR B**
   - Anti-slop puis `/impeccable critique` : ajout rapide avec syntaxe, palette, « Par client ».
@@ -539,6 +540,7 @@
 - (To-do Pro) Un test jsdom qui cherche le `textbox` d'un champ casse dès qu'on lui donne `role="combobox"`, y compris hors du dossier du composant (`ShellScopeProvider.test.tsx`) → chercher les sélecteurs dans tout `src/` et `e2e/`.
 - (To-do Pro, scénario 6 et tâche 29) « #modifs » n'est qu'un début de « Modifs site » : pas de résolution à la frappe → choisir la ligne du menu, ou taper « #modifssite ».
 - (To-do Pro) « Par client » allumé : l'en-tête de section (44 px) est plus haut que celui de l'écran de chargement, les lignes descendent d'environ 28 px à l'arrivée du contenu (relevé à la relecture, non mesuré, non corrigé).
+- (To-do Pro) e2e : les puces « Récents » de l'ajout rapide portent le nom du client, comme les lignes du menu de la pastille → `refOption` (`e2e/todo-pro.ts`, cherché dans toute la page) trouverait deux boutons pour un client qui a déjà une tâche → aujourd'hui aucun parcours ne le rechoisit ; sinon, limiter la recherche au menu.
 
 ## Corrections QA
 <!-- Alimenté par /qa. Même format que les tâches. -->
