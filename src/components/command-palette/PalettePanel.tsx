@@ -113,7 +113,13 @@ function Legend({ item }: { item: PaletteItem }) {
   return (
     <>
       {" "}
-      <span className="max-w-1/2 shrink-0 truncate font-normal text-muted-foreground">
+      <span
+        className={cn(
+          "truncate font-normal text-muted-foreground",
+          // Ajout de tâche : la légende a sa ligne, sous le titre.
+          !isAddTask(item) && "max-w-1/2 shrink-0",
+        )}
+      >
         {[DETAIL_SEPARATOR, parts.join(` ${DETAIL_SEPARATOR} `)].join(" ")}
       </span>
     </>
@@ -431,8 +437,20 @@ export function PalettePanel({ scope, onDone }: PalettePanelProps) {
                         strokeWidth={2}
                       />
                     )}
-                    <span className="min-w-0 truncate">{item.label}</span>
-                    <Legend item={item} />
+                    {isAddTask(item) ? (
+                      // Le titre saisi d'abord : deux lignes, les puces dessous (illisible à 390 px sur une seule).
+                      <span className="flex min-w-0 flex-col py-2">
+                        <span className="line-clamp-2 break-words">
+                          {item.label}
+                        </span>
+                        <Legend item={item} />
+                      </span>
+                    ) : (
+                      <>
+                        <span className="min-w-0 truncate">{item.label}</span>
+                        <Legend item={item} />
+                      </>
+                    )}
                     {item.current && (
                       <span
                         aria-hidden="true"

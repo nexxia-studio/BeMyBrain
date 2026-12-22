@@ -133,6 +133,23 @@ describe("palette : syntaxe @client et #catégorie", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
+  it("légende sur une seconde ligne : le titre de la tâche à ajouter reste lisible", async () => {
+    await openPalette();
+    type("@gem Relancer");
+    field().setSelectionRange(4, 4);
+    fireEvent.select(field());
+    fireEvent.click(await option("Client · Gemology"));
+
+    const row = await option("Ajouter la tâche « Relancer » · Gemology");
+    const title = within(row).getByText("Ajouter la tâche « Relancer »");
+
+    expect(title.classList.contains("line-clamp-2")).toBe(true);
+    expect(title.parentElement!.classList.contains("flex-col")).toBe(true);
+    expect(within(row).getByText("· Gemology").parentElement).toBe(
+      title.parentElement,
+    );
+  });
+
   it("choisir une ligne client ne ferme pas la palette et passe la tâche côté Pro", async () => {
     await openPalette(PRIVATE);
 
