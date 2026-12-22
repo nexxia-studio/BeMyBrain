@@ -42,6 +42,7 @@ export function QuickSyntaxMenu({ menu }: { menu: QuickSyntaxMenuModel }) {
           {message}
         </p>
       )}
+      {menu.keepAsText && <KeepAsTextButton {...menu.keepAsText} />}
       {open && (
         <div className="rounded-lg border border-border p-1">
           {status !== null && (
@@ -120,6 +121,29 @@ function Option({
         </span>
       </button>
     </li>
+  );
+}
+
+/** Sous le message de jeton non résolu : le geste d'Échap, au doigt. */
+export function KeepAsTextButton({
+  label,
+  run,
+}: NonNullable<QuickSyntaxMenuModel["keepAsText"]>) {
+  return (
+    <button
+      type="button"
+      // L'appui ne prend pas le focus : le clavier iOS reste sur le champ.
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={run}
+      className={cn(chipTriggerClass, "self-start text-left")}
+    >
+      <TextCursorInput
+        aria-hidden="true"
+        className="size-4 shrink-0 text-link"
+        strokeWidth={2}
+      />
+      <span className="min-w-0 break-words">{label}</span>
+    </button>
   );
 }
 

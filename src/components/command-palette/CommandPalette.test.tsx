@@ -199,11 +199,33 @@ describe("palette : syntaxe @client et #catégorie", () => {
     );
   });
 
-  it("sans clavier physique, la ligne « Garder … dans le titre » désarme le jeton", async () => {
+  it("jeton non résolu : le bouton du message désarme comme Échap, le focus reste au champ", async () => {
+    await openPalette();
+    type("@gemolgy");
+    await option("Créer le client « Gemolgy »");
+    await waitFor(() =>
+      expect(highlighted()).toEqual(["Ajouter la tâche « @gemolgy »"]),
+    );
+    press("Enter");
+    const keep = screen.getByRole("button", {
+      name: "Garder « @gemolgy » comme texte",
+    });
+
+    expect(fireEvent.mouseDown(keep)).toBe(false);
+    fireEvent.click(keep);
+
+    expect(screen.queryByTestId("palette-syntax-message")).toBeNull();
+    expect(screen.getByTestId("disarmed-token").textContent).toBe("@gemolgy");
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    expect(document.activeElement).toBe(field());
+    expect(runAction).not.toHaveBeenCalled();
+  });
+
+  it("sans clavier physique, la ligne « Garder … comme texte » désarme le jeton", async () => {
     await openPalette();
 
     type("@gemolgy");
-    fireEvent.click(await option("Garder « @gemolgy » dans le titre"));
+    fireEvent.click(await option("Garder « @gemolgy » comme texte"));
 
     expect(screen.getByTestId("disarmed-token").textContent).toBe("@gemolgy");
     expect(optionNames()).toContain("Ajouter la tâche « @gemolgy »");
@@ -272,10 +294,10 @@ describe("palette : syntaxe @client et #catégorie", () => {
     await option("Créer le client « Gemolgy »");
 
     await waitFor(() =>
-      expect(highlighted()).toEqual(["Garder « @gemolgy » dans le titre"]),
+      expect(highlighted()).toEqual(["Garder « @gemolgy » comme texte"]),
     );
     expect(optionNames()).toEqual([
-      "Garder « @gemolgy » dans le titre",
+      "Garder « @gemolgy » comme texte",
       "Créer le client « Gemolgy »",
     ]);
   });

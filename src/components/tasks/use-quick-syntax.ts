@@ -227,9 +227,15 @@ export function useQuickSyntax({
     );
   }
 
+  /** Désarme un jeton (Échap, ligne du menu, bouton du message). */
   function keep(target: QuickToken) {
-    setDisarmed((marks) => [...marks, disarm(target)]);
+    const marks = [...disarmed, disarm(target)];
+    setDisarmed(marks);
     resetMenu();
+    if (!blockedToken) return;
+    // L'envoi était bloqué : le message passe au jeton non résolu suivant.
+    const next = resolveText(marks).unresolved[0];
+    if (next) setBlocked(disarm(next));
   }
 
   function matchItems(target: QuickToken): SyntaxItem[] {
@@ -304,13 +310,17 @@ export function useQuickSyntax({
     ? [
         ...matches,
         ...(creator ? [creator] : []),
-        // Sans clavier physique, c'est le seul moyen de désarmer (pas d'Échap sur iPhone).
-        {
-          key: "keep",
-          kind: "keep",
-          label: t("keep", { token: token.raw }),
-          run: () => keep(token),
-        },
+        // Sans clavier physique, pas d'Échap (iPhone). Envoi bloqué : le bouton du message prend le relais.
+        ...(blockedToken && ready
+          ? []
+          : [
+              {
+                key: "keep",
+                kind: "keep" as const,
+                label: t("keep", { token: token.raw }),
+                run: () => keep(token),
+              },
+            ]),
       ]
     : [];
   const active =
@@ -377,9 +387,9 @@ export function useQuickSyntax({
     else keep(token!);
   }
 
-  function resolveText() {
+  function resolveText(marks?: readonly DisarmedToken[]) {
     return resolveQuickInput<ClientOption, CategoryOption>(
-      parsed,
+      marks ? parseQuickInput(text, caret, marks) : parsed,
       { clients: refs.clients.list, categories: refs.categories.list },
       { contextId, recentIds: refs.clients.recentIds },
     );
@@ -452,6 +462,17 @@ export function useQuickSyntax({
       activeKey: active?.key ?? null,
       status: token && !step ? listText(token) : null,
       message: error ?? blockedMessage,
+      /** Bouton du message de jeton non résolu : même effet qu'Échap. */
+      keepAsText:
+        blockedToken && ready
+          ? {
+              label: t("keep", { token: blockedToken.raw }),
+              run: () => {
+                keep(blockedToken);
+                inputRef.current?.focus();
+              },
+            }
+          : null,
       step: step
         ? {
             isClient: step.token.sign === "@",

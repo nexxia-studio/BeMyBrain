@@ -47,6 +47,7 @@ import {
 import {
   CreateStep,
   DETAIL_SEPARATOR,
+  KeepAsTextButton,
 } from "@/components/tasks/QuickSyntaxMenu";
 import { TokenChips } from "@/components/tasks/TokenChips";
 import { useQuickSyntax } from "@/components/tasks/use-quick-syntax";
@@ -359,6 +360,11 @@ export function PalettePanel({ scope, onDone }: PalettePanelProps) {
         >
           {message}
         </p>
+      )}
+      {syntax.menu.keepAsText && (
+        <div className="flex px-4 pt-2">
+          <KeepAsTextButton {...syntax.menu.keepAsText} />
+        </div>
       )}
       {status !== null && (
         <p

@@ -378,7 +378,7 @@
         "createClient": "Créer le client « {name} »",
         "createCategory": "Créer la catégorie « {name} »",
         "createCategoryIn": "Créer la catégorie « {name} » dans {space}",
-        "keep": "Garder « {token} » dans le titre",
+        "keep": "Garder « {token} » comme texte",
         "unresolvedClient": "Choisis un client ou appuie sur Échap pour garder « {token} » dans le titre.",
         "unresolvedCategory": "Choisis une catégorie ou appuie sur Échap pour garder « {token} » dans le titre.",
         "space": "Espace",

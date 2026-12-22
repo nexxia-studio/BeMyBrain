@@ -968,13 +968,73 @@ describe("ajout rapide : syntaxe @ et #", () => {
     expect(createParams()).not.toHaveProperty("client");
   });
 
-  it("sans clavier physique : la ligne « Garder … dans le titre » désarme", async () => {
+  it("sans clavier physique : la ligne « Garder … comme texte » désarme", async () => {
     renderForm();
     typeTitle("@gemolgy");
 
-    fireEvent.click(await option("Garder « @gemolgy » dans le titre"));
+    fireEvent.click(await option("Garder « @gemolgy » comme texte"));
 
     expect(screen.queryByRole("listbox")).toBeNull();
+    expect(screen.getByTestId("disarmed-token").textContent).toBe("@gemolgy");
+  });
+
+  const keepButton = (token: string) =>
+    screen.queryByRole("button", { name: `Garder « ${token} » comme texte` });
+
+  it("jeton non résolu : le bouton du message désarme comme Échap, le focus reste au titre", async () => {
+    renderForm();
+    input().focus();
+    typeTitle("@gemolgy Test");
+    await loaded();
+    enter();
+    const keep = keepButton("@gemolgy")!;
+
+    // `false` : l'appui est annulé, le clavier iOS reste sur le titre.
+    expect(fireEvent.mouseDown(keep)).toBe(false);
+    expect(screen.queryByRole("option", { name: /^Garder/ })).toBeNull();
+    fireEvent.click(keep);
+
+    expect(message()).toBe("");
+    expect(keepButton("@gemolgy")).toBeNull();
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(screen.getByTestId("disarmed-token").textContent).toBe("@gemolgy");
+    expect(document.activeElement).toBe(input());
+    enter();
+    await waitFor(() =>
+      expect(createParams()).toMatchObject({ title: "@gemolgy Test" }),
+    );
+  });
+
+  it("plusieurs jetons non résolus : le bouton vise celui du message, qui passe au suivant", async () => {
+    renderForm();
+    typeTitle("@gemolgy #zzz Test");
+    await loaded();
+    enter();
+
+    fireEvent.click(keepButton("@gemolgy")!);
+
+    expect(message()).toBe(
+      "Choisis une catégorie ou appuie sur Échap pour garder « #zzz » dans le titre.",
+    );
+    fireEvent.click(keepButton("#zzz")!);
+    expect(message()).toBe("");
+    enter();
+    await waitFor(() =>
+      expect(createParams()).toMatchObject({ title: "@gemolgy #zzz Test" }),
+    );
+  });
+
+  it("menu fermé par l'étape de création : le bouton du message reste accessible", async () => {
+    renderForm();
+    typeTitle("@gemolgy");
+    await loaded();
+    enter();
+    fireEvent.click(await option("Créer le client « Gemolgy »"));
+    expect(screen.queryByRole("listbox")).toBeNull();
+
+    fireEvent.click(keepButton("@gemolgy")!);
+
+    expect(screen.queryByTestId("quick-syntax-step")).toBeNull();
     expect(screen.getByTestId("disarmed-token").textContent).toBe("@gemolgy");
   });
 
