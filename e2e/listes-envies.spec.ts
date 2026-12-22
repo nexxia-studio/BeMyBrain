@@ -580,6 +580,14 @@ test.describe("session expirée", { tag: "@desktop" }, () => {
       .getByRole("button", { name: fr.shell.side.pro })
       .click();
     await expect(page).toHaveURL(/\/login\?next=%2Flists%2Fwishlist$/);
+    // L'URL change d'abord côté client, dans le document de la Wishlist ; sortir de la section `/lists/*` fait
+    // ensuite recharger la page (CspSectionGuard). Le document rechargé porte la section `default` : agir avant,
+    // c'est agir dans un document qui va disparaître (BRAIN-127).
+    await expect(page.locator("html")).toHaveAttribute(
+      "data-csp-section",
+      "default",
+    );
+    await page.waitForLoadState("load");
 
     await page.evaluate(() => {
       (window as unknown as { __marker?: number }).__marker = 1;
