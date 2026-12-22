@@ -1,5 +1,6 @@
 // Syntaxe `@client` / `#catégorie` dans la palette (spec todo-pro, « Palette » et « Syntaxe de saisie »).
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -219,6 +220,56 @@ describe("palette : syntaxe @client et #catégorie", () => {
     expect(screen.getByRole("dialog")).toBeTruthy();
     expect(document.activeElement).toBe(field());
     expect(runAction).not.toHaveBeenCalled();
+  });
+
+  it("Échap depuis le bouton du message désarme sans fermer la palette, focus au champ", async () => {
+    await openPalette();
+    type("@gemolgy");
+    await option("Créer le client « Gemolgy »");
+    await waitFor(() =>
+      expect(highlighted()).toEqual(["Ajouter la tâche « @gemolgy »"]),
+    );
+    press("Enter");
+    const keep = screen.getByRole("button", {
+      name: "Garder « @gemolgy » comme texte",
+    });
+    keep.focus();
+
+    fireEvent.keyDown(keep, { key: "Escape" });
+
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    expect(screen.getByTestId("disarmed-token").textContent).toBe("@gemolgy");
+    expect(document.activeElement).toBe(field());
+  });
+
+  it("création en cours : bouton désactivé, Échap ne désarme ni ne ferme la palette", async () => {
+    const pending = Promise.withResolvers<unknown>();
+    createClient.mockReturnValue(pending.promise);
+    await openPalette();
+    type("@lumen");
+    await option("Créer le client « Lumen »");
+    await waitFor(() =>
+      expect(highlighted()).toEqual(["Ajouter la tâche « @lumen »"]),
+    );
+    press("Enter");
+    fireEvent.click(await option("Créer le client « Lumen »"));
+    fireEvent.click(
+      within(screen.getByTestId("quick-syntax-step")).getByRole("button", {
+        name: "Créer",
+      }),
+    );
+
+    press("Escape");
+
+    expect(
+      screen
+        .getByRole("button", { name: "Garder « @lumen » comme texte" })
+        .hasAttribute("disabled"),
+    ).toBe(true);
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    expect(screen.getByTestId("quick-syntax-step")).toBeTruthy();
+    expect(screen.queryByTestId("disarmed-token")).toBeNull();
+    await act(async () => pending.resolve({ ok: false }));
   });
 
   it("sans clavier physique, la ligne « Garder … comme texte » désarme le jeton", async () => {

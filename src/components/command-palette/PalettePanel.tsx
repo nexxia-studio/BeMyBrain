@@ -327,7 +327,10 @@ export function PalettePanel({ scope, onDone }: PalettePanelProps) {
             onScroll={syncMirror}
             onKeyDown={(event) => {
               // Échap : d'abord l'étape ou le jeton, ensuite la palette.
-              if (event.key === "Escape" && (step || choosing)) {
+              if (
+                event.key === "Escape" &&
+                (step || choosing || syntax.creating)
+              ) {
                 event.preventBaseUIHandler();
                 syntax.onEscape(event);
               } else if (event.key === "Backspace") syntax.onKeyDown(event);
@@ -362,7 +365,8 @@ export function PalettePanel({ scope, onDone }: PalettePanelProps) {
         </p>
       )}
       {syntax.menu.keepAsText && (
-        <div className="flex px-4 pt-2">
+        // Échap depuis le bouton : comme depuis le champ, sans remonter jusqu'au Dialog.
+        <div onKeyDown={syntax.onEscape} className="flex px-4 pt-2">
           <KeepAsTextButton {...syntax.menu.keepAsText} />
         </div>
       )}
@@ -379,11 +383,7 @@ export function PalettePanel({ scope, onDone }: PalettePanelProps) {
         <div
           onMouseDown={(event) => event.preventDefault()}
           // Échap depuis un bouton de l'étape : elle seule se ferme, le focus revient au champ.
-          onKeyDown={(event) => {
-            if (event.key !== "Escape") return;
-            syntax.onEscape(event);
-            inputRef.current?.focus();
-          }}
+          onKeyDown={syntax.onEscape}
           className="p-2"
         >
           <CreateStep step={step} disabled={syntax.menu.creating} />

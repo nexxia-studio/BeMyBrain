@@ -127,6 +127,7 @@ function Option({
 /** Sous le message de jeton non résolu : le geste d'Échap, au doigt. */
 export function KeepAsTextButton({
   label,
+  disabled,
   run,
 }: NonNullable<QuickSyntaxMenuModel["keepAsText"]>) {
   return (
@@ -135,6 +136,7 @@ export function KeepAsTextButton({
       // L'appui ne prend pas le focus : le clavier iOS reste sur le champ.
       onMouseDown={(event) => event.preventDefault()}
       onClick={run}
+      disabled={disabled}
       className={cn(chipTriggerClass, "self-start text-left")}
     >
       <TextCursorInput

@@ -378,13 +378,18 @@ export function useQuickSyntax({
     }
   }
 
-  /** Échap ferme l'étape, sinon désarme le jeton du menu, sans fermer l'ajout rapide. */
+  /**
+   * Échap ferme l'étape, sinon désarme le jeton du menu, sans fermer l'ajout rapide, et rend le focus au champ.
+   * Pendant une création : sans effet (elle poserait la puce à l'inverse de ce dernier choix).
+   */
   function onEscape(event: React.KeyboardEvent) {
-    if (event.key !== "Escape" || (!step && !token)) return;
+    if (event.key !== "Escape" || (!creating && !step && !token)) return;
     event.preventDefault();
     event.stopPropagation();
+    if (creating) return;
     if (step) setStep(null);
     else keep(token!);
+    inputRef.current?.focus();
   }
 
   function resolveText(marks?: readonly DisarmedToken[]) {
@@ -467,6 +472,7 @@ export function useQuickSyntax({
         blockedToken && ready
           ? {
               label: t("keep", { token: blockedToken.raw }),
+              disabled: creating,
               run: () => {
                 keep(blockedToken);
                 inputRef.current?.focus();

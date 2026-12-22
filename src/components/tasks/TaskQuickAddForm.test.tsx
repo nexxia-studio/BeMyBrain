@@ -1038,6 +1038,41 @@ describe("ajout rapide : syntaxe @ et #", () => {
     expect(screen.getByTestId("disarmed-token").textContent).toBe("@gemolgy");
   });
 
+  it("Échap depuis le bouton du message désarme et rend le focus au titre", async () => {
+    renderForm();
+    typeTitle("@gemolgy");
+    await loaded();
+    enter();
+    const keep = keepButton("@gemolgy")!;
+    keep.focus();
+
+    fireEvent.keyDown(keep, { key: "Escape" });
+
+    expect(screen.getByTestId("disarmed-token").textContent).toBe("@gemolgy");
+    expect(document.activeElement).toBe(input());
+  });
+
+  it("création en cours : bouton désactivé, Échap ignoré sans fermer le tiroir", async () => {
+    const pending = Promise.withResolvers<unknown>();
+    saveCategory.mockReturnValue(pending.promise);
+    const outside = vi.fn();
+    renderForm(PRO_TRUSTUP);
+    typeTitle("#audit");
+    await loaded();
+    enter();
+    fireEvent.click(await option("Créer la catégorie « Audit » dans Trustup"));
+
+    document.addEventListener("keydown", outside);
+
+    press("Escape");
+
+    expect(keepButton("#audit")!.hasAttribute("disabled")).toBe(true);
+    expect(screen.queryByTestId("disarmed-token")).toBeNull();
+    expect(outside).not.toHaveBeenCalled();
+    document.removeEventListener("keydown", outside);
+    await act(async () => pending.resolve({ ok: false }));
+  });
+
   it("jeton désarmé : le reste en tapant la suite, réarmé si on le modifie", async () => {
     renderForm();
     typeTitle("@gemo");
