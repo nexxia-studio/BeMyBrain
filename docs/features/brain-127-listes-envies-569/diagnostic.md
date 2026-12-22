@@ -75,7 +75,7 @@ Limite de l'app, hors de ce ticket : le formulaire de connexion est visible avan
 
 ## 6. Correctif et preuve
 
-Après l'URL, le test attend que `<html data-csp-section>` vaille `default` (seul le document rechargé la porte ; elle est restée à `lists` pendant les 3 s d'attente), puis l'événement `load`. Aucun délai relevé, aucune nouvelle tentative, aucune quarantaine.
+Après l'URL, le test attend que `<html data-csp-section>` vaille `default` (seul le document rechargé la porte ; elle est restée à `lists` pendant les 3 s d'attente ; constat mesuré, pas une garantie de Next : si cela changeait, le test redeviendrait rouge ou instable, pas faussement vert), puis l'événement `load`. Aucun délai relevé, aucune nouvelle tentative, aucune quarantaine.
 
 En local, délais de la CI (`CI=1`), `--retries=0` :
 
