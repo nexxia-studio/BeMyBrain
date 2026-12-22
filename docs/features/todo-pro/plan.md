@@ -512,12 +512,12 @@
   - **Fait côté code.** Option `groupByClient` (cookie `bmb_list_group_by_client`, défaut éteint) ajoutée à la liste fermée de `setBoardOption` : aucune nouvelle action. Choix : les tâches fermées (« Terminées » allumé) restent dans la section de leur client, après les ouvertes ; le regroupement s'appuie sur le nom du client racine, unique dans le workspace.
   - Pour la tâche 29 : l'interrupteur est un `role="switch"` « Par client » ; chaque titre de section est un bouton (`aria-expanded`) dans un `h2`.
 
-- [ ] **29. Scénarios e2e de la saisie**
+- [x] **29. Scénarios e2e de la saisie**
   - Fichiers : `e2e/todo-pro-saisie.spec.ts`, `scripts/ci/e2e-parts.json`, helper de la tâche 19.
   - Scénarios (spec) : 2 (syntaxe, mobile), 4 (client inconnu), 5 (créer depuis la saisie), 6 (palette), 7 (« Par client »).
   - Noms à suffixe unique ; le jeton tapé porte le suffixe compacté (ex. « @gemologye2e… »), ou le test choisit dans le menu.
   - Fini quand : vert deux fois de suite ; aucune donnée restante ; aucun `retries` ni `fixme`.
-  - **Écrite, jamais jouée** (worktree sans `.env`) : types, lint, `--list` et `e2e-parts.test.ts` seulement. Reste les deux passages en local.
+  - **Vert deux fois en local** (10/10, `next start`, base `dev`, 2026-12-22) ; `todo-pro-selecteurs` et `todo-pro-gestion` rejoués (21/21).
 
 - [ ] **30. Livraison de la PR B**
   - Anti-slop puis `/impeccable critique` : ajout rapide avec syntaxe, palette, « Par client ».
