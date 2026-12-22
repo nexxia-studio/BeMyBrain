@@ -129,6 +129,7 @@ describe("options du tableau (cookies bmb_board_*)", () => {
       subtasks: "bmb_board_subtasks",
       hideDoneSubtasks: "bmb_board_hide_done_subtasks",
       canceledOpen: "bmb_board_canceled_open",
+      groupByClient: "bmb_list_group_by_client",
     });
   });
 
@@ -139,13 +140,15 @@ describe("options du tableau (cookies bmb_board_*)", () => {
       subtasks: true,
       hideDoneSubtasks: false,
       canceledOpen: false,
+      groupByClient: false,
     });
   });
 
-  it("lit les trois options enregistrées, chacune dans son cookie", async () => {
+  it("lit les quatre options enregistrées, chacune dans son cookie", async () => {
     jar.set("bmb_board_subtasks", "0");
     jar.set("bmb_board_hide_done_subtasks", "1");
     jar.set("bmb_board_canceled_open", "1");
+    jar.set("bmb_list_group_by_client", "1");
 
     const options = await readBoardOptions();
 
@@ -153,10 +156,11 @@ describe("options du tableau (cookies bmb_board_*)", () => {
       subtasks: false,
       hideDoneSubtasks: true,
       canceledOpen: true,
+      groupByClient: true,
     });
   });
 
-  it("une option enregistrée ne change pas les deux autres", async () => {
+  it("une option enregistrée ne change pas les autres", async () => {
     jar.set("bmb_board_canceled_open", "1");
 
     const options = await readBoardOptions();
@@ -165,6 +169,7 @@ describe("options du tableau (cookies bmb_board_*)", () => {
       subtasks: true,
       hideDoneSubtasks: false,
       canceledOpen: true,
+      groupByClient: false,
     });
   });
 
@@ -174,6 +179,7 @@ describe("options du tableau (cookies bmb_board_*)", () => {
       expect(parseBoardOption("subtasks", raw)).toBe(true);
       expect(parseBoardOption("hideDoneSubtasks", raw)).toBe(false);
       expect(parseBoardOption("canceledOpen", raw)).toBe(false);
+      expect(parseBoardOption("groupByClient", raw)).toBe(false);
     },
   );
 

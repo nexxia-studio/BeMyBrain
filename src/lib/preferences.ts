@@ -34,11 +34,12 @@ export function contextsCookie(side: Side): string {
 /** Vue de la to-do, Liste ou Tableau (spec todo-kanban, « Vue mémorisée »). */
 export const TASKS_VIEW_COOKIE = "bmb_tasks_view";
 
-// Sous-tâches en cartes, terminées non masquées, Annulée repliée.
+// Sous-tâches en cartes, terminées non masquées, Annulée repliée, liste par échéance.
 const DEFAULT_BOARD_OPTIONS: BoardOptionValues = {
   subtasks: true,
   hideDoneSubtasks: false,
   canceledOpen: false,
+  groupByClient: false,
 };
 
 const DEFAULT_SIDE: Side = "private";
@@ -115,6 +116,7 @@ export async function readBoardOptions(): Promise<BoardOptionValues> {
     subtasks: read("subtasks"),
     hideDoneSubtasks: read("hideDoneSubtasks"),
     canceledOpen: read("canceledOpen"),
+    groupByClient: read("groupByClient"),
   };
 }
 

@@ -10,6 +10,7 @@ import {
   dueDateInstant,
   findTagName,
   groupBySection,
+  groupTasksByClient,
   isOverdue,
   matchTagNames,
   showContextChip,
@@ -522,5 +523,92 @@ describe("tagList", () => {
   it("un seul tag tel quel, aucun tag : chaîne vide", () => {
     expect(tagList(["client"], "fr")).toBe("client");
     expect(tagList([], "fr")).toBe("");
+  });
+});
+
+describe("groupTasksByClient", () => {
+  const client = (name: string, parentName: string | null = null) => ({
+    id: `id-${name}`,
+    name,
+    parentName,
+    archived: false,
+  });
+  const names = (groups: ReturnType<typeof groupTasksByClient>) =>
+    groups.map((group) => group.name);
+
+  it("HElo rassemble ses marques avec les tâches du parent", () => {
+    const parent = buildTask({ client: client("HElo") });
+    const brand = buildTask({ client: client("Ouate", "HElo") });
+    const other = buildTask({ client: client("Gemology") });
+
+    const groups = groupTasksByClient([brand, other, parent]);
+
+    expect(names(groups)).toEqual(["Gemology", "HElo"]);
+    expect(ids(groups[1]?.tasks ?? [])).toEqual([parent.id, brand.id]);
+  });
+
+  it("ordre alphabétique sans tenir compte des accents ni de la casse, Sans client en dernier", () => {
+    const tasks = [
+      buildTask(),
+      buildTask({ client: client("zeta") }),
+      buildTask({ client: client("Éole") }),
+      buildTask({ client: client("Alpha") }),
+    ];
+
+    expect(names(groupTasksByClient(tasks))).toEqual([
+      "Alpha",
+      "Éole",
+      "zeta",
+      null,
+    ]);
+  });
+
+  it("sous-tâche avec échéance : dans la section du client de sa parente ; sans échéance : absente", () => {
+    const parent = buildTask({ client: client("HElo") });
+    const dated = buildTask({
+      parentId: parent.id,
+      client: client("HElo"),
+      dueDate: "2026-11-20",
+    });
+    const undated = buildTask({ parentId: parent.id, client: client("HElo") });
+
+    const [group] = groupTasksByClient([parent, dated, undated]);
+
+    expect(ids(group?.tasks ?? [])).toEqual([dated.id, parent.id]);
+  });
+
+  it("dans une section : ordre de la liste, puis les tâches fermées par fin décroissante", () => {
+    const closedOld = buildTask({
+      statusCategory: "completed",
+      completedAt: new Date("2026-11-10T08:00:00Z"),
+      dueDate: "2026-11-01",
+    });
+    const closedNew = buildTask({
+      statusCategory: "canceled",
+      completedAt: new Date("2026-11-18T08:00:00Z"),
+    });
+    const urgent = buildTask({ priority: 1 });
+    const none = buildTask();
+    const overdue = buildTask({ dueDate: "2026-11-18" });
+
+    const [group] = groupTasksByClient([
+      closedOld,
+      none,
+      closedNew,
+      urgent,
+      overdue,
+    ]);
+
+    expect(ids(group?.tasks ?? [])).toEqual([
+      overdue.id,
+      urgent.id,
+      none.id,
+      closedNew.id,
+      closedOld.id,
+    ]);
+  });
+
+  it("sans tâche : aucune section", () => {
+    expect(groupTasksByClient([])).toEqual([]);
   });
 });

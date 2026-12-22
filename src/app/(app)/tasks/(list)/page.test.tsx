@@ -558,3 +558,54 @@ describe("page /tasks", () => {
     });
   });
 });
+
+describe("page To-do : regroupement par client", () => {
+  const PRO_SCOPE = { side: "pro", contexts: [NEXXIA], contextId: null };
+  const options = (groupByClient: boolean) => ({
+    subtasks: true,
+    hideDoneSubtasks: false,
+    canceledOpen: false,
+    groupByClient,
+  });
+
+  it("côté Pro, vue Liste : l'interrupteur « Par client » reprend le cookie et regroupe la liste", async () => {
+    loadCurrentScope.mockResolvedValue(PRO_SCOPE);
+    readBoardOptions.mockResolvedValue(options(true));
+    loadTaskList.mockResolvedValue({
+      tasks: [buildTask({ side: "pro" })],
+      truncated: false,
+    });
+
+    await renderPage();
+
+    expect(
+      screen
+        .getByRole("switch", { name: "Par client" })
+        .getAttribute("aria-checked"),
+    ).toBe("true");
+    expect(
+      screen.getByRole("heading", { level: 2, name: "Sans client" }),
+    ).toBeTruthy();
+  });
+
+  it("côté Privé : ni interrupteur ni regroupement, même avec le cookie allumé", async () => {
+    loadCurrentScope.mockResolvedValue(PRIVATE_SCOPE);
+    readBoardOptions.mockResolvedValue(options(true));
+    loadTaskList.mockResolvedValue({ tasks: [buildTask()], truncated: false });
+
+    await renderPage();
+
+    expect(screen.queryByRole("switch", { name: "Par client" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Sans client" })).toBeNull();
+  });
+
+  it("vue Tableau : pas d'interrupteur « Par client »", async () => {
+    loadCurrentScope.mockResolvedValue(PRO_SCOPE);
+    readTasksView.mockResolvedValue("board");
+    readBoardOptions.mockResolvedValue(options(true));
+
+    await renderPage();
+
+    expect(screen.queryByRole("switch", { name: "Par client" })).toBeNull();
+  });
+});

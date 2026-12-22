@@ -53,6 +53,8 @@ type TaskRowProps = {
   showDate: boolean;
   /** Faux quand il n'y a rien à distinguer (côté à un seul espace, ou espace filtré). */
   showContext: boolean;
+  /** Faux quand le titre de la section dit déjà le client (regroupement « Par client »). */
+  showClient?: boolean;
   /** Requête de la liste à garder dans le lien du détail (`?completed=1` ou rien, `listQuery`). */
   listQuery?: string;
   /** Surface propre à un emplacement (ex. ligne posée sur le `popover` opaque du détail). */
@@ -66,6 +68,7 @@ export function TaskRow({
   overdue,
   showDate,
   showContext,
+  showClient = true,
   listQuery = "",
   className,
   layout = "list",
@@ -80,6 +83,7 @@ export function TaskRow({
   // Éléments de la légende : sans aucun, ni légende ni cale (la ligne garde 44 px).
   const hasParent = task.parentTitle !== null;
   const showChip = showContext && task.contextName !== null;
+  const shownClient = showClient ? task.client : null;
   const shownDueDate = showDate ? task.dueDate : null;
   const hasTime = task.dueTime !== null;
   const hasTags = task.tags.length > 0;
@@ -90,7 +94,7 @@ export function TaskRow({
     showBlocked ||
     hasParent ||
     showChip ||
-    task.client !== null ||
+    shownClient !== null ||
     task.category !== null ||
     shownDueDate !== null ||
     hasTime ||
@@ -198,8 +202,8 @@ export function TaskRow({
                       {task.contextName}
                     </span>
                   )}
-                  {task.client !== null && (
-                    <ClientLegend client={task.client} />
+                  {shownClient !== null && (
+                    <ClientLegend client={shownClient} />
                   )}
                   {task.category !== null && (
                     <CategoryLegend category={task.category} />

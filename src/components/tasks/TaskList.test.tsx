@@ -67,6 +67,7 @@ function renderList(
     showContext = true,
     openQuickAdd = vi.fn(),
     listQuery = "",
+    groupByClient = false,
   } = {},
 ) {
   render(
@@ -83,6 +84,7 @@ function renderList(
           filtered={filtered}
           showContext={showContext}
           listQuery={listQuery}
+          groupByClient={groupByClient}
         />
       </OpenQuickAddContext>
     </NextIntlClientProvider>,
@@ -716,5 +718,74 @@ describe("liste des tâches : lien vers le détail", () => {
         .getByRole("link", { name: /Relancer le devis/ })
         .getAttribute("href"),
     ).toBe(`/tasks/${task.id}?completed=1`);
+  });
+});
+
+describe("liste des tâches : regroupement par client", () => {
+  const client = (name: string, parentName: string | null = null) => ({
+    id: `id-${name}`,
+    name,
+    parentName,
+    archived: false,
+  });
+  const tasks = () => [
+    buildTask({ title: "Sans", dueDate: "2026-11-18" }),
+    buildTask({ title: "Du parent", client: client("HElo") }),
+    buildTask({
+      title: "De la marque",
+      client: client("Ouate", "HElo"),
+      dueDate: "2026-11-19",
+    }),
+  ];
+
+  it("une section par client à la place des échéances, avec son compteur, Sans client en dernier", () => {
+    renderList(tasks(), { groupByClient: true });
+
+    expect(sectionTitles()).toEqual(["HElo", "Sans client"]);
+    const helo = screen.getByRole("region", { name: "HElo" });
+    expect(within(helo).getAllByRole("listitem")).toHaveLength(2);
+    expect(
+      within(helo).getByRole("heading", { level: 2 }).nextElementSibling
+        ?.textContent,
+    ).toBe("2");
+  });
+
+  it("seule la ligne d'une marque porte son nom en légende", () => {
+    renderList(tasks(), { groupByClient: true });
+
+    const own = screen.getByRole("link", { name: /Du parent/ });
+    const brand = screen.getByRole("link", { name: /De la marque/ });
+
+    expect(own.textContent).not.toContain("HElo");
+    expect(brand.textContent).toContain("Ouate");
+  });
+
+  it("la date reste écrite sur chaque ligne, en braise quand la tâche est en retard", () => {
+    renderList(tasks(), { groupByClient: true });
+
+    const late = screen.getByRole("link", { name: /Sans/ });
+    const due = screen.getByRole("link", { name: /De la marque/ });
+
+    expect(within(late).getByText("18 nov.").className).toContain(
+      "text-destructive",
+    );
+    expect(within(due).getByText("19 nov.").className).not.toContain(
+      "text-destructive",
+    );
+  });
+
+  it("une section se replie et se déplie par son titre", () => {
+    renderList(tasks(), { groupByClient: true });
+    const button = screen.getByRole("button", { name: "HElo" });
+
+    fireEvent.click(button);
+
+    expect(button.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByRole("link", { name: /Du parent/ })).toBeNull();
+
+    fireEvent.click(button);
+
+    expect(button.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByRole("link", { name: /Du parent/ })).toBeTruthy();
   });
 });

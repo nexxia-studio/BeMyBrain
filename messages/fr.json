@@ -438,6 +438,7 @@
     },
     "list": {
       "title": "To-do",
+      "groupByClient": "Par client",
       "completedToggle": "Terminées",
       "sections": {
         "overdue": "En retard",

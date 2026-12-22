@@ -509,6 +509,8 @@
     - `ClientGroupSwitch.test.tsx` : « rechargement garde l'état » ;
     - « valeur de cookie hors liste refusée par l'action ».
   - Fini quand : tests verts.
+  - **Fait côté code.** Option `groupByClient` (cookie `bmb_list_group_by_client`, défaut éteint) ajoutée à la liste fermée de `setBoardOption` : aucune nouvelle action. Choix : les tâches fermées (« Terminées » allumé) restent dans la section de leur client, après les ouvertes ; le regroupement s'appuie sur le nom du client racine, unique dans le workspace.
+  - Pour la tâche 29 : l'interrupteur est un `role="switch"` « Par client » ; chaque titre de section est un bouton (`aria-expanded`) dans un `h2`.
 
 - [ ] **29. Scénarios e2e de la saisie**
   - Fichiers : `e2e/todo-pro-saisie.spec.ts`, `scripts/ci/e2e-parts.json`, helper de la tâche 19.
@@ -533,6 +535,7 @@
 - (To-do Pro) `fireEvent.change` avec `selectionStart` replace le curseur à la fin (la valeur est posée après) → pour une saisie au milieu du texte : setter natif de `value`, `setSelectionRange`, puis `fireEvent.input` (`TaskQuickAddForm.test.tsx`).
 - (To-do Pro) `Autocomplete` de Base UI avec une saisie à jetons : choisir une ligne recopie son libellé dans le champ (`onValueChange`, raison `item-press`, à ignorer) et Échap agit avant notre code → `event.preventBaseUIHandler()` dans `onKeyDown` de l'`Input` (`PalettePanel.tsx`).
 - (To-do Pro) Côté Pro, l'ajout rapide lit les récents dès l'ouverture → un test qui compte tous les appels de `runAppAction` casse → filtrer par nom d'action (`TaskQuickAddForm.test.tsx`).
+- (To-do Pro) `loading.test.tsx` rend la page de chargement sans `NextIntlClientProvider` → tout nouveau contrôle client posé dans le givre y est remplacé par un `vi.mock`.
 
 ## Corrections QA
 <!-- Alimenté par /qa. Même format que les tâches. -->

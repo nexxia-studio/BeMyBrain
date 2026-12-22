@@ -82,6 +82,9 @@ vi.mock("@/components/tasks/ViewSwitch", () => ({
     return <div data-testid="view-switch" />;
   },
 }));
+vi.mock("@/components/tasks/ClientGroupSwitch", () => ({
+  ClientGroupSwitch: () => <div data-testid="client-group-switch" />,
+}));
 vi.mock("@/components/tasks/BoardOptions", () => ({
   BoardOptions: (props: unknown) => {
     boardOptionsProps(props);
@@ -234,6 +237,25 @@ describe("chargement de la liste des tâches", () => {
         screen.getByRole("button", { hidden: true }),
       ) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
+  });
+});
+
+describe("chargement de la liste : place de « Par client »", () => {
+  it("côté Pro : interrupteur réservé, invisible et inerte, sans lire le cookie", async () => {
+    readSide.mockResolvedValue("pro");
+
+    render(await TasksLoading());
+
+    expectReserved(screen.getByTestId("client-group-switch"));
+    expect(readBoardOptions).not.toHaveBeenCalled();
+  });
+
+  it("côté Privé : aucune place gardée", async () => {
+    readSide.mockResolvedValue("private");
+
+    render(await TasksLoading());
+
+    expect(screen.queryByTestId("client-group-switch")).toBeNull();
   });
 });
 
