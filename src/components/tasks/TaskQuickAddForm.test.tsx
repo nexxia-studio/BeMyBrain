@@ -392,7 +392,10 @@ describe("ajout rapide : formulaire tâche", () => {
     );
     fireEvent.submit(form());
 
-    expect(runAppAction).toHaveBeenCalledTimes(1);
+    // Les autres appels sont les lectures des récents (côté Pro).
+    expect(
+      runAppAction.mock.calls.filter(([name]) => name === "tasks.create"),
+    ).toHaveLength(1);
     expect(submit().textContent).toBe("Ajout…");
     await act(async () =>
       pending.resolve({ ok: true, result: { id: TASK_ID } }),
@@ -679,6 +682,123 @@ describe("ajout rapide : client et catégorie", () => {
 });
 
 // Syntaxe `@client` et `#catégorie` (spec todo-pro, « Syntaxe de saisie »).
+describe("ajout rapide : puces des derniers clients", () => {
+  const client = (id: string, name: string, contextId: string) => ({
+    id,
+    name,
+    contextId,
+    context: contextId === NEXXIA.id ? "Nexxia" : "Trustup",
+    parentId: null,
+    parentName: null,
+  });
+  const GEMOLOGY = client("c1", "Gemology", NEXXIA.id);
+  const OUATE = client("c2", "Ouate", TRUSTUP.id);
+  let recent: ReturnType<typeof client>[];
+
+  beforeEach(() => {
+    recent = [OUATE, GEMOLOGY];
+    runAppAction.mockImplementation(async (name: string) => {
+      if (name === "clients.list")
+        return { ok: true, result: [GEMOLOGY, OUATE] };
+      if (name === "clients.listRecent") return { ok: true, result: recent };
+      return { ok: true, result: { id: TASK_ID } };
+    });
+  });
+
+  const row = () => screen.queryByRole("group", { name: "Récents" });
+  const findRow = () => screen.findByRole("group", { name: "Récents" });
+  const chip = (name: string) => within(row()!).getByRole("button", { name });
+  const recentReads = () =>
+    runAppAction.mock.calls.filter(([name]) => name === "clients.listRecent")
+      .length;
+
+  it("côté Pro : les récents dans l'ordre reçu", async () => {
+    renderForm();
+
+    const group = await findRow();
+    expect(
+      within(group)
+        .getAllByRole("button")
+        .map((b) => b.textContent),
+    ).toEqual(["Ouate", "Gemology"]);
+  });
+
+  it("côté Privé → rangée absente", async () => {
+    renderForm({
+      side: "private",
+      contexts: [],
+      contextId: null,
+      proContexts: [TRUSTUP, NEXXIA],
+    });
+
+    await act(async () => {});
+
+    expect(row()).toBeNull();
+    expect(runAppAction).not.toHaveBeenCalled();
+  });
+
+  it("aucun client récent → rien", async () => {
+    recent = [];
+    renderForm();
+
+    await waitFor(() => expect(recentReads()).toBe(1));
+    await act(async () => {});
+
+    expect(row()).toBeNull();
+  });
+
+  it("tap → client posé avec ses effets, second tap → retiré", async () => {
+    renderForm();
+    await findRow();
+
+    fireEvent.click(chip("Gemology"));
+
+    expect(chip("Gemology").getAttribute("aria-pressed")).toBe("true");
+    expect(contextChip().textContent).toBe("Nexxia");
+    expect(screen.getByTestId("quick-add-notice").textContent).toBe(
+      "Tâche côté Pro · Nexxia",
+    );
+    expect(screen.getByRole("button", { name: /^Client :/ }).textContent).toBe(
+      "Gemology",
+    );
+
+    fireEvent.click(chip("Gemology"));
+
+    expect(chip("Gemology").getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByRole("button", { name: /^Client :/ }).textContent).toBe(
+      "Client",
+    );
+  });
+
+  it("un appui ne prend pas le focus au titre (clavier iOS)", async () => {
+    renderForm();
+    await findRow();
+
+    // `false` : l'action par défaut du mousedown (déplacer le focus) est annulée.
+    expect(fireEvent.mouseDown(chip("Gemology"))).toBe(false);
+  });
+
+  it("après un ajout : récents relus, client gardé", async () => {
+    renderForm();
+    await findRow();
+    fireEvent.click(chip("Gemology"));
+    recent = [GEMOLOGY, OUATE];
+
+    typeTitle("Corriger les balises");
+    fireEvent.click(submit());
+
+    await waitFor(() => expect(recentReads()).toBe(2));
+    await waitFor(() =>
+      expect(
+        within(row()!)
+          .getAllByRole("button")
+          .map((b) => b.textContent),
+      ).toEqual(["Gemology", "Ouate"]),
+    );
+    expect(chip("Gemology").getAttribute("aria-pressed")).toBe("true");
+  });
+});
+
 describe("ajout rapide : syntaxe @ et #", () => {
   const client = (
     id: string,

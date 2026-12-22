@@ -2,7 +2,7 @@
 
 // Curseurs nexxia-design (spec todo-unifiee, UI) : VARIANCE 3 · MOTION 4 · DENSITY 6.
 // Formulaire tâche de l'ajout rapide (spec todo-unifiee, « Ajout rapide ») : titre (libellé visible, 16 px
-// contre le zoom iOS, focus d'office par la coque), puis pastilles d'un tap facultatives (Espace, Client, Catégorie, Date, Tags),
+// contre le zoom iOS, focus d'office par la coque), puis les derniers clients (côté Pro, `RecentClientChips`), puis pastilles d'un tap facultatives (Espace, Client, Catégorie, Date, Tags),
 // puis « Ajouter ». Repli : sous 1024 px, une colonne, bouton pleine largeur en bas (pouce) ; à partir de
 // 1024 px, pastilles à gauche et bouton pilule à droite sur la même rangée.
 // Création par le registre (`tasks.create`, Server Action `runAppAction`, origine `app`) : pas d'optimiste.
@@ -39,6 +39,7 @@ import {
 } from "./load-quick-add-refs";
 import { loadWorkspaceTags } from "./load-workspace-tags";
 import { QuickSyntaxMenu, syntaxOptionId } from "./QuickSyntaxMenu";
+import { RecentClientChips } from "./RecentClientChips";
 import {
   afterAdd,
   type Change,
@@ -212,6 +213,14 @@ export function TaskQuickAddForm({
           </div>
           <QuickSyntaxMenu menu={syntax.menu} />
         </div>
+        {draft.side === "pro" && (
+          <RecentClientChips
+            selectedId={draft.client?.id ?? null}
+            onChange={(client) => apply(withClient(draft, client))}
+            disabled={locked}
+            round={round}
+          />
+        )}
       </div>
 
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">

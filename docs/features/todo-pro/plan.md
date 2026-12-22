@@ -476,7 +476,7 @@
   - Fini quand : tests verts.
   - **Fait.** Écarts : « #modifs » n'est qu'un début de « Modifs site », la ligne se choisit dans le menu (pas de résolution à l'espace) ; puces retirables en tête du champ de la palette ; ligne « Garder … dans le titre » ; sans correspondance, « Ajouter la tâche » passe en tête pour que « Créer » ne soit jamais en surbrillance. Tests dans `CommandPalette.test.tsx`.
 
-- [ ] **27. Puces des derniers clients**
+- [x] **27. Puces des derniers clients**
   - Fichiers : `src/components/tasks/RecentClientChips.tsx`, `TaskQuickAddForm.tsx`, tests.
   - Contenu :
     - rangée défilante de 5 au plus, `min-h-11` ;
@@ -488,6 +488,7 @@
     - « tap → client posé, second tap → retiré » ;
     - « aucun client → rien ».
   - Fini quand : tests verts.
+  - **Fait côté code ; essai iPhone à faire par Antoine.** Écarts : rangée placée après le menu de syntaxe (le menu reste collé au champ) ; aucune hauteur réservée pendant la lecture (le tiroir grandit d'une rangée à l'arrivée des récents, rien sans client) ; récents relus après chaque ajout.
 
 - [ ] **28. Regroupement « Par client »** [security]
   - Marqué `[security]` : l'option est enregistrée par une action serveur qui écrit un cookie, sur le modèle des options du tableau (`src/lib/save-board-option.ts`, `board-option-cookie.ts`).
@@ -531,6 +532,7 @@
 - (To-do Pro) Lint `react-hooks/refs` en erreur sur un hook qui construit au rendu des lignes de menu avec leurs gestes, dès qu'un geste écrit une ref → garder la valeur en état (`restore`, `use-quick-syntax.ts`).
 - (To-do Pro) `fireEvent.change` avec `selectionStart` replace le curseur à la fin (la valeur est posée après) → pour une saisie au milieu du texte : setter natif de `value`, `setSelectionRange`, puis `fireEvent.input` (`TaskQuickAddForm.test.tsx`).
 - (To-do Pro) `Autocomplete` de Base UI avec une saisie à jetons : choisir une ligne recopie son libellé dans le champ (`onValueChange`, raison `item-press`, à ignorer) et Échap agit avant notre code → `event.preventBaseUIHandler()` dans `onKeyDown` de l'`Input` (`PalettePanel.tsx`).
+- (To-do Pro) Côté Pro, l'ajout rapide lit les récents dès l'ouverture → un test qui compte tous les appels de `runAppAction` casse → filtrer par nom d'action (`TaskQuickAddForm.test.tsx`).
 
 ## Corrections QA
 <!-- Alimenté par /qa. Même format que les tâches. -->
