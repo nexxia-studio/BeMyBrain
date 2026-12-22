@@ -166,7 +166,7 @@ async function afterWrite(
   page: Page,
   act: () => Promise<void>,
   bodyHas?: string,
-) {
+): Promise<Response> {
   const done = page.waitForResponse(
     (r) =>
       isActionWrite(r) &&
@@ -174,7 +174,7 @@ async function afterWrite(
         (r.request().postData() ?? "").includes(bodyHas)),
   );
   await act();
-  await done;
+  return done;
 }
 
 async function addGuestItem(guest: Page, label: string) {
@@ -306,7 +306,8 @@ test("@smoke la feuille Partager crée le lien, son QR et Copier, et les réaffi
   await page.reload();
   await expect(page.getByTestId("shopping-frost")).toHaveCount(0);
   const reopened = await openShare(page);
-  expect(await linkPath(reopened)).toBe(path);
+  // Booléen : un échec n'affiche pas le jeton.
+  expect((await linkPath(reopened)) === path, "même lien réaffiché").toBe(true);
   await expect(
     reopened.getByRole("img", { name: fr.shopping.share.qrAlt }),
   ).toBeVisible();
@@ -475,7 +476,7 @@ test.describe("page invitée", () => {
     await confirmAction(dialog, "regenerate");
     await expect(dialog.getByText(/\/l\//).first()).toBeVisible();
     const newPath = await linkPath(dialog);
-    expect(newPath).not.toBe(oldPath);
+    expect(newPath === oldPath, "jeton régénéré").toBe(false);
 
     // L'ancien lien : même page que pour un lien inconnu, même statut.
     const unknown = `/l/${Math.random().toString(36).slice(2)}${Math.random().toString(36).slice(2)}`;
@@ -525,6 +526,9 @@ test.describe("page invitée", () => {
     baseURL,
   }) => {
     await openOwnerList(page);
+    // Témoin : prouve que chaque relecture plus bas lit vraiment la liste (pas une page d'erreur).
+    const witness = uniqueTitle("Témoin");
+    await addOwnerItem(page, witness);
     const { dialog, path: oldPath } = await createLink(page);
 
     const guest = await newGuest(browser, page, baseURL);
@@ -533,7 +537,7 @@ test.describe("page invitée", () => {
     await guest.route(/ably/, (route) => route.abort());
     await guest.routeWebSocket(/ably/, (ws) => ws.close());
     await guest.goto(oldPath);
-    await expect(guest.getByRole("main")).toBeVisible();
+    await expect(row(guest, witness)).toBeVisible();
 
     await confirmAction(dialog, "regenerate");
     await expect(dialog.getByText(/\/l\//).first()).toBeVisible();
@@ -545,7 +549,7 @@ test.describe("page invitée", () => {
     const refused = uniqueTitle("Interdit");
     // Marqué pour le nettoyage même si, par erreur, il était écrit.
     ownerLabels.push(refused);
-    await afterWrite(
+    const answer = await afterWrite(
       guest,
       async () => {
         await focusQuickField(guest);
@@ -554,6 +558,12 @@ test.describe("page invitée", () => {
       },
       refused,
     );
+    // Le refus vient de l'écriture elle-même : l'écran « lien invalide » seul pourrait venir de la relecture qui suit
+    // un ajout accepté. Booléen : un échec n'affiche pas le corps.
+    expect(
+      (await answer.text()).includes('"invalid-link"'),
+      "écriture refusée par le serveur",
+    ).toBe(true);
     // Refus : message « lien plus valide », ou page « lien invalide » après la relecture.
     await expect(
       guest
@@ -564,12 +574,14 @@ test.describe("page invitée", () => {
     // Rien dans la liste du propriétaire, même après relecture.
     await page.reload();
     await expect(page.getByTestId("shopping-frost")).toHaveCount(0);
+    await expect(row(page, witness)).toBeVisible();
     await expect(row(page, refused)).toHaveCount(0);
 
     // Le nouveau lien, lui, fonctionne (lecture seule ici).
     const fresh = await newGuest(browser, page, baseURL);
     const response = await fresh.goto(newPath);
     expect(response?.status()).toBe(200);
+    await expect(row(fresh, witness)).toBeVisible();
     await expect(row(fresh, refused)).toHaveCount(0);
   });
 
