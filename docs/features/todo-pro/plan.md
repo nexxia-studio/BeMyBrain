@@ -524,6 +524,7 @@
 - (To-do Pro) Filtre d'adresse `?client=none` : « none » est le littéral « Sans client » (et `?category=none` « Sans catégorie »), donc un client ou une catégorie nommé « none » ne se filtre pas par son nom depuis l'adresse (limite acceptée, décision CTO du 2026-12-03) → ne pas y chercher un bug ; les autres filtres passent par l'identifiant (uuid validé).
 - Motif des parcours de langue (e2e qui changent la langue du compte, projet `langue`) dupliqué à 4 endroits → `playwright.config.ts` (`ACCOUNT_LOCALE_SPEC`), `.github/workflows/e2e.yml` (×2) et `scripts/ci/e2e-parts.test.ts` ; un nouveau fichier de langue oublié dans l'un d'eux tourne dans la mauvaise passe ou nulle part → les modifier ensemble.
 - Nom de catégorie limité à 40 caractères (80 pour un client) → le suffixe unique des noms e2e (`uniqueName`, `e2e/todo-pro.ts`) doit rester court (`e2e-<run>-<départ>-<compteur>`, ~20 caractères) ; une base de nom trop longue fait refuser la création (`category_name_too_long`).
+- Tests de base dans un worktree neuf : « DATABASE_TEST_URL … requises », aucun test joué → `.env` est ignoré par git, un worktree n'en a pas → sans ce fichier, ces tests ne se prouvent qu'en CI.
 
 ## Corrections QA
 <!-- Alimenté par /qa. Même format que les tâches. -->
