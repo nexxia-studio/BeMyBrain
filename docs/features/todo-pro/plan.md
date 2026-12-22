@@ -545,6 +545,7 @@
 
 ## Corrections QA
 <!-- Alimenté par /qa. Même format que les tâches. -->
+- [x] Tuile « Tâches pro » à 390 px : avec un nom de client long, la pastille d'espace était écrasée (« N.. ») ; elle ne rétrécit plus dans les lignes de tuile, les légendes client et catégorie se tronquent (`TaskRow`, variante `tile`).
 
 ## Terminé
 <!-- scribe déplace ici les tâches cochées avec la date. -->

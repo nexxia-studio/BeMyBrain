@@ -197,7 +197,8 @@ export function TaskRow({
                   {/* Pastille de la couleur de l'espace ; nom et couleur viennent de la même ligne de contexts. */}
                   {showChip && (
                     <span
-                      className={`truncate ${contextChipClass(task.contextColor ?? "neutral")}`}
+                      // Tuile (une ligne) : la pastille reste entière, les légendes client et catégorie se tronquent.
+                      className={`${oneLine ? "shrink-0" : "truncate"} ${contextChipClass(task.contextColor ?? "neutral")}`}
                     >
                       {task.contextName}
                     </span>
