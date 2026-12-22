@@ -465,7 +465,8 @@ export function useQuickSyntax({
         : null,
       items,
       activeKey: active?.key ?? null,
-      status: token && !step ? listText(token) : null,
+      // Envoi bloqué : le message dit tout, pas de seconde ligne « Aucun client ».
+      status: token && !step && !blockedToken ? listText(token) : null,
       message: error ?? blockedMessage,
       /** Bouton du message de jeton non résolu : même effet qu'Échap. */
       keepAsText:

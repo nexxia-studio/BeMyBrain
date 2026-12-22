@@ -1176,6 +1176,23 @@ describe("ajout rapide : syntaxe @ et #", () => {
     });
   });
 
+  it("message bloquant affiché : pas de seconde ligne « Aucun client », « Créer » et « Garder » restent", async () => {
+    renderForm();
+    typeTitle("@gemolgy Test");
+    enter();
+
+    await waitFor(() =>
+      expect(message()).toBe(
+        "Choisis un client, ou garde « @gemolgy » comme texte.",
+      ),
+    );
+    expect(screen.queryByText("Aucun client « gemolgy »")).toBeNull();
+    await option("Créer le client « Gemolgy »");
+    expect(
+      screen.getByRole("button", { name: "Garder « @gemolgy » comme texte" }),
+    ).toBeTruthy();
+  });
+
   it("champ titre : combobox, liste annoncée seulement quand elle est rendue", async () => {
     renderForm();
     const attribute = (name: string) => input().getAttribute(name);
