@@ -517,7 +517,7 @@
   - Scénarios (spec) : 2 (syntaxe, mobile), 4 (client inconnu), 5 (créer depuis la saisie), 6 (palette), 7 (« Par client »).
   - Noms à suffixe unique ; le jeton tapé porte le suffixe compacté (ex. « @gemologye2e… »), ou le test choisit dans le menu.
   - Fini quand : vert deux fois de suite ; aucune donnée restante ; aucun `retries` ni `fixme`.
-  - **Vert deux fois en local** (10/10, `next start`, base `dev`, 2026-12-22) ; `todo-pro-selecteurs` et `todo-pro-gestion` rejoués (21/21).
+  - **Vert deux fois en local** après les corrections de la critique (11/11, `next start`, base `dev`, 2026-12-22). `todo-pro-gestion` et `todo-pro-selecteurs` rejoués : le contrôle final « espace Trustup vide » (mobile) a échoué une fois, puis 13/13 au rejeu ; cause non établie. `palette.spec` 2/2.
 
 - [ ] **30. Livraison de la PR B**
   - Anti-slop puis `/impeccable critique` : ajout rapide avec syntaxe, palette, « Par client ».
