@@ -257,6 +257,45 @@ describe("resolveQuickInput", () => {
     expect(result.unresolved).toEqual([]);
   });
 
+  it("un # ambigu mis en attente est remplacé par le # tapé après lui", () => {
+    const result = resolve("#seo #modifssite @gemology Trier");
+
+    expect(result.category).toBe(MODIFS);
+    expect(result.title).toBe("Trier");
+    expect(result.unresolved).toEqual([]);
+  });
+
+  it("une catégorie retirée ne l'est plus quand une autre est posée ensuite", () => {
+    const result = resolve("#ticketing @gemology #seo Trier");
+
+    expect(result.category).toBe(SEO);
+    expect(result.removedCategory).toBeNull();
+    expect(result.title).toBe("Trier");
+  });
+
+  it("une catégorie résolue fixe l'espace des jetons suivants", () => {
+    const result = resolve("#modifssite #seo Trier");
+
+    expect(result.category).toBe(SEO);
+    expect(result.title).toBe("Trier");
+    expect(result.unresolved).toEqual([]);
+  });
+
+  it("un client remplace l'espace fixé par une catégorie", () => {
+    const result = resolve("#ticketing @gemology #modifssite Trier");
+
+    expect(result.client).toBe(GEMOLOGY);
+    expect(result.category).toBe(MODIFS);
+    expect(result.unresolved).toEqual([]);
+  });
+
+  it.each(["Voir #123, puis", "Voir #12.", "(cf #2) fait", "Quoi #7?!"])(
+    "%j ne bloque pas l'envoi : des chiffres ponctués restent du texte",
+    (text) => {
+      expect(resolve(text)).toMatchObject({ title: text, unresolved: [] });
+    },
+  );
+
   it("respecte l'espace déjà posé", () => {
     expect(resolve("#seo Trier", TRUSTUP).category).toBe(SEO_T);
   });

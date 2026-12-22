@@ -70,8 +70,8 @@ export type QuickResolution<C, K> = {
 
 // Début du texte ou après une espace, jusqu'à l'espace suivante.
 const TOKEN = /(?<!\S)[@#]\S+/g;
-// « #2 », « #123 » : numéros de ticket, toujours du texte.
-const TICKET = /^#\d+$/;
+// « #2 », « #123 », « #123, » : numéros de ticket, toujours du texte.
+const TICKET = /^#\d+\p{P}*$/u;
 
 function cut(text: string, token: Pick<QuickToken, "start" | "end">): string {
   return text.slice(0, token.start) + text.slice(token.end).replace(/^\s+/, "");
@@ -204,8 +204,8 @@ export function resolveToken<T extends QuickCandidate>(
 
 /**
  * Résout tout le texte d'un coup (palette, envoi), dans l'ordre de la saisie : un second `@` ou `#`
- * remplace le premier, le client fixe l'espace des catégories. Seules les correspondances exactes
- * uniques se résolvent ; le reste est rendu dans `unresolved`.
+ * remplace le premier. Le client fixe l'espace des catégories ; sans espace fixé, la catégorie résolue le
+ * fixe aussi. Seules les correspondances exactes uniques se résolvent ; le reste est rendu dans `unresolved`.
  */
 export function resolveQuickInput<
   C extends QuickCandidate,
@@ -215,18 +215,27 @@ export function resolveQuickInput<
   sources: { clients: readonly C[]; categories: readonly K[] },
   context: QuickContext,
 ): QuickResolution<C, K> {
+  // Espace du client, sinon celui déjà posé ; à défaut, celui de la catégorie résolue.
   let contextId = context.contextId;
   let client: C | null = null;
   let category: K | null = null;
   let removedCategory: K | null = null;
   const resolved: QuickToken[] = [];
   const waiting: QuickToken[] = [];
+  // Position du dernier `#` qui a posé une catégorie : un `#` écrit avant lui est déjà remplacé.
+  let categoryStart = -1;
 
   function takeCategory(token: QuickToken): boolean {
-    const result = resolveToken(token, sources.categories, { contextId });
+    const result = resolveToken(token, sources.categories, {
+      contextId: contextId ?? (category as K | null)?.contextId ?? null,
+    });
     if (result.kind !== "resolved") return false;
-    category = result.match;
     resolved.push(token);
+    if (token.start > categoryStart) {
+      categoryStart = token.start;
+      category = result.match;
+      removedCategory = null;
+    }
     return true;
   }
 
