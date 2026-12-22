@@ -16,7 +16,7 @@ L'ancien jeton : le test manquant (« régénérer, puis ajouter avec l'ancien j
 ## Choix de nuit
 
 1. Cause = le test dans tous les cas : rien dans `src/`.
-2. Nettoyage dans une fixture automatique `tidy`, comme pour le kanban (`docs/features/kanban-e2e-isoles`). Effet réel : budget du nettoyage de 120 s au lieu de 60 s en CI. Il tournait déjà après un échec.
+2. Nettoyage dans une fixture automatique `tidy`, comme pour le kanban (`docs/features/kanban-e2e-isoles`). Effet réel : budget du nettoyage de 120 s au lieu de 60 s en CI. Il tournait déjà après un échec. Dérogation à « pas de délai relevé » acceptée le 2026-12-22 pour ces 120 s : cause connue, remède suivi dans BRAIN-130.
 3. Suppression : on compte les réponses des Server Actions (`next-action`) et on attend qu'elles aient toutes abouti avant de recharger ; aucun `sleep`.
 4. Articles de l'invité notés dès leur ajout (`addGuestItem`).
 5. Clic du propriétaire sur « beurre » : ne clique que si la case n'est pas encore cochée, jusqu'à l'état attendu ; l'invité relit ensuite (déjà en `toPass`).
