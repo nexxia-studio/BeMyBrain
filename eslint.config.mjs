@@ -160,11 +160,12 @@ const commonSyntax = [
   ...guestUrlGetterSyntax,
 ];
 
-// Helpers de test (tests/factories : withUserDb sans vérification de jeton, pools propriétaires) :
-// interdits au code de prod de src/, relatif ou par alias. Les *.test.ts{x} de src/ les gardent (testFileSyntax).
-const TESTS_SOURCE = "/(^|\\u002F)tests(\\u002F|$)/";
+// Helpers de test (tests/factories : withUserDb sans vérification de jeton, pools propriétaires ; e2e/ :
+// connexion et écritures du compte e2e) : interdits au code de prod de src/, relatif ou par alias. Les
+// *.test.ts{x} de src/ les gardent (testFileSyntax).
+const TESTS_SOURCE = "/(^|\\u002F)(tests|e2e)(\\u002F|$)/";
 const testsImportMessage =
-  "Les helpers de tests/ sont réservés aux fichiers *.test.ts : le code de prod ne les importe pas.";
+  "Les helpers de tests/ et d'e2e/ sont réservés aux fichiers *.test.ts : le code de prod ne les importe pas.";
 const testsImportSyntax = [
   `ImportDeclaration[source.value=${TESTS_SOURCE}]`,
   `ExportNamedDeclaration[source.value=${TESTS_SOURCE}]`,
