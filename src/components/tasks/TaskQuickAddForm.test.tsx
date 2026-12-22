@@ -779,6 +779,33 @@ describe("ajout rapide : puces des derniers clients", () => {
     expect(fireEvent.mouseDown(chip("Gemology"))).toBe(false);
   });
 
+  it("menu de syntaxe, étape « Créer » ou jeton non résolu : la rangée s'efface, sans relecture", async () => {
+    renderForm();
+    await findRow();
+
+    typeTitle("@zest");
+    expect(row()).toBeNull();
+
+    // Étape de création.
+    fireEvent.click(
+      await screen.findByRole("option", { name: "Créer le client « Zest »" }),
+    );
+    expect(screen.getByTestId("quick-syntax-step")).toBeTruthy();
+    expect(row()).toBeNull();
+
+    typeTitle("@zest Test");
+    fireEvent.submit(screen.getByRole("combobox").closest("form")!);
+    expect(screen.getByTestId("quick-syntax-message").textContent).not.toBe("");
+    expect(row()).toBeNull();
+
+    // La syntaxe lit aussi les clients : seul le retour de la rangée ne doit rien relire.
+    const reads = recentReads();
+    typeTitle("Test");
+    expect(row()).not.toBeNull();
+    await act(async () => {});
+    expect(recentReads()).toBe(reads);
+  });
+
   it("après un ajout : récents relus, client gardé", async () => {
     renderForm();
     await findRow();

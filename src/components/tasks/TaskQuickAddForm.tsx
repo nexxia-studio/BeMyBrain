@@ -123,6 +123,11 @@ export function TaskQuickAddForm({
   // La liste du menu n'est rendue que hors de l'étape de création.
   const listOpen = syntax.menu.label !== null && !syntax.menu.step;
   const { mirror, syncMirror } = useDisarmedMirror(initialFocusRef);
+  // Menu, étape « Créer » ou message ouverts : les puces récentes s'effacent, une seule liste de clients à l'écran.
+  const syntaxOpen =
+    syntax.menu.label !== null ||
+    syntax.menu.step !== null ||
+    syntax.menu.message !== null;
 
   function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -223,6 +228,7 @@ export function TaskQuickAddForm({
             selectedId={draft.client?.id ?? null}
             onChange={(client) => apply(withClient(draft, client))}
             disabled={locked}
+            hidden={syntaxOpen}
             round={round}
           />
         )}

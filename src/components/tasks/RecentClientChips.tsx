@@ -18,6 +18,8 @@ type RecentClientChipsProps = {
   selectedId: string | null;
   onChange: (client: ClientOption | null) => void;
   disabled: boolean;
+  /** Saisie `@` / `#` en cours : la rangée s'efface, sans relire les récents à son retour. */
+  hidden: boolean;
   /** Change après une création de tâche : les récents sont relus, la rangée reste affichée entre-temps. */
   round: number;
 };
@@ -26,6 +28,7 @@ export function RecentClientChips({
   selectedId,
   onChange,
   disabled,
+  hidden,
   round,
 }: RecentClientChipsProps) {
   const t = useTranslations("tasks.quickAdd.client");
@@ -43,7 +46,7 @@ export function RecentClientChips({
     });
   }, [round]);
 
-  if (recent.length === 0) return null;
+  if (hidden || recent.length === 0) return null;
   return (
     <motion.div
       role="group"
