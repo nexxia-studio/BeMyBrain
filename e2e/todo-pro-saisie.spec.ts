@@ -7,6 +7,7 @@ import { expect, test } from "./fixtures";
 import { signIn } from "./session";
 import {
   filterContext,
+  idFromHref,
   openQuickAdd,
   quickAddTitle,
   setBoardPreferences,
@@ -62,12 +63,20 @@ function sweepTitle(page: Page, title: string): Promise<number> {
   return sweepTasks(page, lead!, rest.join(" "));
 }
 
+// Chaque titre est tenté, puis le reste (`cleanup`) : un échec n'abandonne pas les suivants.
 test.afterEach(async ({ page }) => {
-  try {
-    for (const title of titles.splice(0)) await sweepTitle(page, title);
-  } finally {
-    await cleanup(page);
-  }
+  const failures: unknown[] = [];
+  const attempt = async (step: () => Promise<unknown>) => {
+    try {
+      await step();
+    } catch (error) {
+      failures.push(error);
+    }
+  };
+  for (const title of titles.splice(0))
+    await attempt(() => sweepTitle(page, title));
+  await attempt(() => cleanup(page));
+  if (failures.length > 0) throw failures[0];
 });
 
 const token = (sign: "@" | "#", name: string) => `${sign}${compactKey(name)}`;
@@ -106,6 +115,11 @@ test("@mobile scénario 2 : « @gem » puis « #se » depuis le côté Privé po
   await createCategory(page, category, NEXXIA);
 
   await openList(page, "private");
+  await expect(
+    page
+      .getByRole("group", { name: fr.shell.side.label })
+      .getByRole("button", { name: fr.shell.side.private }),
+  ).toHaveAttribute("aria-pressed", "true");
   const dialog = await openQuickAdd(page);
   const field = quickAddTitle(dialog);
   await field.pressSequentially("@gem");
@@ -137,6 +151,13 @@ test("@mobile scénario 2 : « @gem » puis « #se » depuis le côté Privé po
 
   await openList(page, "pro");
   await filterContext(page, NEXXIA);
+  // L'enregistrement est fini avant de recharger : la liste relue vient du filtre Nexxia.
+  const filter = page.getByRole("button", {
+    name: new RegExp(`^${fr.shell.contexts.label}`),
+  });
+  await expect(filter).toHaveAttribute("aria-busy", "false");
+  await page.reload();
+  await expect(filter).toContainText(NEXXIA);
   await expect(row(page, title)).toContainText(client);
   await expect(row(page, title)).toContainText(category);
   expect(violations).toEqual([]);
@@ -177,6 +198,8 @@ test("@desktop scénario 4 : un client inconnu bloque l'envoi ; corrigé il devi
   const violations = await watchCspViolations(page);
   const client = uniqueName("Gemology");
   const corrected = track(proTitle("Client corrigé"));
+  // Si la correction échoue, la tâche peut naître avec le jeton dans son titre.
+  track(`@gemolgy ${corrected}`);
   const kept = track(`@gemolgy ${proTitle("Client gardé")}`);
   await signIn(page);
   await createClient(page, client, NEXXIA);
@@ -185,13 +208,18 @@ test("@desktop scénario 4 : un client inconnu bloque l'envoi ; corrigé il devi
   let dialog = await openQuickAdd(page);
   await sendUnknownClient(page, dialog, `@gemolgy ${corrected}`, "Enter");
 
-  // Correction : l'espace tapée après le nom exact pose la puce.
+  // Correction sur place : le jeton seul est sélectionné puis retapé, la ligne du menu pose la puce.
   const field = quickAddTitle(dialog);
-  await field.fill("");
-  await field.pressSequentially(`${token("@", client)} `);
+  await field.evaluate(
+    (input: HTMLInputElement, end) => input.setSelectionRange(0, end),
+    "@gemolgy".length,
+  );
+  await field.pressSequentially(token("@", client));
+  await expect(field).toHaveValue(`${token("@", client)} ${corrected}`);
+  await dialog.getByRole("option", { name: nameRe(client) }).click();
   await expect(tokenChip(dialog, "Client", client)).toBeVisible();
   await expect(dialog.getByTestId("quick-syntax-message")).toHaveCount(0);
-  await field.pressSequentially(corrected);
+  await expect(field).toHaveValue(corrected);
   await submitQuickAdd(dialog);
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
@@ -341,8 +369,7 @@ test("@desktop scénario 6 : la palette crée « Changer le bandeau » avec clie
   await openList(page, "pro");
   await expect(row(page, title)).toContainText(client);
   await expect(row(page, title)).toContainText(category);
-  const href = await taskLink(page, title).getAttribute("href");
-  const id = href!.match(/\/tasks\/([0-9a-f-]{36})/)![1]!;
+  const id = idFromHref(await taskLink(page, title).getAttribute("href"));
   expect(await taskOrigin(page, id)).toBe("palette");
   expect(violations).toEqual([]);
 });
