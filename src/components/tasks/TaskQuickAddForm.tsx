@@ -120,6 +120,8 @@ export function TaskQuickAddForm({
   const title = syntax.text;
   const locked = pending || syntax.creating;
   const empty = title.trim() === "";
+  // La liste du menu n'est rendue que hors de l'étape de création.
+  const listOpen = syntax.menu.label !== null && !syntax.menu.step;
   const { mirror, syncMirror } = useDisarmedMirror(initialFocusRef);
 
   function submit(event: React.FormEvent<HTMLFormElement>) {
@@ -189,7 +191,10 @@ export function TaskQuickAddForm({
                 maxLength={TASK_TITLE_MAX}
                 autoComplete="off"
                 enterKeyHint="done"
-                aria-controls={syntax.menu.label ? syntax.menu.id : undefined}
+                role="combobox"
+                aria-expanded={listOpen}
+                aria-autocomplete="list"
+                aria-controls={listOpen ? syntax.menu.id : undefined}
                 aria-activedescendant={
                   syntax.menu.activeKey && !syntax.menu.step
                     ? syntaxOptionId(syntax.menu.id, syntax.menu.activeKey)

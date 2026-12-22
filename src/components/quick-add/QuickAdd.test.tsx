@@ -239,7 +239,7 @@ describe("ajout rapide : popups des pastilles dans le tiroir", () => {
         <OpenQuickAdd />
       </NextIntlClientProvider>,
     );
-    fireEvent.change(screen.getByRole("textbox", { name: "Tâche" }), {
+    fireEvent.change(screen.getByRole("combobox", { name: "Tâche" }), {
       target: { value: "Relancer le devis" },
     });
   }
@@ -263,7 +263,7 @@ describe("ajout rapide : popups des pastilles dans le tiroir", () => {
       screen.getByRole("dialog", { name: "Ajouter une tâche" }),
     ).toBeTruthy();
     expect(
-      (screen.getByRole("textbox", { name: "Tâche" }) as HTMLInputElement)
+      (screen.getByRole("combobox", { name: "Tâche" }) as HTMLInputElement)
         .value,
     ).toBe("Relancer le devis");
   });
@@ -286,7 +286,7 @@ describe("ajout rapide : popups des pastilles dans le tiroir", () => {
         .getAttribute("aria-label"),
     ).toBe("Espace : Trustup");
     expect(
-      (screen.getByRole("textbox", { name: "Tâche" }) as HTMLInputElement)
+      (screen.getByRole("combobox", { name: "Tâche" }) as HTMLInputElement)
         .value,
     ).toBe("Relancer le devis");
   });
@@ -323,7 +323,7 @@ describe("ajout rapide : popups des pastilles dans le tiroir", () => {
       );
     }
     render(<Harness />);
-    fireEvent.change(screen.getByRole("textbox", { name: "Tâche" }), {
+    fireEvent.change(screen.getByRole("combobox", { name: "Tâche" }), {
       target: { value: "brouillon" },
     });
 
@@ -334,7 +334,7 @@ describe("ajout rapide : popups des pastilles dans le tiroir", () => {
       screen.getByRole("button", { name: "rouvrir", hidden: true }),
     );
 
-    const title = screen.getByRole("textbox", { name: "Tâche" });
+    const title = screen.getByRole("combobox", { name: "Tâche" });
     expect((title as HTMLInputElement).value).toBe("");
     expect(
       screen

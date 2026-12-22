@@ -444,7 +444,7 @@
   - Test à écrire d'abord : « créer Lumen depuis l'ajout rapide → client créé dans Nexxia, jeton résolu » ; « sans session → redirection ».
   - Fini quand : tests verts.
 
-- [ ] **25. Syntaxe dans l'ajout rapide**
+- [x] **25. Syntaxe dans l'ajout rapide**
   - Fichiers : `src/components/tasks/TaskQuickAddForm.tsx`, `src/components/tasks/QuickSyntaxMenu.tsx`, `TokenChips.tsx`, tests.
   - Contenu :
     - menu sous le jeton : flèches, Entrée, Échap ;
@@ -461,7 +461,7 @@
   - Fini quand : tests verts ; essai sur iPhone noté par Antoine avant la PR.
   - **Fait côté code ; essai iPhone à faire par Antoine.** Écarts : ligne « Garder « … » dans le titre » dans le menu (pas d'Échap sur iPhone) ; menu dans le flux sous le champ, pas sous le jeton ; puces du champ tirées du brouillon (un client ou une catégorie choisis par pastille y figurent aussi). Réutilisable par la tâche 26 : `use-quick-refs.ts`, `quickContextId` et `withResolution` (`quick-add-refs.ts`).
 
-- [ ] **26. Syntaxe dans la palette**
+- [x] **26. Syntaxe dans la palette**
   - Fichiers : `src/components/command-palette/CommandPalette.tsx`, `commands.ts`, tests.
   - Contenu :
     - « Ajouter la tâche « … » · Gemology · SEO » ;

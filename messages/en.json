@@ -255,6 +255,7 @@
     "search": "Search commands",
     "placeholder": "Search or add a task…",
     "titleTooLong": "Too long for a task title ({max} characters max).",
+    "titleRequired": "Enter the task title",
     "groups": {
       "tasks": "Tasks",
       "navigation": "Go to",

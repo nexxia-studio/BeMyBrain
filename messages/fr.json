@@ -255,6 +255,7 @@
     "search": "Chercher une commande",
     "placeholder": "Chercher ou ajouter une tâche…",
     "titleTooLong": "Trop long pour un titre de tâche ({max} caractères au plus).",
+    "titleRequired": "Saisis le titre de la tâche",
     "groups": {
       "tasks": "Tâches",
       "navigation": "Aller à",

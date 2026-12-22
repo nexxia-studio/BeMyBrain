@@ -408,9 +408,19 @@ export function useQuickSyntax({
     onChange(applied);
     setText(result.title);
     setCaret(result.title.length);
-    setDisarmed(
-      carryDisarmed(text, result.title, disarmed, result.title.length),
-    );
+    // Rien en attente : tous les jetons armés sortent du titre. Un à un, depuis la fin, pour que les marques
+    // des jetons désarmés suivent (comme `drop`).
+    let value = text;
+    let marks: DisarmedToken[] = disarmed;
+    for (const token of parsed.tokens.toReversed()) {
+      if (token.state === "disarmed") continue;
+      const next = removeToken(value, token);
+      marks = carryDisarmed(value, next.text, marks, next.caret);
+      value = next.text;
+    }
+    // Le titre est rogné : les espaces de tête décalent les marques.
+    const lead = value.length - value.trimStart().length;
+    setDisarmed(marks.map((mark) => ({ ...mark, start: mark.start - lead })));
     resetMenu();
     return { title: result.title, draft: applied.draft };
   }

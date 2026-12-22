@@ -67,7 +67,7 @@ function renderForm(scope: QuickAddScope = PRO_TRUSTUP, onClose = vi.fn()) {
   return { initialFocusRef, onClose };
 }
 
-const title = () => screen.getByRole("textbox", { name: "Tâche" });
+const title = () => screen.getByRole("combobox", { name: "Tâche" });
 const submit = () => screen.getByRole("button", { name: /^Ajout/ });
 const contextChip = () => screen.getByRole("button", { name: /^Espace :/ });
 const dateChip = () => screen.getByRole("button", { name: /^Date :/ });
@@ -1013,6 +1013,57 @@ describe("ajout rapide : syntaxe @ et #", () => {
         title: "@ou",
         client: "Gemology",
       }),
+    );
+  });
+
+  it("échec d'envoi : un jeton désarmé après un jeton résolu reste désarmé", async () => {
+    let fail = true;
+    const answer = runAppAction.getMockImplementation()!;
+    runAppAction.mockImplementation(async (name: string) => {
+      if (name === "tasks.create" && fail) return { ok: false };
+      return answer(name);
+    });
+    renderForm();
+    typeTitle("@gemology @foo");
+    await loaded();
+    press("Escape");
+    typeTitle("@gemology @foo bar");
+    expect(screen.getByTestId("disarmed-token").textContent).toBe("@foo");
+
+    fireEvent.click(submit());
+    await waitFor(() => expect(created()).toHaveLength(1));
+    await act(async () => {});
+
+    expect(input().value).toBe("@foo bar");
+    expect(screen.getByTestId("disarmed-token").textContent).toBe("@foo");
+
+    fail = false;
+    fireEvent.click(submit());
+    await waitFor(() => expect(created()).toHaveLength(2));
+    expect(created()[1]![1]).toMatchObject({
+      title: "@foo bar",
+      client: "Gemology",
+    });
+  });
+
+  it("champ titre : combobox, liste annoncée seulement quand elle est rendue", async () => {
+    renderForm();
+    const attribute = (name: string) => input().getAttribute(name);
+    expect(attribute("aria-autocomplete")).toBe("list");
+    expect(attribute("aria-expanded")).toBe("false");
+    expect(attribute("aria-controls")).toBeNull();
+
+    typeTitle("@lumen");
+    fireEvent.click(await option("Créer le client « Lumen »"));
+
+    // Étape de création : plus de liste.
+    expect(attribute("aria-expanded")).toBe("false");
+    expect(attribute("aria-controls")).toBeNull();
+
+    press("Escape");
+    expect(attribute("aria-expanded")).toBe("true");
+    expect(attribute("aria-controls")).toBe(
+      screen.getByRole("listbox").getAttribute("id"),
     );
   });
 

@@ -19,7 +19,8 @@
 // Syntaxe `@client` / `#catégorie` (spec todo-pro, « Palette ») : mêmes règles que l'ajout rapide
 // (`useQuickSyntax`). Curseur dans un jeton : la liste propose les clients ou catégories, puis l'ajout de la
 // tâche. « Créer … » n'est jamais en surbrillance : sans correspondance, l'ajout passe en tête (il bloque et
-// le dit). Choisir une ligne pose une puce en tête du champ et laisse la palette ouverte. Échap ferme l'étape
+// le dit) ; sans ligne d'ajout (titre trop long), « Garder … » passe devant. Puces posées sans titre : aucune
+// commande, une invite à le saisir (Entrée sans effet). Choisir une ligne pose une puce en tête du champ et laisse la palette ouverte. Échap ferme l'étape
 // ou désarme le jeton avant de fermer la palette.
 // Pas de bouton Fermer : Échap et clic dehors ferment (Dialog de Base UI). Pendant une action : commandes
 // désactivées, état annoncé ; échec : message, la palette reste ouverte.
@@ -183,6 +184,12 @@ export function PalettePanel({ scope, onDone }: PalettePanelProps) {
   }
 
   const preview = syntax.preview();
+  // Puce posée, titre vide : aucune commande, Entrée ne doit pas en lancer une qui perdrait les puces.
+  const needsTitle =
+    !choosing &&
+    !step &&
+    preview.title === "" &&
+    (preview.draft.client !== null || preview.draft.category !== null);
   const commandGroups = paletteGroups(
     isLocale(currentLocale) ? currentLocale : defaultLocale,
     // Jetons résolus retirés du titre ; les commandes, elles, se cherchent sur la saisie (`filter`).
@@ -206,16 +213,25 @@ export function PalettePanel({ scope, onDone }: PalettePanelProps) {
       run: item.run,
     }));
     const addTask = commandGroups.flatMap((g) => g.items).filter(isAddTask);
-    // Sans correspondance, l'ajout en tête : « Créer » n'est jamais en surbrillance par défaut.
-    const items = hasMatch ? [...rows, ...addTask] : [...addTask, ...rows];
+    // Sans correspondance, l'ajout en tête : « Créer » n'est jamais en surbrillance par défaut. Sans ligne
+    // d'ajout (titre trop long), « Garder » prend cette place.
+    const items = hasMatch
+      ? [...rows, ...addTask]
+      : addTask.length > 0
+        ? [...addTask, ...rows]
+        : rows.toSorted(
+            (a, b) =>
+              Number(b.id === "syntax:keep") - Number(a.id === "syntax:keep"),
+          );
     return [{ value: "tasks", items }];
   }
 
-  const groups: PaletteGroup[] = (
-    choosing || step
-      ? syntaxGroups()
-      : arrangeAddTask(commandGroups, query, isAddTask)
-  ).filter((group) => group.items.length > 0);
+  function commandList(): PaletteGroup[] {
+    if (choosing || step) return syntaxGroups();
+    return needsTitle ? [] : arrangeAddTask(commandGroups, query, isAddTask);
+  }
+
+  const groups = commandList().filter((group) => group.items.length > 0);
 
   function launch(item: PaletteItem) {
     if (pending || syntax.creating) return;
@@ -354,7 +370,16 @@ export function PalettePanel({ scope, onDone }: PalettePanelProps) {
       )}
       {step && (
         // Aucun contrôle de l'étape ne prend le focus au tap : le clavier iOS reste sur le champ.
-        <div onMouseDown={(event) => event.preventDefault()} className="p-2">
+        <div
+          onMouseDown={(event) => event.preventDefault()}
+          // Échap depuis un bouton de l'étape : elle seule se ferme, le focus revient au champ.
+          onKeyDown={(event) => {
+            if (event.key !== "Escape") return;
+            syntax.onEscape(event);
+            inputRef.current?.focus();
+          }}
+          className="p-2"
+        >
           <CreateStep step={step} disabled={syntax.menu.creating} />
         </div>
       )}
@@ -363,11 +388,13 @@ export function PalettePanel({ scope, onDone }: PalettePanelProps) {
         aria-busy={pending}
         className="max-h-80 overflow-y-auto overscroll-contain p-2"
       >
-        {/* Seul cas sans résultat : saisie trop longue pour un titre, sans autre commande correspondante. */}
+        {/* Sans résultat : titre à saisir après les puces, ou saisie trop longue sans commande correspondante. */}
         <Autocomplete.Empty>
           {!step && (
             <p className="px-3 py-6 text-small text-muted-foreground">
-              {t("titleTooLong", { max: TASK_TITLE_MAX })}
+              {needsTitle
+                ? t("titleRequired")
+                : t("titleTooLong", { max: TASK_TITLE_MAX })}
             </p>
           )}
         </Autocomplete.Empty>

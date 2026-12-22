@@ -10,6 +10,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { CurrentScope } from "@/lib/context-filter";
+import { TASK_TITLE_MAX } from "@/modules/tasks/sides";
 
 import messages from "../../../messages/fr.json";
 
@@ -244,6 +245,57 @@ describe("palette : syntaxe @client et #catégorie", () => {
     expect(screen.queryByTestId("quick-syntax-step")).toBeNull();
     expect(screen.getByRole("dialog")).toBeTruthy();
     expect(field().value).toBe("@lumen");
+  });
+
+  it("« @gem », Entrée, Entrée → palette ouverte, puce gardée, invite à saisir le titre", async () => {
+    await openPalette();
+
+    type("@gem");
+    await waitFor(() => expect(highlighted()).toEqual(["Client · Gemology"]));
+    press("Enter");
+    await waitFor(() => expect(removeClient("Gemology")).not.toBeNull());
+
+    expect(screen.getByText("Saisis le titre de la tâche")).toBeTruthy();
+    expect(optionNames()).toEqual([]);
+    press("Enter");
+
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    expect(removeClient("Gemology")).not.toBeNull();
+    expect(runAction).not.toHaveBeenCalled();
+  });
+
+  it("titre trop long : « Créer » n'est pas en surbrillance, « Garder » passe devant", async () => {
+    await openPalette();
+    const value = `${"a".repeat(TASK_TITLE_MAX)} @gemolgy`;
+
+    type(value);
+    await option("Créer le client « Gemolgy »");
+
+    await waitFor(() =>
+      expect(highlighted()).toEqual(["Garder « @gemolgy » dans le titre"]),
+    );
+    expect(optionNames()).toEqual([
+      "Garder « @gemolgy » dans le titre",
+      "Créer le client « Gemolgy »",
+    ]);
+  });
+
+  it("Échap depuis un bouton de l'étape de création ferme l'étape, pas la palette", async () => {
+    await openPalette();
+
+    type("@lumen");
+    fireEvent.click(await option("Créer le client « Lumen »"));
+    const button = within(screen.getByTestId("quick-syntax-step")).getByRole(
+      "button",
+      { name: "Trustup" },
+    );
+    button.focus();
+    fireEvent.keyDown(button, { key: "Escape" });
+
+    expect(screen.queryByTestId("quick-syntax-step")).toBeNull();
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    expect(field().value).toBe("@lumen");
+    expect(document.activeElement).toBe(field());
   });
 
   it("« @gemology Relancer » saisi d'un bloc : élément « Relancer » · Gemology, créé avec le client", async () => {

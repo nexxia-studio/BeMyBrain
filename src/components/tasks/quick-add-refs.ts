@@ -133,15 +133,15 @@ export function withResolution(
     ? withClient(draft, client)
     : { draft, notices: [] };
   const notices = [...change.notices];
-  const removed = (dropped: CategoryOption) =>
-    notices.push({ kind: "categoryRemoved", space: dropped.context });
-  if (removedCategory) removed(removedCategory);
+  if (removedCategory)
+    notices.push({
+      kind: "categoryRemoved",
+      space: removedCategory.context,
+    });
+  // La résolution écarte déjà une catégorie d'un autre espace que le client (`removedCategory`).
   if (category) {
-    if (client && category.contextId !== client.contextId) removed(category);
-    else {
-      change = withCategory(change.draft, category);
-      notices.push(...change.notices);
-    }
+    change = withCategory(change.draft, category);
+    notices.push(...change.notices);
   }
   return { draft: change.draft, notices };
 }
