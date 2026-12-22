@@ -1193,6 +1193,16 @@ describe("ajout rapide : syntaxe @ et #", () => {
     ).toBeTruthy();
   });
 
+  it("une puce posée ne colle pas à la bordure du champ (marge seulement avec une puce)", async () => {
+    renderForm();
+    typeTitle("@gemology");
+    fireEvent.click(await option("Gemology"));
+
+    const field = clientToken("Gemology")!.parentElement!;
+
+    expect(field.classList.contains("has-[button]:py-1")).toBe(true);
+  });
+
   it("champ titre : combobox, liste annoncée seulement quand elle est rendue", async () => {
     renderForm();
     const attribute = (name: string) => input().getAttribute(name);

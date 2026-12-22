@@ -173,7 +173,7 @@ export function TaskQuickAddForm({
           {t("quickAdd.title")}
         </label>
         <div onKeyDown={syntax.onEscape} className="flex flex-col gap-1.5">
-          <div className="flex min-h-11 w-full flex-wrap items-center gap-x-2 rounded-lg border border-input bg-row px-3 focus-within:border-ring">
+          <div className="flex min-h-11 w-full flex-wrap items-center gap-x-2 rounded-lg border border-input bg-row px-3 focus-within:border-ring has-[button]:py-1">
             <TokenChips
               client={draft.client?.name ?? null}
               category={draft.category?.name ?? null}

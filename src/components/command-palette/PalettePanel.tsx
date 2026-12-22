@@ -300,7 +300,7 @@ export function PalettePanel({ scope, onDone }: PalettePanelProps) {
     >
       <div
         data-testid="palette-search"
-        className="flex flex-wrap items-center gap-x-2.5 border-b border-border px-4 focus-within:border-ring"
+        className="flex flex-wrap items-center gap-x-2.5 border-b border-border px-4 focus-within:border-ring has-[button]:py-1"
       >
         <Search
           aria-hidden="true"

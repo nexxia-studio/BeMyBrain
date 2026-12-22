@@ -161,6 +161,12 @@ describe("palette : syntaxe @client et #catégorie", () => {
     expect(screen.getByRole("dialog")).toBeTruthy();
     expect(field().value).toBe("Relancer");
     expect(removeClient("Gemology")).not.toBeNull();
+    // Puce posée : marge avec la bordure de la rangée de recherche.
+    expect(
+      screen
+        .getByTestId("palette-search")
+        .classList.contains("has-[button]:py-1"),
+    ).toBe(true);
     expect(screen.getByTestId("palette-notice").textContent).toBe(
       "Tâche côté Pro · Nexxia",
     );

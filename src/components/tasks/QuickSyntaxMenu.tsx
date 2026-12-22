@@ -222,7 +222,8 @@ function Choices({
   return (
     <div role="group" aria-label={label} className="flex flex-col gap-1.5">
       <p className="text-small font-medium text-muted-foreground">{label}</p>
-      <div className="flex max-h-32 flex-wrap gap-2 overflow-y-auto">
+      {/* Marge interne : le défilement ne rogne pas l'anneau de sélection (`ring-2`). */}
+      <div className="-m-1 flex max-h-32 flex-wrap gap-2 overflow-y-auto p-1">
         {all.map((option) => (
           <button
             key={option.id ?? "none"}

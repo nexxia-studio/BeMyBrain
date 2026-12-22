@@ -29,4 +29,4 @@ export const chipPositionerProps = {
 
 /** Élément de liste d'une popup (choix, raccourci, tag) : 44 px, piste au survol et en surbrillance. */
 export const chipItemClass =
-  "flex min-h-11 w-full cursor-default items-center gap-2.5 rounded-md px-3 text-left text-body font-semibold text-foreground outline-none select-none hover:bg-pill-track data-highlighted:bg-pill-track data-highlighted:ring-2 data-highlighted:ring-ring data-highlighted:ring-inset disabled:cursor-not-allowed disabled:opacity-60";
+  "flex min-h-11 w-full cursor-default items-center gap-2.5 rounded-md px-3 py-2 text-left text-body font-semibold text-foreground outline-none select-none hover:bg-pill-track data-highlighted:bg-pill-track data-highlighted:ring-2 data-highlighted:ring-ring data-highlighted:ring-inset disabled:cursor-not-allowed disabled:opacity-60";
