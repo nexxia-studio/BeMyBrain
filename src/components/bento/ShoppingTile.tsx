@@ -5,9 +5,10 @@
 // `/lists/shopping` (zone ≥ 44 px) : un tap ouvre la liste, vide comme pleine (c'est là qu'on ajoute).
 // Vide : l'état vide compact partagé (TileCompactEmpty, hauteur du givre). Lecture en échec : un message, le reste
 // du tableau de bord s'affiche. À la hauteur de son contenu, aucun état de remplissage.
+// Lien en `<a>` simple, jamais `next/link` : le tableau de bord est hors de la section `/lists/*`, qui a sa
+// propre CSP ; entrer par navigation côté client garderait celle du tableau de bord (spec listes-navigation).
 // Mouvement : enveloppe animée par GSAP (révélation, bascule), surface par Motion (survol) : jamais le même
 // élément (ADR-006).
-import Link from "next/link";
 import { useTranslations } from "next-intl";
 
 import { LISTS_PATH } from "@/components/shell/nav-items";
@@ -55,7 +56,7 @@ export function ShoppingTile({ tile, summary }: ShoppingTileProps) {
             </p>
           </>
         ) : (
-          <Link href={SHOPPING_PATH} className={linkClasses}>
+          <a href={SHOPPING_PATH} className={linkClasses}>
             {hasItems ? (
               <>
                 <TileHeading tile={tile} />
@@ -86,7 +87,7 @@ export function ShoppingTile({ tile, summary }: ShoppingTileProps) {
             ) : (
               <TileCompactEmpty tile={tile} />
             )}
-          </Link>
+          </a>
         )}
       </TileSurface>
     </div>

@@ -59,7 +59,7 @@ import { getWishlistItem, listWishlistItems } from "./queries";
 
 async function itemB() {
   const { rows } = await owner.query(
-    `select title, url, image_url, price_cents, priority, category_id, purchased_at from wishlist_items where id = $1`,
+    `select title, url, image_url, brand, price_cents, priority, category_id, purchased_at from wishlist_items where id = $1`,
     [l.wishItemB],
   );
   return rows[0];
@@ -141,6 +141,37 @@ describe("écritures croisées", () => {
     }
 
     expect(codes).not.toContain("ok");
+    expect(await itemB()).toEqual(before);
+  });
+
+  it("userA ne lit ni ne modifie la marque d'un souhait de B", async () => {
+    await owner.query(`update wishlist_items set brand = $2 where id = $1`, [
+      l.wishItemB,
+      "Marque de B",
+    ]);
+    const before = await itemB();
+
+    const codes = [];
+    for (const ws of [f.workspaceA, f.workspaceB]) {
+      codes.push(
+        await codeOf(
+          db.asUser(f.userA, (tx) =>
+            updateItem(ws, l.wishItemB, { brand: "Piraté" }, tx),
+          ),
+        ),
+        await codeOf(
+          db.asUser(f.userA, (tx) =>
+            updateItem(ws, l.wishItemB, { brand: null }, tx),
+          ),
+        ),
+      );
+    }
+    const read = await db.asUser(f.userA, (tx) =>
+      getWishlistItem(f.workspaceB, l.wishItemB, tx),
+    );
+
+    expect(codes).not.toContain("ok");
+    expect(read).toBeNull();
     expect(await itemB()).toEqual(before);
   });
 

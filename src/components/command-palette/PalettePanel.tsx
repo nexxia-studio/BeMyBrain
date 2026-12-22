@@ -28,6 +28,7 @@ import { runAction } from "@/app/(app)/actions";
 import { useOpenQuickAdd } from "@/components/quick-add/quick-add-context";
 import { isActivePath } from "@/components/shell/nav-items";
 import { defaultLocale, isLocale } from "@/i18n/locales";
+import { cspSection } from "@/lib/csp-section";
 import { settleAction } from "@/lib/settle-action";
 import { cn } from "@/lib/utils";
 import { TASK_TITLE_MAX } from "@/modules/tasks/sides";
@@ -110,7 +111,10 @@ export function PalettePanel({ scope, onDone }: PalettePanelProps) {
     setFailed(false);
     if (item.kind === "navigate") {
       onDone();
-      router.push(item.href);
+      // Section de CSP différente : chargement complet, une navigation côté client garderait la CSP d'origine.
+      if (cspSection(item.href) !== cspSection(pathname))
+        window.location.assign(item.href);
+      else router.push(item.href);
       return;
     }
     if (item.kind === "quickAdd") {

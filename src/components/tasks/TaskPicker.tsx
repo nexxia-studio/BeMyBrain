@@ -8,8 +8,11 @@
 // iPhone, le focus du champ doit être posé dans le geste (relais de `QuickAddProvider`, docs/gotchas.md) ;
 // monté en ligne dans le panneau, le tap sur le champ ouvre le clavier de lui-même.
 // Lecture : `tasks.list` par `runAppAction` (filtrée sur le workspace de la session par le module). Sans
-// recherche : tâches ouvertes seulement. Avec recherche : ouvertes d'abord, puis terminées et annulées pour
-// compléter jusqu'à 20 (deux lectures, plutôt qu'un tri dédié : `tasks.list` reste inchangée).
+// recherche : tâches ouvertes seulement. Avec recherche : UNE lecture de toutes les catégories, triée ici
+// (ouvertes d'abord, puis terminées et annulées, 20 au plus) ; `tasks.list` reste inchangée. Next exécute les
+// Server Actions l'une après l'autre : chaque lecture de trop retarde l'écriture qui suit (BRAIN-123). Si la
+// lecture sort tronquée, des ouvertes ont pu être coupées : retour aux deux lectures (ouvertes, puis closes),
+// la seconde n'étant lancée que si la frappe n'a pas été dépassée entre-temps.
 // Le filtrage est celui du serveur (`filter={null}`) ; les exclusions sont retirées ici, la limite des
 // lectures est relevée d'autant pour que 20 lignes restent proposées.
 import { Autocomplete } from "@base-ui/react/autocomplete";
@@ -24,6 +27,7 @@ import type { Task } from "@/modules/tasks/queries";
 import type { Side } from "@/modules/core/sides";
 import {
   openStatusCategories,
+  statusCategories,
   TASK_LIST_MAX_LIMIT,
 } from "@/modules/tasks/sides";
 
@@ -77,40 +81,71 @@ export function TaskPicker({
     const request = ++latest.current;
     const search = query.trim();
     const run = async () => {
+      // Recherche : jusqu'au plafond pour que la lecture unique contienne les ouvertes comme les closes.
       const limit = Math.min(
         TASK_LIST_MAX_LIMIT,
-        PICKER_MAX_RESULTS + excluded.current.length,
+        (search === "" ? PICKER_MAX_RESULTS : TASK_LIST_MAX_LIMIT) +
+          excluded.current.length,
       );
-      const read = async (statusCategories?: readonly string[]) => {
+      const read = async (categories?: readonly string[]) => {
         const settled = await settleAction(() =>
           runAppAction("tasks.list", {
             side,
             limit,
             ...(search === "" ? {} : { query: search }),
-            ...(statusCategories === undefined ? {} : { statusCategories }),
+            ...(categories === undefined
+              ? {}
+              : { statusCategories: categories }),
             ...(topLevelOnly === true ? { topLevelOnly: true } : {}),
           }),
         );
         if (!settled.ok || !settled.value.ok) return null;
-        const result = settled.value.result as { tasks: Task[] };
-        return result.tasks.filter(
-          (task) => !excluded.current.includes(task.id),
-        );
+        const result = settled.value.result as {
+          tasks: Task[];
+          truncated?: boolean;
+        };
+        return {
+          truncated: result.truncated === true,
+          tasks: result.tasks.filter(
+            (task) => !excluded.current.includes(task.id),
+          ),
+        };
       };
-      const open = await read(search === "" ? undefined : openStatusCategories);
+      if (search === "") {
+        const open = await read();
+        return open === null
+          ? ("failed" as const)
+          : open.tasks.slice(0, PICKER_MAX_RESULTS);
+      }
+      // Une seule lecture, toutes catégories, jusqu'au plafond ; ouvertes d'abord, ordre du serveur conservé.
+      const all = await read(statusCategories);
+      if (all === null) return "failed" as const;
+      if (!all.truncated) {
+        const isOpen = (task: Task) =>
+          (openStatusCategories as readonly string[]).includes(
+            task.statusCategory,
+          );
+        return [
+          ...all.tasks.filter(isOpen),
+          ...all.tasks.filter((task) => !isOpen(task)),
+        ].slice(0, PICKER_MAX_RESULTS);
+      }
+      // Tronquée : des ouvertes ont pu être coupées, deux lectures comme avant.
+      const open = await read(openStatusCategories);
       if (open === null) return "failed" as const;
-      let found = open.slice(0, PICKER_MAX_RESULTS);
-      if (search !== "" && found.length < PICKER_MAX_RESULTS) {
+      let found = open.tasks.slice(0, PICKER_MAX_RESULTS);
+      if (found.length < PICKER_MAX_RESULTS) {
+        if (request !== latest.current) return "stale" as const;
         const closed = await read(CLOSED_CATEGORIES);
         if (closed === null) return "failed" as const;
-        found = [...found, ...closed].slice(0, PICKER_MAX_RESULTS);
+        found = [...found, ...closed.tasks].slice(0, PICKER_MAX_RESULTS);
       }
       return found;
     };
     const timer = setTimeout(
       () => {
         void run().then((outcome) => {
-          if (request !== latest.current) return;
+          if (request !== latest.current || outcome === "stale") return;
           setLoaded(
             outcome === "failed"
               ? { state: "failed" }

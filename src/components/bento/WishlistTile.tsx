@@ -3,9 +3,9 @@
 // seulement. Le nombre de souhaits non achetés (`text-stat`) ; vide : l'état vide compact partagé
 // (TileCompactEmpty, hauteur du givre). Toute la tuile est un seul lien vers `/lists/wishlist` (zone ≥ 44 px),
 // vide comme pleine.
-// Lien en `<a>` simple, jamais `next/link` : `/lists/wishlist` porte sa propre CSP (`img-src https:`), posée par
-// le document ; une navigation côté client garderait celle du tableau de bord et bloquerait les images
-// (docs/gotchas.md, tâche 44). Même raison pour le contrôle segmenté de `/lists`.
+// Lien en `<a>` simple, jamais `next/link` : le tableau de bord est hors de la section `/lists/*`, qui a sa
+// propre CSP (`img-src https:`) posée par le document ; une navigation côté client garderait celle du tableau
+// de bord et bloquerait les images (spec listes-navigation).
 // Lecture en échec : un message, le reste du tableau de bord s'affiche. À la hauteur de son contenu.
 // Mouvement : enveloppe animée par GSAP (révélation, bascule), surface par Motion (survol) : jamais le même
 // élément (ADR-006).

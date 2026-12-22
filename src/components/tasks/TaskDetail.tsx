@@ -28,6 +28,8 @@ import { subtaskCounter, tagChanges } from "@/modules/tasks/view";
 
 import { TASKS_PATH } from "../shell/nav-items";
 import { ChoiceChip } from "./ChoiceChip";
+import { CategoryChip } from "./CategoryChip";
+import { ClientChip } from "./ClientChip";
 import { ContextChip } from "./ContextChip";
 import { DetailField, type FieldError } from "./DetailField";
 import { type DueDate, DueDateChip } from "./DueDateChip";
@@ -36,7 +38,14 @@ import { priorityChoiceStyle } from "./priority-icons";
 import { RelationList } from "./RelationList";
 import { STATUS_ICONS } from "./status-icons";
 import { SubtaskList } from "./SubtaskList";
+import {
+  createQuickAddCategory,
+  createQuickAddClient,
+  loadQuickAddCategories,
+  loadQuickAddClients,
+} from "./load-quick-add-refs";
 import { loadWorkspaceTags } from "./load-workspace-tags";
+import type { CategoryOption, ClientOption, Notice } from "./quick-add-refs";
 import { TagsChip } from "./TagsChip";
 import { TaskDetailSheet } from "./TaskDetailSheet";
 import { TaskNotesField } from "./TaskNotesField";
@@ -50,6 +59,8 @@ type TaskDetailProps = {
   task: TaskDetailData;
   /** Espaces du côté de la tâche ; noms saisis par l'utilisateur, jamais traduits. */
   contexts: ContextOption[];
+  /** Espaces Pro (pour les clients et catégories) ; par défaut `contexts` si la tâche est côté Pro. */
+  proContexts?: ContextOption[];
   /** Jour local `YYYY-MM-DD` (`todayIn(getUserTimeZone(), now)`, calculé par la page). */
   today: string;
   /** Requête de la liste sous le détail (`?completed=1` ou rien), gardée par la fermeture et les liens. */
@@ -73,6 +84,7 @@ function useDraft<T>(saved: T, key: string): [T, (value: T) => void] {
 export function TaskDetail({
   task,
   contexts,
+  proContexts,
   today,
   listQuery,
 }: TaskDetailProps) {
@@ -91,6 +103,8 @@ export function TaskDetail({
     context: useId(),
     due: useId(),
     tags: useId(),
+    client: useId(),
+    category: useId(),
   };
 
   const title = useTaskUpdate(task.id);
@@ -101,6 +115,10 @@ export function TaskDetail({
   const context = useTaskUpdate(task.id);
   const due = useTaskUpdate(task.id);
   const tags = useTaskUpdate(task.id);
+  const client = useTaskUpdate(task.id);
+  const category = useTaskUpdate(task.id);
+  // Retraits annoncés après une écriture : le nom de l'espace vient d'ici (jamais renvoyé par le serveur).
+  const [notices, setNotices] = useState<Notice[]>([]);
 
   const [titleDraft, setTitleDraft] = useDraft(task.title, task.title);
   const [titleEmpty, setTitleEmpty] = useState(false);
@@ -122,6 +140,47 @@ export function TaskDetail({
   const tagsRef = useRef(tagsDraft);
 
   const subtask = task.parentId !== null;
+  const proSpaces = (proContexts ?? (task.side === "pro" ? contexts : [])).map(
+    ({ id, name }) => ({ id, name }),
+  );
+  const spaceName = task.contextName ?? "";
+
+  // Client et catégorie d'affichage : l'archivé garde son nom, suivi de « (archivé) ».
+  const clientValue: ClientOption | null = task.client && {
+    id: task.client.id,
+    name: task.client.archived
+      ? t("detail.client.archived", { name: task.client.name })
+      : task.client.name,
+    contextId: task.contextId ?? "",
+    context: spaceName,
+    parentId: null,
+    parentName: task.client.parentName,
+  };
+  const categoryValue: CategoryOption | null = task.category && {
+    id: task.category.id,
+    name: task.category.archived
+      ? t("detail.category.archived", { name: task.category.name })
+      : task.category.name,
+    contextId: task.contextId ?? "",
+    context: spaceName,
+  };
+
+  /**
+   * Retraits annoncés : le serveur vide catégorie (et client) quand l'espace change ; `categoryCleared`
+   * confirme pour un client d'un autre espace. `leaves` : la tâche change d'espace.
+   */
+  function announce(leaves: boolean, result?: unknown) {
+    const cleared =
+      typeof result === "object" &&
+      result !== null &&
+      (result as { categoryCleared?: unknown }).categoryCleared === true;
+    const next: Notice[] = [];
+    if (task.client && leaves && !subtask)
+      next.push({ kind: "clientRemoved", space: spaceName });
+    if ((task.category && leaves) || cleared)
+      next.push({ kind: "categoryRemoved", space: spaceName });
+    setNotices(next);
+  }
 
   /** Message sous le champ : refus traduit, sinon générique. */
   function errorOf(update: TaskUpdate, id: string): FieldError[] {
@@ -303,7 +362,12 @@ export function TaskDetail({
                       icon={Layers}
                       options={sideOptions}
                       value={task.side}
-                      onChange={(value) => side.save({ side: value })}
+                      onChange={(value) => {
+                        setNotices([]);
+                        side.save({ side: value }, () =>
+                          announce(value !== task.side),
+                        );
+                      }}
                       disabled={side.pending || context.pending}
                       describedBy={describedBy(side, ids.side)}
                     />
@@ -311,13 +375,17 @@ export function TaskDetail({
                       <ContextChip
                         contexts={contexts}
                         value={task.contextId}
-                        onChange={(contextId) =>
-                          context.save({
-                            context:
-                              contexts.find((c) => c.id === contextId)?.name ??
-                              null,
-                          })
-                        }
+                        onChange={(contextId) => {
+                          setNotices([]);
+                          context.save(
+                            {
+                              context:
+                                contexts.find((c) => c.id === contextId)
+                                  ?.name ?? null,
+                            },
+                            () => announce(contextId !== task.contextId),
+                          );
+                        }}
                         disabled={side.pending || context.pending}
                         describedBy={describedBy(context, ids.context)}
                         emptyLabel="none"
@@ -326,6 +394,100 @@ export function TaskDetail({
                   </>
                 </DetailField>
               )}
+              {subtask ? (
+                <DetailField label={t("detail.client.label")} errors={[]}>
+                  <span
+                    data-testid="detail-client-readonly"
+                    className="flex min-h-11 flex-wrap items-center gap-x-2 text-body text-foreground"
+                  >
+                    {clientValue?.name}
+                    <span className="text-small text-muted-foreground">
+                      {t("detail.client.followsParent")}
+                    </span>
+                  </span>
+                </DetailField>
+              ) : (
+                <DetailField
+                  label={t("detail.client.label")}
+                  errors={errorOf(client, ids.client)}
+                >
+                  <ClientChip
+                    value={clientValue}
+                    onChange={(next) => {
+                      setNotices([]);
+                      client.save({ client: next?.name ?? null }, (result) =>
+                        announce(
+                          next !== null && next.contextId !== task.contextId,
+                          result,
+                        ),
+                      );
+                    }}
+                    disabled={client.pending}
+                    describedBy={describedBy(client, ids.client)}
+                    emptyLabel="none"
+                    loadClients={loadQuickAddClients}
+                    createClient={createQuickAddClient}
+                    proSpaces={proSpaces}
+                    spaceId={task.contextId}
+                  />
+                </DetailField>
+              )}
+              <DetailField
+                label={t("detail.category.label")}
+                errors={errorOf(category, ids.category)}
+              >
+                <CategoryChip
+                  value={categoryValue}
+                  onChange={(next) => {
+                    setNotices([]);
+                    // Tâche sans espace ou côté Privé : la catégorie d'un espace Pro l'y emmène (sinon
+                    // `category_context_mismatch`), avec l'espace nommé et l'annonce du changement.
+                    const moves =
+                      next !== null &&
+                      !subtask &&
+                      (task.side !== "pro" ||
+                        next.contextId !== task.contextId);
+                    category.save(
+                      {
+                        category: next?.name ?? null,
+                        ...(moves && { context: next.context }),
+                      },
+                      () => {
+                        if (!moves) return;
+                        const moved: Notice[] = [
+                          { kind: "proSpace", space: next.context },
+                        ];
+                        if (task.client && next.contextId !== task.contextId)
+                          moved.push({
+                            kind: "clientRemoved",
+                            space: spaceName,
+                          });
+                        setNotices(moved);
+                      },
+                    );
+                  }}
+                  disabled={category.pending}
+                  describedBy={describedBy(category, ids.category)}
+                  emptyLabel="none"
+                  loadCategories={loadQuickAddCategories}
+                  createCategory={createQuickAddCategory}
+                  proSpaces={proSpaces}
+                  spaceId={task.contextId}
+                />
+                <p
+                  aria-live="polite"
+                  data-testid="detail-category-notice"
+                  className="basis-full text-small text-muted-foreground empty:hidden"
+                >
+                  {notices
+                    .map((notice) =>
+                      t(`quickAdd.notice.${notice.kind}`, {
+                        space: notice.space,
+                      }),
+                    )
+                    .join(" · ")}
+                </p>
+              </DetailField>
               <DetailField
                 label={t("detail.tags")}
                 errors={errorOf(tags, ids.tags)}

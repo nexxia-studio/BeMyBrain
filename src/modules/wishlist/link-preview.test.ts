@@ -17,10 +17,41 @@ import {
   TEST_TLS_KEY,
 } from "../../../tests/fixtures/tls-test-cert";
 import {
+  classifyNetworkError,
   extractPreviewMeta,
   extractProductTitle,
   fetchLinkPreview,
 } from "./link-preview";
+
+// Espion : garde les options passées à `https.request` (pour éprouver `lookup`), le reste est le vrai module.
+const requestOptions = vi.hoisted(() => [] as Record<string, unknown>[]);
+vi.mock("node:https", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:https")>();
+  const wrapped = ((...args: unknown[]) => {
+    requestOptions.push(args[0] as Record<string, unknown>);
+    return (actual.request as (...a: unknown[]) => unknown)(...args);
+  }) as typeof actual.request;
+  return { ...actual, default: actual, request: wrapped };
+});
+
+// Le certificat de test ne couvre que example.com : pour éprouver « l'hôte de la page finale décide des places
+// de marché », on garde la vraie fonction et on note les hôtes reçus ; `asMarketplace` en force un.
+const marketplace = vi.hoisted(() => ({
+  seen: [] as string[],
+  force: null as string | null,
+}));
+vi.mock("./product-fields", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./product-fields")>();
+  return {
+    ...actual,
+    isMarketplaceHost: (hostname: string) => {
+      marketplace.seen.push(hostname);
+      return (
+        hostname === marketplace.force || actual.isMarketplaceHost(hostname)
+      );
+    },
+  };
+});
 
 // Serveur HTTPS local factice (certificat de test jetable) et résolveur factice : aucune requête réelle.
 // `deps.connect` ramène l'adresse vérifiée vers le serveur local ; le nom d'hôte, lui, reste celui de l'URL
@@ -65,6 +96,9 @@ afterEach(() => {
   seenServernames.length = 0;
   connected.length = 0;
   resolved.length = 0;
+  requestOptions.length = 0;
+  marketplace.seen.length = 0;
+  marketplace.force = null;
 });
 
 function html(body: string, status = 200): Handler {
@@ -87,6 +121,8 @@ function makeDeps(table: Record<string, string[]> = {}) {
   };
 }
 
+const NO_FIELDS = { priceCents: null, brand: null, categoryHint: null };
+
 const PAGE = `<!doctype html><html><head><title>x</title>
 <meta property="og:title" content="Casque audio &amp; micro">
 <meta content='/img/casque.jpg' property='og:image'>
@@ -105,6 +141,7 @@ describe("fetchLinkPreview : lien public", () => {
       ok: true,
       title: "Casque audio & micro",
       imageUrl: "https://shop.example.com/img/casque.jpg",
+      ...NO_FIELDS,
     });
   });
 
@@ -151,11 +188,11 @@ describe("fetchLinkPreview : lien public", () => {
 
     const h = seenRequests[0].headers;
     expect(h["accept-encoding"]).toBe("identity");
-    expect(h.accept).toBe("text/html");
+    expect(h.accept).toMatch(/^text\/html/);
     expect(h.cookie).toBeUndefined();
     expect(h.authorization).toBeUndefined();
     expect(h.referer).toBeUndefined();
-    expect(h["user-agent"]).toMatch(/^BeMyBrain-LinkPreview\/\d/);
+    expect(h["user-agent"]).toMatch(/^Mozilla\/5\.0 \(Macintosh/);
     expect(seenRequests[0].url).toBe("/a?b=1");
   });
 });
@@ -228,15 +265,105 @@ describe("fetchLinkPreview : refus avant toute connexion", () => {
     });
     expect(connected).toEqual([]);
   });
+});
 
-  it("accepte deux adresses publiques (A et AAAA) et contacte la première", async () => {
+describe("fetchLinkPreview : ordre des adresses", () => {
+  it("hôte mixte (AAAA puis A) : l'IPv4 est contactée en premier", async () => {
     handler = html(PAGE);
     const deps = makeDeps({ "double.example.com.": [PUBLIC_V6, PUBLIC_B] });
 
     const result = await fetchLinkPreview("https://double.example.com/", deps);
 
     expect(result.ok).toBe(true);
-    expect(connected[0]).toBe(PUBLIC_V6);
+    expect(connected[0]).toBe(PUBLIC_B);
+  });
+
+  it("hôte mixte dont l'IPv4 échoue : l'IPv6 est essayée ensuite", async () => {
+    handler = html(PAGE);
+    const deps = {
+      ...makeDeps({ "double.example.com.": [PUBLIC_V6, PUBLIC_B] }),
+      connect: (ip: string) => {
+        connected.push(ip);
+        // IPv4 : port fermé (échec), IPv6 : le serveur local.
+        return ip === PUBLIC_B
+          ? { host: "127.0.0.1", port: 1, ca: TEST_TLS_CERT }
+          : { host: "127.0.0.1", port, ca: TEST_TLS_CERT };
+      },
+    };
+
+    const result = await fetchLinkPreview("https://double.example.com/", deps);
+
+    expect(result.ok).toBe(true);
+    expect(connected).toEqual([PUBLIC_B, PUBLIC_V6]);
+  });
+});
+
+describe("fetchLinkPreview : connexion qui échoue aussitôt", () => {
+  // Cibles dont `connect()` échoue de façon synchrone sur macOS (EAFNOSUPPORT) ; sous Linux l'échec peut
+  // être différé : le verrou « lookup jamais synchrone » ci-dessous couvre la cause sur toute plateforme.
+  it.each(["ff02::1", "255.255.255.255"])(
+    "cible %s : unreachable, aucune exception non rattrapée",
+    async (host) => {
+      const uncaught: unknown[] = [];
+      const onUncaught = (error: unknown) => uncaught.push(error);
+      // rawListeners : un écouteur posé par `once` revient tel quel.
+      const listeners = process.rawListeners(
+        "uncaughtException",
+      ) as NodeJS.UncaughtExceptionListener[];
+      process.removeAllListeners("uncaughtException");
+      process.on("uncaughtException", onUncaught);
+      try {
+        const deps = {
+          resolve: async () => [PUBLIC_V6],
+          connect: () => ({ host, port: 443 }),
+        };
+
+        const result = await fetchLinkPreview("https://v6.example.com/", deps);
+        for (let i = 0; i < 5; i++) {
+          await new Promise((done) => setImmediate(done));
+        }
+
+        expect(result).toEqual({ ok: false, reason: "unreachable" });
+        expect(uncaught.map((e) => (e as { code?: string }).code)).toEqual([]);
+      } finally {
+        process.removeListener("uncaughtException", onUncaught);
+        for (const l of listeners) process.on("uncaughtException", l);
+      }
+    },
+  );
+
+  it("le callback de lookup n'est jamais appelé de façon synchrone", async () => {
+    handler = html(PAGE);
+    await fetchLinkPreview("https://shop.example.com/", makeDeps());
+    const lookup = requestOptions[0].lookup as (
+      name: string,
+      opts: object,
+      cb: (...args: unknown[]) => void,
+    ) => void;
+
+    const seen: string[] = [];
+    const done = new Promise<void>((ok) => {
+      lookup("shop.example.com", {}, (...simple: unknown[]) => {
+        seen.push("simple");
+        // Seule l'adresse vérifiée (ici la cible locale du test), jamais une résolution.
+        expect(simple).toEqual([null, "127.0.0.1", 4]);
+        lookup("shop.example.com", { all: true }, (...all: unknown[]) => {
+          seen.push("all");
+          expect(all).toEqual([null, [{ address: "127.0.0.1", family: 4 }]]);
+          ok();
+        });
+        seen.push("après appel all");
+      });
+      seen.push("après appel simple");
+    });
+    await done;
+
+    expect(seen).toEqual([
+      "après appel simple",
+      "simple",
+      "après appel all",
+      "all",
+    ]);
   });
 });
 
@@ -268,7 +395,7 @@ describe("fetchLinkPreview : anti DNS rebinding", () => {
       makeDeps(),
     );
 
-    expect(result).toEqual({ ok: false, reason: "network" });
+    expect(result).toEqual({ ok: false, reason: "tls" });
   });
 });
 
@@ -449,7 +576,7 @@ describe("fetchLinkPreview : réponse", () => {
 
     expect(
       await fetchLinkPreview("https://shop.example.com/", makeDeps()),
-    ).toEqual({ ok: false, reason: "status" });
+    ).toEqual({ ok: false, reason: "status", status: 404 });
   });
 
   it("abandonne après 4 s au total quand le serveur ne répond pas", async () => {
@@ -523,6 +650,7 @@ describe("fetchLinkPreview : image et titre", () => {
         title: "T",
         imageUrl: null,
         imageIssue: "refused",
+        ...NO_FIELDS,
       });
     },
   );
@@ -610,6 +738,7 @@ describe("fetchLinkPreview : image des boutiques Shopify (BRAIN-105)", () => {
       ok: true,
       title: "T",
       imageUrl: "https://shop.example.com/cdn/a.png?v=1&width=2048",
+      ...NO_FIELDS,
     });
   });
 
@@ -654,6 +783,7 @@ describe("fetchLinkPreview : image des boutiques Shopify (BRAIN-105)", () => {
         title: "T",
         imageUrl: null,
         imageIssue: "refused",
+        ...NO_FIELDS,
       });
     },
   );
@@ -738,6 +868,7 @@ describe("fetchLinkPreview : image des boutiques Shopify (BRAIN-105)", () => {
       title: "T",
       imageUrl: null,
       imageIssue: "absent",
+      ...NO_FIELDS,
     });
   });
 });
@@ -758,10 +889,10 @@ describe("fetchLinkPreview : raison de l'échec (code fixe)", () => {
       makeDeps(),
     );
 
-    expect(result).toEqual({ ok: false, reason });
+    expect(result).toEqual({ ok: false, reason, status });
   });
 
-  it("une page de contrôle anti-robot servie en 200 sans balises donne un aperçu sans image", async () => {
+  it("une page de contrôle anti-robot servie en 200 sans titre produit donne la raison « bot_page »", async () => {
     handler = html("<html><head><title>Robot Check</title></head></html>");
 
     const result = await fetchLinkPreview(
@@ -769,7 +900,190 @@ describe("fetchLinkPreview : raison de l'échec (code fixe)", () => {
       makeDeps(),
     );
 
-    expect(result).toMatchObject({ ok: true, imageUrl: null });
+    expect(result).toEqual({ ok: false, reason: "bot_page" });
+  });
+});
+
+describe("fetchLinkPreview : codes d'échec précis (BRAIN-106)", () => {
+  it("un port fermé donne « refused »", async () => {
+    const result = await fetchLinkPreview("https://shop.example.com/", {
+      ...makeDeps(),
+      connect: () => ({ host: "127.0.0.1", port: 1, ca: TEST_TLS_CERT }),
+    });
+
+    expect(result).toEqual({ ok: false, reason: "refused" });
+  });
+
+  it("une socket détruite après les en-têtes donne « reset »", async () => {
+    handler = (_req, res) => {
+      res.writeHead(200, {
+        "content-type": "text/html",
+        "content-length": "5000",
+      });
+      res.write("<html><head><title>x</title>");
+      setTimeout(() => res.destroy(), 30);
+    };
+
+    const result = await fetchLinkPreview(
+      "https://shop.example.com/",
+      makeDeps(),
+    );
+
+    expect(result).toEqual({ ok: false, reason: "reset" });
+  });
+
+  it("un certificat non reconnu donne « tls »", async () => {
+    const result = await fetchLinkPreview("https://shop.example.com/", {
+      ...makeDeps(),
+      connect: () => ({ host: "127.0.0.1", port }),
+    });
+
+    expect(result).toEqual({ ok: false, reason: "tls" });
+  });
+
+  it("un 403 donne « blocked » avec son statut, un 404 « status » avec son statut", async () => {
+    handler = html(PAGE, 403);
+    const blocked = await fetchLinkPreview(
+      "https://shop.example.com/",
+      makeDeps(),
+    );
+    handler = html(PAGE, 404);
+    const missing = await fetchLinkPreview(
+      "https://shop.example.com/",
+      makeDeps(),
+    );
+
+    expect(blocked).toEqual({ ok: false, reason: "blocked", status: 403 });
+    expect(missing).toEqual({ ok: false, reason: "status", status: 404 });
+  });
+
+  it("une page captcha sans titre produit donne « bot_page »", async () => {
+    handler = html(
+      "<html><head><title>Vérification CAPTCHA</title></head><body></body></html>",
+    );
+
+    const result = await fetchLinkPreview(
+      "https://shop.example.com/",
+      makeDeps(),
+    );
+
+    expect(result).toEqual({ ok: false, reason: "bot_page" });
+  });
+
+  it("une page Amazon de contrôle (formulaire validateCaptcha) donne « bot_page »", async () => {
+    handler = html(
+      `<html><head><title>Amazon.fr</title></head><body><form action="/errors/validateCaptcha"></form></body></html>`,
+    );
+
+    const result = await fetchLinkPreview(
+      "https://shop.example.com/",
+      makeDeps(),
+    );
+
+    expect(result).toEqual({ ok: false, reason: "bot_page" });
+  });
+
+  it("une boutique qui charge reCAPTCHA garde son aperçu et son titre", async () => {
+    handler = html(
+      `<html><head><title>Ma boutique</title><script src="https://www.google.com/recaptcha/api.js"></script></head><body></body></html>`,
+    );
+
+    const result = await fetchLinkPreview(
+      "https://shop.example.com/",
+      makeDeps(),
+    );
+
+    expect(result).toMatchObject({ ok: true, title: "Ma boutique" });
+  });
+
+  it("une page « Access Denied » sans titre produit donne « bot_page »", async () => {
+    handler = html("<html><head><TITLE>Access Denied</TITLE></head></html>");
+
+    const result = await fetchLinkPreview(
+      "https://shop.example.com/",
+      makeDeps(),
+    );
+
+    expect(result).toEqual({ ok: false, reason: "bot_page" });
+  });
+
+  it("une page avec og:title qui contient le mot captcha reste un aperçu", async () => {
+    handler = html(
+      `<html><head><meta property="og:title" content="Casque"></head><body>captcha</body></html>`,
+    );
+
+    const result = await fetchLinkPreview(
+      "https://shop.example.com/",
+      makeDeps(),
+    );
+
+    expect(result).toMatchObject({ ok: true, title: "Casque" });
+  });
+
+  it("une page sans marqueur ni titre reste un aperçu sans titre", async () => {
+    handler = html("<html><head></head><body>rien</body></html>");
+
+    const result = await fetchLinkPreview(
+      "https://shop.example.com/",
+      makeDeps(),
+    );
+
+    expect(result).toMatchObject({ ok: true, title: null });
+  });
+
+  it("envoie les en-têtes d'un navigateur, sans cookie", async () => {
+    handler = html(PAGE);
+
+    await fetchLinkPreview("https://shop.example.com/", makeDeps());
+
+    const headers = seenRequests[0].headers;
+    expect(headers["user-agent"]).toMatch(/^Mozilla\/5\.0 \(Macintosh.*Safari/);
+    expect(headers["user-agent"]).not.toMatch(/BeMyBrain/);
+    expect(headers["accept-language"]).toBe("fr-BE,fr;q=0.9,en;q=0.8");
+    expect(headers.accept).toBe(
+      "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    );
+    expect(headers["accept-encoding"]).toBe("identity");
+    expect(headers.cookie).toBeUndefined();
+  });
+});
+
+describe("classifyNetworkError", () => {
+  const withCode = (code: string) => Object.assign(new Error("x"), { code });
+
+  it.each([
+    ["ECONNREFUSED", "refused"],
+    ["ECONNRESET", "reset"],
+    ["EPIPE", "reset"],
+    ["ENETUNREACH", "unreachable"],
+    ["EHOSTUNREACH", "unreachable"],
+    ["EADDRNOTAVAIL", "unreachable"],
+    ["EAFNOSUPPORT", "unreachable"],
+    ["ERR_TLS_CERT_ALTNAME_INVALID", "tls"],
+    ["ERR_SSL_WRONG_VERSION_NUMBER", "tls"],
+    ["CERT_HAS_EXPIRED", "tls"],
+    ["UNABLE_TO_VERIFY_LEAF_SIGNATURE", "tls"],
+    ["DEPTH_ZERO_SELF_SIGNED_CERT", "tls"],
+    ["SELF_SIGNED_CERT_IN_CHAIN", "tls"],
+    ["HOSTNAME_MISMATCH", "tls"],
+    ["ETIMEDOUT", "network"],
+    ["EAI_AGAIN", "network"],
+  ])("le code %s donne « %s »", (code, reason) => {
+    expect(classifyNetworkError(withCode(code), false)).toBe(reason);
+  });
+
+  it("un signal aborté donne « timeout » quel que soit le code", () => {
+    expect(classifyNetworkError(withCode("ECONNREFUSED"), true)).toBe(
+      "timeout",
+    );
+  });
+
+  it("ne lit jamais le message : sans code, « network »", () => {
+    expect(classifyNetworkError(new Error("ECONNREFUSED"), false)).toBe(
+      "network",
+    );
+    expect(classifyNetworkError("ECONNREFUSED", false)).toBe("network");
+    expect(classifyNetworkError(null, false)).toBe("network");
   });
 });
 
@@ -977,5 +1291,175 @@ describe("extractProductTitle", () => {
         "www.amazon.fr",
       ),
     ).toBe("Sony WH-1000XM5");
+  });
+});
+
+describe("fetchLinkPreview : prix, marque et catégorie (BRAIN-106)", () => {
+  it("lit prix, marque et catégorie du JSON-LD", async () => {
+    handler = html(`<head><meta property="og:site_name" content="Boutique">
+<script type="application/ld+json">${JSON.stringify({
+      "@type": "Product",
+      name: "AirPods Pro",
+      brand: { "@type": "Brand", name: "Apple &amp; Co" },
+      category: "Electronics > Headphones",
+      offers: { "@type": "Offer", price: "279,00", priceCurrency: "EUR" },
+    })}</script></head>`);
+
+    const result = await fetchLinkPreview(
+      "https://shop.example.com/p/1",
+      makeDeps(),
+    );
+
+    expect(result).toMatchObject({
+      ok: true,
+      priceCents: 27900,
+      brand: "Apple & Co",
+      categoryHint: "Electronics > Headphones",
+    });
+  });
+
+  it("sans JSON-LD : prix des balises product:price:*, marque og:site_name", async () => {
+    handler = html(`<head><meta property="og:title" content="Casque">
+<meta property="product:price:amount" content="19,90">
+<meta property="product:price:currency" content="eur">
+<meta property="og:site_name" content="Apple"></head>`);
+
+    const result = await fetchLinkPreview(
+      "https://shop.example.com/p",
+      makeDeps(),
+    );
+
+    expect(result).toMatchObject({
+      ok: true,
+      priceCents: 1990,
+      brand: "Apple",
+      categoryHint: null,
+    });
+  });
+
+  it("repli og:price:*, devise exigée", async () => {
+    handler = html(`<head><meta property="og:price:amount" content="5.5">
+<meta property="og:price:currency" content="EUR"></head>`);
+    expect(
+      await fetchLinkPreview("https://shop.example.com/a", makeDeps()),
+    ).toMatchObject({ priceCents: 550 });
+
+    handler = html(`<head><meta property="product:price:amount" content="5.5">
+<meta property="product:price:currency" content="USD"></head>`);
+    expect(
+      await fetchLinkPreview("https://shop.example.com/b", makeDeps()),
+    ).toMatchObject({ priceCents: null });
+
+    handler = html(
+      `<head><meta property="product:price:amount" content="5.5"></head>`,
+    );
+    expect(
+      await fetchLinkPreview("https://shop.example.com/c", makeDeps()),
+    ).toMatchObject({ priceCents: null });
+  });
+
+  it("place de marché (hôte de la page) : og:site_name ignoré", async () => {
+    handler = html(
+      `<head><meta property="og:title" content="Casque"><meta property="og:site_name" content="Amazon.fr"></head>`,
+    );
+    marketplace.force = "shop.example.com";
+    const result = await fetchLinkPreview(
+      "https://shop.example.com/dp/1",
+      makeDeps(),
+    );
+    expect(result).toMatchObject({ ok: true, brand: null });
+    // Hôte de la page lue, pas le texte de la balise.
+    expect(marketplace.seen).toEqual(["shop.example.com"]);
+  });
+
+  it("une marque JSON-LD reste lue sur une place de marché", async () => {
+    handler = html(
+      `<head><script type="application/ld+json">${JSON.stringify({
+        "@type": "Product",
+        name: "x",
+        brand: "Sony",
+      })}</script></head>`,
+    );
+    marketplace.force = "shop.example.com";
+    const result = await fetchLinkPreview(
+      "https://shop.example.com/dp/1",
+      makeDeps(),
+    );
+    expect(result).toMatchObject({ brand: "Sony" });
+  });
+
+  it("valeurs absurdes : aucune exception, champs null", async () => {
+    handler = html(
+      `<head><script type="application/ld+json">${JSON.stringify({
+        "@type": "Product",
+        name: "x",
+        brand: { name: "a\u0007b" },
+        category: "c".repeat(300),
+        offers: { price: "1e3", priceCurrency: "EUR" },
+      })}</script></head>`,
+    );
+    const result = await fetchLinkPreview(
+      "https://shop.example.com/z",
+      makeDeps(),
+    );
+    expect(result).toMatchObject({
+      ok: true,
+      priceCents: null,
+      brand: null,
+      categoryHint: null,
+    });
+  });
+
+  const redirectTo =
+    (page: string): Handler =>
+    (req, res) => {
+      if (req.url === "/start") {
+        res.writeHead(301, { location: "https://autre.example.com/p" });
+        res.end();
+        return;
+      }
+      html(page)(req, res);
+    };
+  const SITE = `<head><meta property="og:site_name" content="Apple"></head>`;
+
+  it("place de marché : l'hôte final décide (départ normal, arrivée place de marché)", async () => {
+    handler = redirectTo(SITE);
+    marketplace.force = "autre.example.com";
+    const result = await fetchLinkPreview(
+      "https://shop.example.com/start",
+      makeDeps(),
+    );
+    expect(result).toMatchObject({ ok: true, brand: null });
+    expect(marketplace.seen).toEqual(["autre.example.com"]);
+  });
+
+  it("place de marché : départ place de marché, page finale normale", async () => {
+    handler = redirectTo(SITE);
+    marketplace.force = "shop.example.com";
+    const result = await fetchLinkPreview(
+      "https://shop.example.com/start",
+      makeDeps(),
+    );
+    expect(result).toMatchObject({ ok: true, brand: "Apple" });
+    expect(marketplace.seen).toEqual(["autre.example.com"]);
+  });
+
+  const ldBrand = (brand: unknown) =>
+    `<head><meta property="og:site_name" content="Boutique"><script type="application/ld+json">${JSON.stringify(
+      { "@type": "Product", name: "x", brand },
+    )}</script></head>`;
+
+  it("marque JSON-LD vide : repli sur og:site_name", async () => {
+    handler = html(ldBrand({ name: "" }));
+    expect(
+      await fetchLinkPreview("https://shop.example.com/a", makeDeps()),
+    ).toMatchObject({ brand: "Boutique" });
+  });
+
+  it("marque JSON-LD déclarée mais refusée : pas de repli", async () => {
+    handler = html(ldBrand("Ap\u0007ple"));
+    expect(
+      await fetchLinkPreview("https://shop.example.com/b", makeDeps()),
+    ).toMatchObject({ brand: null });
   });
 });

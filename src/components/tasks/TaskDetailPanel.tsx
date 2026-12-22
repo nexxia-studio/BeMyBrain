@@ -27,12 +27,23 @@ export async function TaskDetailPanel({ id, listQuery }: TaskDetailPanelProps) {
       ? await loadContexts(token, session.workspaceId, task.side)
       : [];
 
+  // Espaces Pro pour les clients et catégories : ceux du côté de la tâche s'il est Pro, sinon une lecture.
+  const proContexts =
+    task.side === "pro" && task.parentId === null
+      ? contexts
+      : await loadContexts(token, session.workspaceId, "pro");
+
   return (
     <TaskDetail
       // Une autre tâche (sous-tâche, parente) : brouillons et état d'appel repartent de zéro.
       key={task.id}
       task={task}
       contexts={contexts.map((context) => ({
+        id: context.id,
+        name: context.name,
+        color: context.color,
+      }))}
+      proContexts={proContexts.map((context) => ({
         id: context.id,
         name: context.name,
         color: context.color,

@@ -58,7 +58,7 @@ export function LoginForm({ next }: LoginFormProps) {
         : undefined;
   const email = state && "email" in state ? state.email : undefined;
 
-  // Rechargement complet : la CSP du document suivant (Wishlist) ne se prend qu'à un vrai chargement.
+  // Rechargement complet : la CSP du document suivant (section /lists/*) ne se prend qu'à un vrai chargement.
   useEffect(() => {
     if (reload) window.location.replace(reload);
   }, [reload]);

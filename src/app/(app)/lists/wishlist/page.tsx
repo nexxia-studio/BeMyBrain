@@ -28,6 +28,7 @@ export default async function WishlistPage() {
   const categories = screen.categories.map((category) => ({
     id: category.id,
     label: resolveCategoryLabel(category, (path) => tCategories(path as never)),
+    key: category.key,
     isOther: category.key === OTHER_KEY,
   }));
 

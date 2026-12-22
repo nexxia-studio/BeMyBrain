@@ -124,6 +124,7 @@ export const wishlistItems = pgTable(
     url: text("url"),
     imageUrl: text("image_url"),
     priceCents: integer("price_cents"),
+    brand: text("brand"),
     priority: text("priority").notNull().default("medium"),
     categoryId: uuid("category_id").notNull(),
     purchasedAt: timestamp("purchased_at", { withTimezone: true }),
@@ -161,6 +162,10 @@ export const wishlistItems = pgTable(
     check(
       "wishlist_items_price_cents_check",
       sql`${t.priceCents} is null or (${t.priceCents} >= 0 and ${t.priceCents} <= 100000000)`,
+    ),
+    check(
+      "wishlist_items_brand_check",
+      sql`${t.brand} is null or (char_length(${t.brand}) <= 60 and char_length(btrim(${t.brand})) >= 1)`,
     ),
     check(
       "wishlist_items_priority_check",

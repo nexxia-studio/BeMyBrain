@@ -2,13 +2,13 @@
 
 // Curseurs nexxia-design (spec todo-unifiee, UI) : VARIANCE 3 · MOTION 4 · DENSITY 6.
 // Formulaire tâche de l'ajout rapide (spec todo-unifiee, « Ajout rapide ») : titre (libellé visible, 16 px
-// contre le zoom iOS, focus d'office par la coque), puis pastilles d'un tap facultatives (Espace, Date, Tags),
+// contre le zoom iOS, focus d'office par la coque), puis pastilles d'un tap facultatives (Espace, Client, Catégorie, Date, Tags),
 // puis « Ajouter ». Repli : sous 1024 px, une colonne, bouton pleine largeur en bas (pouce) ; à partir de
 // 1024 px, pastilles à gauche et bouton pilule à droite sur la même rangée.
 // Création par le registre (`tasks.create`, Server Action `runAppAction`, origine `app`) : pas d'optimiste.
 // Pendant l'appel : bouton désactivé (« Ajout… »), titre en lecture seule (le focus et le clavier restent),
-// pastilles désactivées. Succès : titre, date et tags vidés, espace gardé, focus au titre, « Tâche ajoutée »
-// + « Ouvrir ». Échec : saisie conservée, message (code traduit, sinon générique).
+// pastilles désactivées. Succès : titre, date, tags et catégorie vidés, espace et client gardés (rafale pour un
+// même client), focus au titre, « Tâche ajoutée » + « Ouvrir ». Échec : saisie conservée, message (code traduit, sinon générique).
 // Validation : titre non vide côté client seulement (zod interdit dans le bundle client, CSP) ; le schéma du
 // serveur (`createTaskInputSchema`) tranche.
 import { motion } from "motion/react";
@@ -24,9 +24,27 @@ import { getUserTimeZone, todayIn } from "@/modules/core/time-zone";
 import { TASK_TITLE_MAX } from "@/modules/tasks/sides";
 
 import type { QuickAddFormProps } from "../quick-add/quick-add-types";
+import { CategoryChip } from "./CategoryChip";
+import { ClientChip } from "./ClientChip";
 import { ContextChip } from "./ContextChip";
 import { type DueDate, DueDateChip } from "./DueDateChip";
+import {
+  createQuickAddCategory,
+  createQuickAddClient,
+  loadQuickAddCategories,
+  loadQuickAddClients,
+} from "./load-quick-add-refs";
 import { loadWorkspaceTags } from "./load-workspace-tags";
+import {
+  afterAdd,
+  type Change,
+  type Draft,
+  effectiveSpaceId,
+  type Notice,
+  withCategory,
+  withClient,
+  withContext,
+} from "./quick-add-refs";
 import { TagsChip } from "./TagsChip";
 
 type Status =
@@ -55,7 +73,13 @@ export function TaskQuickAddForm({
   const titleId = useId();
   const [pending, startTransition] = useTransition();
   const [title, setTitle] = useState("");
-  const [contextId, setContextId] = useState(scope.contextId);
+  const [draft, setDraft] = useState<Draft>({
+    side: scope.side,
+    contextId: scope.contextId,
+    client: null,
+    category: null,
+  });
+  const [notices, setNotices] = useState<Notice[]>([]);
   const [due, setDue] = useState<DueDate>(NO_DUE);
   const [tags, setTags] = useState<string[]>([]);
   const [status, setStatus] = useState<Status>({ kind: "idle" });
@@ -63,21 +87,39 @@ export function TaskQuickAddForm({
   // par l'ajout précédent existent désormais en base).
   const [round, setRound] = useState(0);
 
-  const context = scope.contexts.find((option) => option.id === contextId);
+  // Espaces proposés : ceux du côté de la tâche (un client ou une catégorie la passe côté Pro).
+  const proSpaces =
+    scope.proContexts ?? (scope.side === "pro" ? scope.contexts : []);
+  const spaceOptions = draft.side === scope.side ? scope.contexts : proSpaces;
+  const spaceNames = new Map(
+    [...scope.contexts, ...proSpaces].map((space) => [space.id, space.name]),
+  );
+  const context = spaceOptions.find((option) => option.id === draft.contextId);
+
+  function apply(change: Change) {
+    setDraft(change.draft);
+    setNotices(change.notices);
+  }
   const empty = title.trim() === "";
 
   function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (empty || pending) return;
+    // Le client fixe lui-même l'espace (le registre refuse un espace différent) : `context` seulement sans client.
+    const spaceName =
+      draft.contextId === null ? undefined : spaceNames.get(draft.contextId);
     const params = {
       title,
-      side: scope.side,
-      ...(context && { context: context.name }),
+      side: draft.side,
+      ...(draft.client === null && spaceName && { context: spaceName }),
+      ...(draft.client && { client: draft.client.name }),
+      ...(draft.category && { category: draft.category.name }),
       ...(due.date !== null && { dueDate: due.date }),
       ...(due.time !== null && { dueTime: due.time }),
       ...(tags.length > 0 && { tags }),
     };
     setStatus({ kind: "idle" });
+    setNotices([]);
     startTransition(async () => {
       const outcome = await settleAction(() =>
         runAppAction("tasks.create", params),
@@ -86,6 +128,7 @@ export function TaskQuickAddForm({
         setTitle("");
         setDue(NO_DUE);
         setTags([]);
+        setDraft(afterAdd(draft));
         setRound((n) => n + 1);
         setStatus({ kind: "added", taskId: createdId(outcome.value.result) });
         initialFocusRef.current?.focus();
@@ -121,15 +164,35 @@ export function TaskQuickAddForm({
 
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex min-w-0 flex-wrap gap-2">
-          {scope.contexts.length > 0 && (
+          {spaceOptions.length > 0 && (
             <ContextChip
-              contexts={scope.contexts}
+              contexts={spaceOptions}
               value={context?.id ?? null}
-              onChange={setContextId}
+              onChange={(contextId) => apply(withContext(draft, contextId))}
               disabled={pending}
               emptyLabel="label"
             />
           )}
+          <ClientChip
+            value={draft.client}
+            onChange={(client) => apply(withClient(draft, client))}
+            disabled={pending}
+            emptyLabel="label"
+            loadClients={loadQuickAddClients}
+            createClient={createQuickAddClient}
+            proSpaces={proSpaces}
+            spaceId={effectiveSpaceId(draft)}
+          />
+          <CategoryChip
+            value={draft.category}
+            onChange={(category) => apply(withCategory(draft, category))}
+            disabled={pending}
+            emptyLabel="label"
+            loadCategories={loadQuickAddCategories}
+            createCategory={createQuickAddCategory}
+            proSpaces={proSpaces}
+            spaceId={effectiveSpaceId(draft)}
+          />
           <DueDateChip
             key={`date-${round}`}
             today={todayIn(getUserTimeZone(), new Date())}
@@ -157,6 +220,18 @@ export function TaskQuickAddForm({
           {pending ? t("quickAdd.submitting") : t("quickAdd.submit")}
         </motion.button>
       </div>
+
+      <p
+        aria-live="polite"
+        data-testid="quick-add-notice"
+        className="min-h-0 text-small text-muted-foreground empty:hidden"
+      >
+        {notices
+          .map((notice) =>
+            t(`quickAdd.notice.${notice.kind}`, { space: notice.space }),
+          )
+          .join(" · ")}
+      </p>
 
       <p
         role="status"

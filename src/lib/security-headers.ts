@@ -11,9 +11,9 @@ type CspOptions = {
   sentryOrigin?: string;
   /** Page invitée `/l/*` : aucune image, même pas `data:` ni `blob:`, jamais `https:` (spec listes, Q7). */
   guestPage?: boolean;
-  /** Page qui ouvre le canal temps réel (`/lists/shopping`, `/l/<jeton>`) : connect-src ajoute les origines Ably. */
+  /** Page qui ouvre le canal temps réel (section `/lists/*`, `/l/<jeton>`) : connect-src ajoute les origines Ably. */
   realtime?: boolean;
-  /** `/lists/wishlist` : img-src ajoute `https:` (images de produits, hôtes inconnus à l'avance). Sans effet sur la page invitée. */
+  /** Section `/lists/*` : img-src ajoute `https:` (images de produits, hôtes inconnus à l'avance). Sans effet sur la page invitée. */
   remoteImages?: boolean;
 };
 
@@ -39,21 +39,6 @@ export const ABLY_ORIGINS: string[] = [
   ...ABLY_HOSTS.flatMap((host) => [`https://${host}`, `wss://${host}`]),
   "https://internet-up.ably-realtime.com",
 ];
-
-const SHOPPING_PATH = /^\/lists\/shopping\/?$/;
-/** `/lists/shopping` exactement : la seule page connectée qui ouvre le canal (aucun sous-chemin n'existe). */
-export function isShoppingPath(pathname: string) {
-  return SHOPPING_PATH.test(pathname);
-}
-
-// Chemin brut tel que Next le passe au proxy (`request.nextUrl.pathname`) : aucun décodage, aucune
-// normalisation ici. Segments limités à [A-Za-z0-9_-] : `%`, `.`, `\\`, `//` et la casse différente
-// sont refusés, jamais interprétés (un chemin déguisé reçoit la CSP de base, la plus stricte).
-const WISHLIST_PATH = /^\/lists\/wishlist(?:\/[A-Za-z0-9_-]+)*\/?$/;
-/** `/lists/wishlist` et ses sous-chemins : la seule route dont img-src s'ouvre à `https:` (spec listes, Q7). */
-export function isWishlistPath(pathname: string) {
-  return WISHLIST_PATH.test(pathname);
-}
 
 /**
  * En-tête de requête interne posé par src/proxy.ts (toujours écrasé, jamais repris du client) : copie du

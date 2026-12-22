@@ -18,6 +18,12 @@ import { buildTask } from "../../../tests/factories/build-task";
 
 const runAppAction = vi.hoisted(() => vi.fn());
 vi.mock("@/app/(app)/tasks/actions", () => ({ runAppAction }));
+vi.mock("@/app/(app)/settings/clients/actions", () => ({
+  createClient: vi.fn(),
+}));
+vi.mock("@/app/(app)/settings/categories/actions", () => ({
+  saveCategory: vi.fn(),
+}));
 const push = vi.hoisted(() => vi.fn());
 const pathname = vi.hoisted(() => ({ current: "/tasks" }));
 vi.mock("next/navigation", async (importOriginal) => ({
@@ -52,6 +58,27 @@ function deferred<T>(): Deferred<T> {
   return { promise, resolve };
 }
 
+const CLIENT_BASE = {
+  contextId: NEXXIA.id,
+  context: "Nexxia",
+  parentId: null,
+  parentName: null,
+  archived: false,
+  brandCount: 0,
+};
+// `clients.list` ne rend pas les archivés (défaut) : Gemology, archivé, n'y figure pas.
+const CLIENTS = [{ ...CLIENT_BASE, id: "c2", name: "Ouate" }];
+const CATEGORIES = [
+  {
+    id: "k1",
+    name: "Référencement",
+    contextId: TRUSTUP.id,
+    context: "Trustup",
+    position: 0,
+    archived: false,
+  },
+];
+
 function buildDetail(overrides: Partial<TaskDetailData> = {}): TaskDetailData {
   return {
     ...buildTask({
@@ -82,6 +109,7 @@ function tree(task: TaskDetailData | null, listQuery = "") {
             key={task.id}
             task={task}
             contexts={[TRUSTUP, NEXXIA]}
+            proContexts={[TRUSTUP, NEXXIA]}
             today={TODAY}
             listQuery={listQuery}
           />
@@ -113,17 +141,23 @@ const chip = (field: RegExp) => screen.getByRole("button", { name: field });
 beforeEach(() => {
   vi.clearAllMocks();
   pathname.current = "/tasks";
-  runAppAction.mockImplementation(async (name: string) =>
-    name === "tasks.listTags"
-      ? {
-          ok: true,
-          result: [
-            { id: "t1", name: "client" },
-            { id: "t2", name: "devis" },
-          ],
-        }
-      : { ok: true, result: null },
-  );
+  runAppAction.mockImplementation(async (name: string) => {
+    if (name === "tasks.listTags") {
+      return {
+        ok: true,
+        result: [
+          { id: "t1", name: "client" },
+          { id: "t2", name: "devis" },
+        ],
+      };
+    }
+    if (name === "clients.list") return { ok: true, result: CLIENTS };
+    if (name === "clients.listRecent") return { ok: true, result: [] };
+    if (name === "tasks.listCategories") {
+      return { ok: true, result: CATEGORIES };
+    }
+    return { ok: true, result: null };
+  });
 });
 
 afterEach(() => {
@@ -1036,7 +1070,7 @@ describe("détail : hiérarchie (BRAIN-46, D9)", () => {
     });
   });
 
-  it("propriétés groupées : Statut, Priorité, Échéance, Côté et espace, Tags, dans cet ordre", () => {
+  it("propriétés groupées : Statut, Priorité, Échéance, Côté et espace, Client, Catégorie, Tags, dans cet ordre", () => {
     renderDetail();
 
     const names = within(screen.getByRole("group", { name: "Propriétés" }))
@@ -1049,6 +1083,8 @@ describe("détail : hiérarchie (BRAIN-46, D9)", () => {
       "Échéance",
       "Côté",
       "Espace",
+      "Client",
+      "Catégorie",
       "Tags",
       "Tâche parente",
     ]);
@@ -1245,5 +1281,178 @@ describe("détail : icônes de statut (BRAIN-46, D9)", () => {
     expect(tone("backlog").contains("text-muted-foreground")).toBe(true);
     expect(tone("canceled").contains("text-muted-foreground")).toBe(true);
     expect(tone("canceled").contains("text-destructive")).toBe(false);
+  });
+});
+
+describe("détail : client et catégorie", () => {
+  const SEO = { id: "k1", name: "Référencement", archived: false };
+
+  it("les pastilles Client et Catégorie suivent « Côté et espace », vides : Aucun, Aucune", () => {
+    renderDetail();
+
+    expect(chip(/^Client :/).textContent).toBe("Aucun");
+    expect(chip(/^Catégorie :/).textContent).toBe("Aucune");
+    const labels = screen
+      .getAllByText(/^(Côté et espace|Client|Catégorie|Tags)$/)
+      .map((node) => node.textContent);
+    expect(labels).toEqual(["Côté et espace", "Client", "Catégorie", "Tags"]);
+  });
+
+  it("choisir Ouate envoie tasks.update avec le client par son nom ; Aucun envoie null", async () => {
+    const task = renderDetail(
+      buildDetail({
+        client: { id: "c2", name: "Ouate", parentName: null, archived: false },
+      }),
+    );
+
+    fireEvent.click(chip(/^Client :/));
+    fireEvent.click(await screen.findByRole("button", { name: "Aucun" }));
+
+    await waitFor(() =>
+      expect(paramsOf("tasks.update")).toEqual({
+        taskId: task.id,
+        client: null,
+      }),
+    );
+  });
+
+  it("choisir une catégorie l'envoie par son nom", async () => {
+    const task = renderDetail();
+
+    fireEvent.click(chip(/^Catégorie :/));
+    fireEvent.click(
+      await screen.findByRole("button", { name: /^Référencement/ }),
+    );
+
+    await waitFor(() =>
+      expect(paramsOf("tasks.update")).toEqual({
+        taskId: task.id,
+        category: "Référencement",
+      }),
+    );
+  });
+
+  it.each([
+    ["sans espace", { side: "private", contextId: null, contextName: null }],
+    [
+      "Privé",
+      {
+        side: "private",
+        contextId: "5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b",
+        contextName: "Maison",
+      },
+    ],
+  ] as const)(
+    "tâche %s : choisir une catégorie envoie aussi l'espace de la catégorie et annonce le côté Pro",
+    async (_label, place) => {
+      const task = renderDetail(buildDetail({ ...place }));
+
+      fireEvent.click(chip(/^Catégorie :/));
+      fireEvent.click(
+        await screen.findByRole("button", { name: /^Référencement/ }),
+      );
+
+      await waitFor(() =>
+        expect(paramsOf("tasks.update")).toEqual({
+          taskId: task.id,
+          category: "Référencement",
+          context: "Trustup",
+        }),
+      );
+      await waitFor(() =>
+        expect(screen.getByTestId("detail-category-notice").textContent).toBe(
+          "Tâche côté Pro · Trustup",
+        ),
+      );
+    },
+  );
+
+  it("changer d'espace annonce le retrait de la catégorie", async () => {
+    renderDetail(buildDetail({ category: SEO }));
+
+    fireEvent.click(chip(/^Espace :/));
+    fireEvent.click(
+      await screen.findByRole("menuitemradio", { name: "Nexxia" }),
+    );
+
+    await waitFor(() =>
+      expect(screen.getByTestId("detail-category-notice").textContent).toBe(
+        "Catégorie retirée : elle appartient à Trustup",
+      ),
+    );
+  });
+
+  it("categoryCleared renvoyé par l'API annonce le retrait, avec l'espace de la tâche", async () => {
+    runAppAction.mockImplementation(async (name: string) => {
+      if (name === "clients.list") {
+        return {
+          ok: true,
+          result: [{ ...CLIENT_BASE, id: "c3", name: "Gemology" }],
+        };
+      }
+      if (name === "clients.listRecent") return { ok: true, result: [] };
+      return { ok: true, result: { categoryCleared: true } };
+    });
+    renderDetail(buildDetail({ category: SEO }));
+
+    fireEvent.click(chip(/^Client :/));
+    fireEvent.click(await screen.findByRole("button", { name: /^Gemology/ }));
+
+    await waitFor(() =>
+      expect(screen.getByTestId("detail-category-notice").textContent).toBe(
+        "Catégorie retirée : elle appartient à Trustup",
+      ),
+    );
+    expect(paramsOf("tasks.update")).toMatchObject({ client: "Gemology" });
+  });
+
+  it("sans catégorie, changer d'espace n'annonce rien", async () => {
+    renderDetail();
+
+    fireEvent.click(chip(/^Espace :/));
+    fireEvent.click(
+      await screen.findByRole("menuitemradio", { name: "Nexxia" }),
+    );
+
+    await waitFor(() => expect(paramsOf("tasks.update")).toBeDefined());
+    expect(screen.getByTestId("detail-category-notice").textContent).toBe("");
+  });
+
+  it("sous-tâche : pas de menu Client, le client de la parente en lecture seule", () => {
+    renderDetail(
+      buildDetail({
+        parentId: "00000000-0000-4000-8000-0000000000aa",
+        parentTitle: "Refonte",
+        client: { id: "c2", name: "Ouate", parentName: null, archived: false },
+      }),
+    );
+
+    expect(screen.queryByRole("button", { name: /^Client :/ })).toBeNull();
+    expect(screen.getByTestId("detail-client-readonly").textContent).toContain(
+      "Ouate",
+    );
+    expect(screen.getByText("Suit la tâche parente")).toBeTruthy();
+    // La catégorie, elle, reste propre à la sous-tâche (pas d'héritage).
+    expect(chip(/^Catégorie :/)).toBeTruthy();
+  });
+
+  it("Gemology (archivé) affiché, absent du menu", async () => {
+    renderDetail(
+      buildDetail({
+        client: {
+          id: "c3",
+          name: "Gemology",
+          parentName: null,
+          archived: true,
+        },
+        category: { ...SEO, archived: true },
+      }),
+    );
+
+    expect(chip(/^Client :/).textContent).toBe("Gemology (archivé)");
+    expect(chip(/^Catégorie :/).textContent).toBe("Référencement (archivée)");
+    fireEvent.click(chip(/^Client :/));
+    await screen.findByRole("button", { name: /^Ouate/ });
+    expect(screen.queryByRole("button", { name: /^Gemology/ })).toBeNull();
   });
 });

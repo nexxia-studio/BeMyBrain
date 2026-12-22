@@ -192,11 +192,14 @@ const NEW_CLIENT = /\bnew\s+Client\s*\(/;
 // createRequire : contourne l'analyse des imports (et la frontière eslint) ; aucun usage admis hors tests.
 const CREATE_REQUIRE = /\bcreateRequire\b/;
 const CREATE_POOL_CALL = /\bcreatePool\s*\(/;
-// Seuls fichiers admis à appeler createPool : src/db (pool, client, admin) et la sonde du script de reproduction.
+// Seuls fichiers admis à appeler createPool : src/db (pool, client, admin), la sonde du script de reproduction et
+// le ménage des e2e (BRAIN-125 : rôle app_backend, jeton vérifié, production refusée). Chemins exacts, jamais de joker.
+const CREATE_POOL_ALLOWED = new Set([
+  "scripts/repro/veille-base.mts",
+  "e2e/task-cleanup.ts",
+]);
 function mayCreatePool(path: string): boolean {
-  return (
-    /^src\/db\/[^/]+$/.test(path) || path === "scripts/repro/veille-base.mts"
-  );
+  return /^src\/db\/[^/]+$/.test(path) || CREATE_POOL_ALLOWED.has(path);
 }
 const NEON_HTTP_CALL = /(?<![\w.$])neon\s*\(/;
 
@@ -294,7 +297,7 @@ describe("inventaire des pilotes de base (BRAIN-50)", () => {
     expect(offenders(CREATE_REQUIRE, candidates)).toEqual([]);
   });
 
-  it("aucun appel à createPool hors src/db et scripts/repro/veille-base.mts", () => {
+  it("aucun appel à createPool hors src/db, scripts/repro/veille-base.mts et e2e/task-cleanup.ts", () => {
     const candidates = productionFiles.filter((path) => !mayCreatePool(path));
 
     expect(offenders(CREATE_POOL_CALL, candidates)).toEqual([]);

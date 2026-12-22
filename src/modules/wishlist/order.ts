@@ -8,6 +8,8 @@ export type WishlistItem = {
   title: string;
   url: string | null;
   imageUrl: string | null;
+  /** Texte libre nettoyé (60 caractères au plus), ou null. */
+  brand: string | null;
   /** Centimes entiers, formatés à l'affichage seulement. */
   priceCents: number | null;
   priority: Priority;

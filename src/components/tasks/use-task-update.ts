@@ -13,7 +13,11 @@ export type TaskUpdate = {
   pending: boolean;
   failure: FieldFailure;
   /** Envoie `tasks.update` pour ce seul champ (registre, origine `app`) ; pas d'optimiste. */
-  save: (changes: Record<string, unknown>) => void;
+  save: (
+    changes: Record<string, unknown>,
+    /** Appelé à la réussite, avec le résultat de l'action (ex. `categoryCleared`). */
+    onSaved?: (result: unknown) => void,
+  ) => void;
 };
 
 /**
@@ -25,14 +29,22 @@ export function useTaskUpdate(taskId: string): TaskUpdate {
   const [pending, startTransition] = useTransition();
   const [failure, setFailure] = useState<FieldFailure>(null);
 
-  function save(changes: Record<string, unknown>) {
+  function save(
+    changes: Record<string, unknown>,
+    onSaved?: (result: unknown) => void,
+  ) {
     if (pending) return;
     setFailure(null);
     startTransition(async () => {
       const outcome = await settleAction(() =>
         runAppAction("tasks.update", { taskId, ...changes }),
       );
-      if (outcome.ok && outcome.value.ok) return;
+      if (outcome.ok && outcome.value.ok) {
+        // Après un `await`, un setState sort de la transition (gotcha) : remis dedans.
+        const result = outcome.value.result;
+        startTransition(() => onSaved?.(result));
+        return;
+      }
       setFailure({
         code: outcome.ok && !outcome.value.ok ? outcome.value.code : undefined,
       });

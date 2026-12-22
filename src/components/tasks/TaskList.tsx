@@ -14,6 +14,7 @@
 // MotionConfig reducedMotion="user" (coque) coupe le déplacement.
 import { ListTodo } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
+import Link from "next/link";
 import { useTranslations } from "next-intl";
 
 import { QuickAddTrigger } from "@/components/quick-add/QuickAddTrigger";
@@ -22,6 +23,7 @@ import type { Side } from "@/modules/core/sides";
 import type { Task } from "@/modules/tasks/queries";
 import { groupBySection, type SectionKey } from "@/modules/tasks/view";
 
+import { type EmptyFilter, EMPTY_FILTER_LINK_CLASSES } from "./empty-filter";
 import { ShowAllSpacesButton } from "./ShowAllSpacesButton";
 import {
   TASK_LIST_CLASSES,
@@ -58,6 +60,8 @@ type TaskListProps = {
   showContext: boolean;
   /** Requête de la liste gardée par le lien du détail (`?completed=1` ou rien). */
   listQuery: string;
+  /** Filtre client ou catégorie actif : message de l'état vide et lien qui le retire (prime sur l'espace). */
+  emptyFilter?: EmptyFilter | null;
 };
 
 export function TaskList({
@@ -67,6 +71,7 @@ export function TaskList({
   filtered,
   showContext,
   listQuery,
+  emptyFilter = null,
 }: TaskListProps) {
   const t = useTranslations("tasks.list");
   const sections = groupBySection(tasks, today);
@@ -77,7 +82,14 @@ export function TaskList({
         <span className="flex size-11 items-center justify-center rounded-lg bg-row text-link">
           <ListTodo aria-hidden="true" className="size-5.5" strokeWidth={2} />
         </span>
-        {filtered ? (
+        {emptyFilter ? (
+          <>
+            <p className="text-body text-foreground">{emptyFilter.text}</p>
+            <Link href={emptyFilter.href} className={EMPTY_FILTER_LINK_CLASSES}>
+              {emptyFilter.linkLabel}
+            </Link>
+          </>
+        ) : filtered ? (
           <>
             <p className="text-body text-foreground">{t("emptyFiltered")}</p>
             <ShowAllSpacesButton side={side} />

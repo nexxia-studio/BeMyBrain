@@ -116,6 +116,7 @@ export function WishlistItemMenu({ item, categories }: WishlistItemMenuProps) {
             initial={{
               title: item.title,
               url: item.url ?? "",
+              brand: item.brand ?? "",
               price: priceInputValue(item.priceCents, locale),
               priority: item.priority,
               categoryId: item.categoryId,

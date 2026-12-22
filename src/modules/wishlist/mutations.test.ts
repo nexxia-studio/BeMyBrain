@@ -143,6 +143,43 @@ describe("addItem", () => {
   });
 });
 
+describe("marque (migration 0017 requise)", () => {
+  it("addItem écrit la marque nettoyée, sans marque rend null", async () => {
+    const withBrand = await add({ title: "Chaussures", brand: "  Nike " });
+    const without = await add({ title: "Sans marque", brand: "" });
+
+    expect(withBrand.brand).toBe("Nike");
+    expect(without.brand).toBeNull();
+  });
+
+  it("updateItem écrit, puis efface la marque (null ou vide)", async () => {
+    const item = await add({ title: "À marquer" });
+    const set = await db.asUser(f.userA, (tx) =>
+      updateItem(f.workspaceA, item.id, { brand: "Sony" }, tx),
+    );
+    const cleared = await db.asUser(f.userA, (tx) =>
+      updateItem(f.workspaceA, item.id, { brand: null }, tx),
+    );
+    const again = await db.asUser(f.userA, (tx) =>
+      updateItem(f.workspaceA, item.id, { brand: "Bose" }, tx),
+    );
+    const emptied = await db.asUser(f.userA, (tx) =>
+      updateItem(f.workspaceA, item.id, { brand: "" }, tx),
+    );
+
+    expect(set.brand).toBe("Sony");
+    expect(cleared.brand).toBeNull();
+    expect(again.brand).toBe("Bose");
+    expect(emptied.brand).toBeNull();
+  });
+
+  it("61 caractères refusés avant toute requête", async () => {
+    const code = await codeOf(add({ title: "Trop", brand: "a".repeat(61) }));
+
+    expect(code).toBe("brand_too_long");
+  });
+});
+
 describe("setItemPurchased", () => {
   it("acheté déplace dans la section achetée, non acheté le remet", async () => {
     const item = await add({ title: "À acheter" });

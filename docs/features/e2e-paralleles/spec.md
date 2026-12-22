@@ -57,7 +57,7 @@ Run à 4 parts découpées par `--shard` (46713265671) : rouge, parts à 10,7 / 
 - **Navigateur en cache** (`actions/cache`, clé `playwright-<os>-<version de Playwright>`) : l'installation de Chromium avait pris 310 s sur une part.
 - **422 de création de branche** : `neon-branch.mjs` réessaie pendant 10 min au plus (5 s doublées, plafonnées à 60 s, jitter), message sans corps de réponse, puis échoue avec un texte clair.
 - **Scénario 2 du kanban** en `test.fixme` (BRAIN-102), corps inchangé.
-- **Délai** : 45 min par part. Cible : 35 min au plus de bout en bout (≈ 2 min 15 s fixes + 22 min de tests + réessais).
+- **Délai** : 60 min par part, 50 min pour l'étape Playwright (45 min par part jusqu'au 2026-12-07 : une part trop longue était annulée avec le job, sans résultat ni résumé réseau ; BRAIN-119). Cible : 35 min au plus de bout en bout (≈ 2 min 15 s fixes + 22 min de tests + réessais).
 
 ## Choix de nuit (suite 4, 2026-12-01)
 - Run 46745088206 : parts 2 à 4 vertes (26 à 37 min), part 1 annulée à 45 min (échecs avec nouvelles tentatives dans `todo-kanban.spec.ts`, BRAIN-102). Décision d'Antoine : pas d'autre `test.fixme`.

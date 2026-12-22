@@ -50,6 +50,7 @@ const viewSwitchProps = vi.hoisted(() => vi.fn());
 const boardOptionsProps = vi.hoisted(() => vi.fn());
 const readTasksView = vi.hoisted(() => vi.fn());
 const readBoardOptions = vi.hoisted(() => vi.fn());
+const readSide = vi.hoisted(() => vi.fn());
 
 vi.mock("next-intl/server", () => ({
   getTranslations: async (namespace: "tasks.list") =>
@@ -87,7 +88,11 @@ vi.mock("@/components/tasks/BoardOptions", () => ({
     return <div data-testid="board-options" />;
   },
 }));
-vi.mock("@/lib/preferences", () => ({ readTasksView, readBoardOptions }));
+vi.mock("@/lib/preferences", () => ({
+  readTasksView,
+  readBoardOptions,
+  readSide,
+}));
 
 import TasksLoading from "./loading";
 
@@ -101,6 +106,7 @@ function expectReserved(control: HTMLElement) {
 beforeEach(() => {
   vi.clearAllMocks();
   readTasksView.mockResolvedValue("list");
+  readSide.mockResolvedValue("private");
   readBoardOptions.mockResolvedValue({
     subtasks: true,
     hideDoneSubtasks: false,
@@ -118,6 +124,16 @@ describe("chargement de la liste des tâches", () => {
     expect(pageHeaderProps).not.toHaveBeenCalledWith(
       expect.objectContaining({ contextFilter: false }),
     );
+  });
+
+  it("côté Pro, la place des menus Client et Catégorie est gardée ; côté Privé, aucune", async () => {
+    render(await TasksLoading());
+    expect(pageHeaderProps.mock.calls[0]![0].filters).toBeUndefined();
+
+    vi.clearAllMocks();
+    readSide.mockResolvedValue("pro");
+    render(await TasksLoading());
+    expect(pageHeaderProps.mock.calls[0]![0].filters).toBeDefined();
   });
 
   it("titre par l'en-tête de page, statut, givre à la géométrie de la liste, sans verre, aucun squelette", async () => {

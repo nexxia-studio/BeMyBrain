@@ -173,6 +173,34 @@ describe("connexion", () => {
     expect(syncSessionLocale).toHaveBeenCalledTimes(1);
   });
 
+  it.each(["/lists", "/lists/shopping", "/lists/bucket", "/lists/shopping/x"])(
+    "un retour vers %s (section lists) renvoie le chemin à recharger",
+    async (next) => {
+      fakeAuth.signIn.email.mockResolvedValue({ data: {}, error: null });
+
+      const state = await signIn(
+        null,
+        form({ email: EMAIL, password: "motdepasse", next }),
+      );
+
+      expect(state).toEqual({ reload: next });
+    },
+  );
+
+  it.each(["/dashboard", "/lists-x", "/listsx/shopping"])(
+    "un retour vers %s (hors section) reste une redirection",
+    async (next) => {
+      fakeAuth.signIn.email.mockResolvedValue({ data: {}, error: null });
+
+      const run = signIn(
+        null,
+        form({ email: EMAIL, password: "motdepasse", next }),
+      );
+
+      await expect(run).rejects.toThrow(`REDIRECT:${next}`);
+    },
+  );
+
   it("un retour vers /tasks reste une redirection normale", async () => {
     fakeAuth.signIn.email.mockResolvedValue({ data: {}, error: null });
 

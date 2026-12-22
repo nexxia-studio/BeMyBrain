@@ -4,8 +4,9 @@ import { createServer } from "node:net";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-// Referrer-Policy EFFECTIVE de /lists/wishlist, sur la vraie build (`next start`) : next.config.ts pose
-// `strict-origin-when-cross-origin` sur toutes les routes, src/proxy.ts pose `same-origin` sur la Wishlist ; seul
+// Referrer-Policy EFFECTIVE de la section /lists/*, sur la vraie build (`next start`) : next.config.ts pose
+// `strict-origin-when-cross-origin` sur toutes les routes, src/proxy.ts pose `same-origin` sur toute la section
+// listes (Courses, Wishlist, Bucket : une seule CSP et une seule politique, ADR-011 amendé le 2026-12-02) ; seul
 // un vrai serveur dit laquelle des deux règles l'emporte (les tests purs de tests/security/ vérifient chaque
 // source séparément).
 //
@@ -73,16 +74,21 @@ async function referrerPolicy(path: string) {
   return response.headers.get("referrer-policy");
 }
 
-describe("Referrer-Policy effective de la Wishlist (next start)", () => {
-  it.each(["/lists/wishlist", "/lists/wishlist/anything"])(
+describe("Referrer-Policy effective de la section listes (next start)", () => {
+  it.each([
+    "/lists/wishlist",
+    "/lists/wishlist/anything",
+    "/lists/shopping",
+    "/lists/bucket",
+  ])(
     "%s : same-origin (la règle du proxy l'emporte sur la règle commune)",
     async (path) => {
       expect(await referrerPolicy(path)).toBe("same-origin");
     },
   );
 
-  it("une autre route garde l'en-tête commun (témoin)", async () => {
-    expect(await referrerPolicy("/lists/shopping")).toBe(
+  it("une route hors de la section garde l'en-tête commun (témoin)", async () => {
+    expect(await referrerPolicy("/dashboard")).toBe(
       "strict-origin-when-cross-origin",
     );
   });
