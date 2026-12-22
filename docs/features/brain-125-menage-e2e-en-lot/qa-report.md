@@ -15,7 +15,7 @@ Avant : environ 6,3 s par tâche, soit environ 150 s pour 24 tâches (calculé, 
 
 ## 2. Délai de `tidy` : 120 s → 30 s
 Lots créés en base puis passés à `trashTasks` : 1 tâche 0,4 s ; 6 tâches 0,8 s ; 24 tâches 2,6 s ; 25 tâches 2,6 s. Balayage sans reste : 0,3 s.
-La base de CI est jusqu'à 5 fois plus lente (`docs/gotchas.md`) : environ 13 s pour 24 tâches. 30 s gardent plus du double. La durée réelle en CI est au point 5.
+La base de CI est jusqu'à 5 fois plus lente (`docs/gotchas.md`) : environ 13 s pour 24 tâches. **Mesuré en CI** (run 50925500424, étapes « Fixture tidy » des rapports) : 12,4 s au plus, sur :640, :690 et :728. 30 s gardent plus du double.
 
 ## 3. Requête de contrôle
 Après chacun des trois ménages, tâches actives du compte e2e : 0 avec la marque du test, 0 avec le préfixe `KBe2e`.
@@ -31,4 +31,20 @@ La corbeille par l'interface reste testée par `todo-sous-taches-corbeille.spec.
 ## 5. Suite locale et suite complète en CI
 - `pnpm lint`, `pnpm typecheck` : verts.
 - `pnpm test` : 5815 verts, 3 rouges. L'inventaire des pools (corrigé, voir la spec, choix 9) et deux tests de concurrence de `tests/db/guest-write.test.ts`, verts seuls (27 sur 27). L'un des deux échoue aussi sur `main` (run 50909796346).
-- Suite `e2e-complet` : à compléter après le run.
+- CI de la PR (run 50919175540) : verte, tests sur base éphémère et smoke e2e compris.
+
+## 6. Suite complète `e2e-complet` (run 50925500424, jouée une seule fois, 2026-12-21 23:29 UTC)
+Les 4 parts sont vertes. Aucun échec définitif, aucun dépassement de `tidy`.
+
+| Part | Résultat | Durée du job |
+| --- | --- | --- |
+| 1 | 61 verts | 21 min 52 s |
+| 2 | 51 verts, 1 instable | 23 min 37 s |
+| 3 | 59 verts, 1 instable | 34 min 16 s |
+| 4 | 63 verts, dont :640, :690, :728 du premier coup | 30 min 36 s |
+
+Instables (échec, puis vert à une nouvelle tentative), dans deux fichiers des listes qui n'utilisent pas ce ménage :
+- `listes-partage.spec.ts:281` (ordinateur) : déjà instable sur `main` (runs 50252335391 et 50598431075).
+- `listes-courses.spec.ts:643` (mobile) : échec dans le nettoyage propre aux Courses. Pas vu dans les 4 dernières suites de `main` : nouveau à surveiller.
+
+Référence, dernière suite de `main` (run 50762239472) : rouge, avec un dépassement de `tidy` à 120 s et deux tests de `todo-kanban.spec.ts` (:280, :795) en échec au moins une fois. Les deux sont verts du premier coup ici.

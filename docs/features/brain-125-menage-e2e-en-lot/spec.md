@@ -1,6 +1,6 @@
 # Spec — Ménage des e2e en un seul lot (BRAIN-125)
 
-**Créée le** : 2026-12-21 · **Statut** : validée (décision CTO donnée au lancement, session de nuit) · **Plan** : `plan.md`
+**Créée le** : 2026-12-21 · **Statut** : livrée, PR #46 non fusionnée (décision CTO donnée au lancement, session de nuit) · **Plan** : `plan.md`
 
 ## Objectif
 Le ménage de fin de test des e2e de la to-do ne dépend plus du nombre de tâches créées : il met tout à la corbeille en base, en un lot, au lieu d'ouvrir chaque tâche dans l'interface.
@@ -22,16 +22,16 @@ Cause établie (non rediagnostiquée) : une navigation et un clic par tâche, ju
 - Aucun nouveau secret, aucun affaiblissement de la RLS.
 
 ## Critères d'acceptation
-- [ ] `trashTasks(page, ids)` met toutes les tâches à la corbeille sur une seule connexion, par `moveTaskToTrash`.
-- [ ] Une tâche inconnue ou déjà à la corbeille est ignorée (sous-tâche partie avec sa parente comprise).
-- [ ] Un échec sur une tâche n'empêche pas les suivantes ; l'erreur finale liste celles qui restent.
-- [ ] Si la connexion ou la transaction entière échoue, l'erreur liste toutes les tâches demandées.
-- [ ] `sweepTasks` trouve, des deux côtés, les tâches actives dont le titre commence par le préfixe et contient la marque : terminées, annulées et sous-tâches sans échéance comprises. Préfixe et marque sont du texte, jamais un motif.
-- [ ] Le ménage ne voit ni ne touche une tâche d'un autre workspace.
-- [ ] Refus avant toute connexion : hôte `ep-autumn-cloud`, hôte de `NEON_PRODUCTION_HOST`, rôle autre que `app_backend`.
-- [ ] Refus si la session du navigateur n'est pas celle du compte e2e.
-- [ ] Aucune erreur ne porte d'URL, d'hôte, de jeton ou d'erreur brute du pilote.
-- [ ] Le délai de `tidy` est justifié par une mesure et ne dépend plus du nombre de tâches.
+- [x] `trashTasks(page, ids)` met toutes les tâches à la corbeille sur une seule connexion, par `moveTaskToTrash`.
+- [x] Une tâche inconnue ou déjà à la corbeille est ignorée (sous-tâche partie avec sa parente comprise).
+- [x] Un échec sur une tâche n'empêche pas les suivantes ; l'erreur finale liste celles qui restent.
+- [x] Si la connexion ou la transaction entière échoue, l'erreur liste toutes les tâches demandées.
+- [x] `sweepTasks` trouve, des deux côtés, les tâches actives dont le titre commence par le préfixe et contient la marque : terminées, annulées et sous-tâches sans échéance comprises. Préfixe et marque sont du texte, jamais un motif.
+- [x] Le ménage ne voit ni ne touche une tâche d'un autre workspace.
+- [x] Refus avant toute connexion : hôte `ep-autumn-cloud`, hôte de `NEON_PRODUCTION_HOST`, rôle autre que `app_backend`.
+- [x] Refus si la session du navigateur n'est pas celle du compte e2e.
+- [x] Aucune erreur ne porte d'URL, d'hôte, de jeton ou d'erreur brute du pilote.
+- [x] Le délai de `tidy` est justifié par une mesure et ne dépend plus du nombre de tâches.
 
 ## Scénarios (joués pour le qa-report)
 1. `todo-kanban-glisser.spec.ts` :640, :690, :728 avec 3 à 6 s de retard sur chaque Server Action : verts, durée du ménage avant et après.
