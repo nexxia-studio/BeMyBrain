@@ -42,7 +42,7 @@ export async function setTasksView(view: unknown): Promise<void> {
 }
 
 /**
- * Option du tableau (sous-tâches, sous-tâches terminées masquées, Annulée dépliée) : une action pour les trois.
+ * Option du tableau (sous-tâches, sous-tâches terminées masquées, Annulée dépliée) ou de la liste (Par client) : une seule action.
  * Nom hors de la liste fermée ou valeur non booléenne → rien n'est écrit.
  */
 export async function setBoardOption(

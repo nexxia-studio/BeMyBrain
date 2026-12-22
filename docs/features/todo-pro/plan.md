@@ -418,7 +418,7 @@
 
 # PR B — Saisie rapide (branche `todo-pro-b`, partie de `main` après la fusion de A)
 
-- [ ] **22. `quick-syntax.ts` : découpe et résolution**
+- [x] **22. `quick-syntax.ts` : découpe et résolution**
   - Fichiers : `src/modules/tasks/quick-syntax.ts`, `quick-syntax.test.ts`. Pur, sans zod ni React ; s'appuie sur `src/modules/core/name-key.ts`.
   - Contenu :
     - `parseQuickInput(text, caret)` rend les jetons (signe, texte, position, état `armed` ou `disarmed`), le titre restant et le jeton sous le curseur ;
@@ -438,7 +438,7 @@
   - Test : pour chaque nom de la liste fixe (spec, « Comparaison SQL et JS »), `nameKey()` égale la valeur calculée par la base (colonne `name_key` d'un client créé puis archivé ; ou expression lue en `SELECT` sur la connexion `app_backend`).
   - Fini quand : vert sur la CI et en local (la migration est sur `test` après la fusion de A).
 
-- [ ] **24. Création depuis la saisie : test de non-régression**
+- [x] **24. Création depuis la saisie : test de non-régression**
   - **Décision du CTO (2026-12-02)** : pas de nouvelle Server Action. On réutilise celles de la tâche 11 (la création depuis les pastilles existe dès la tâche 15). La tâche devient un test de non-régression et perd sa marque `[security]` : aucune écriture neuve, aucun passage seul chez `security-auditor`.
   - Fichiers : tests seulement (les actions de la tâche 11 ne changent pas).
   - Test à écrire d'abord : « créer Lumen depuis l'ajout rapide → client créé dans Nexxia, jeton résolu » ; « sans session → redirection ».
@@ -490,7 +490,7 @@
   - Fini quand : tests verts.
   - **Fait côté code ; essai iPhone à faire par Antoine.** Écarts : rangée placée après le menu de syntaxe (le menu reste collé au champ) ; aucune hauteur réservée pendant la lecture (le tiroir grandit d'une rangée à l'arrivée des récents, rien sans client) ; récents relus après chaque ajout.
 
-- [ ] **28. Regroupement « Par client »** [security]
+- [x] **28. Regroupement « Par client »** [security]
   - Marqué `[security]` : l'option est enregistrée par une action serveur qui écrit un cookie, sur le modèle des options du tableau (`src/lib/save-board-option.ts`, `board-option-cookie.ts`).
   - Fichiers :
     - `src/modules/tasks/view.ts` (fonction pure `groupTasksByClient`) ;
@@ -536,6 +536,9 @@
 - (To-do Pro) `Autocomplete` de Base UI avec une saisie à jetons : choisir une ligne recopie son libellé dans le champ (`onValueChange`, raison `item-press`, à ignorer) et Échap agit avant notre code → `event.preventBaseUIHandler()` dans `onKeyDown` de l'`Input` (`PalettePanel.tsx`).
 - (To-do Pro) Côté Pro, l'ajout rapide lit les récents dès l'ouverture → un test qui compte tous les appels de `runAppAction` casse → filtrer par nom d'action (`TaskQuickAddForm.test.tsx`).
 - (To-do Pro) `loading.test.tsx` rend la page de chargement sans `NextIntlClientProvider` → tout nouveau contrôle client posé dans le givre y est remplacé par un `vi.mock`.
+- (To-do Pro) Un test jsdom qui cherche le `textbox` d'un champ casse dès qu'on lui donne `role="combobox"`, y compris hors du dossier du composant (`ShellScopeProvider.test.tsx`) → chercher les sélecteurs dans tout `src/` et `e2e/`.
+- (To-do Pro, scénario 6 et tâche 29) « #modifs » n'est qu'un début de « Modifs site » : pas de résolution à la frappe → choisir la ligne du menu, ou taper « #modifssite ».
+- (To-do Pro) « Par client » allumé : l'en-tête de section (44 px) est plus haut que celui de l'écran de chargement, les lignes descendent d'environ 28 px à l'arrivée du contenu (relevé à la relecture, non mesuré, non corrigé).
 
 ## Corrections QA
 <!-- Alimenté par /qa. Même format que les tâches. -->
