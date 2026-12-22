@@ -445,6 +445,32 @@ test("@mobile scénario 7 : « Par client » range les marques sous leur parent,
   expect(violations).toEqual([]);
 });
 
+test("@mobile un nom de client long n'élargit pas la liste à 390 px", async ({
+  page,
+}) => {
+  const violations = await watchCspViolations(page);
+  // Environ 70 caractères avec le suffixe (80 au plus pour un client).
+  const client = uniqueName(
+    "Association des commerçants indépendants de Liège",
+  );
+  const title = track(proTitle("Nom de client long"));
+  await signIn(page);
+  await createClient(page, client, NEXXIA);
+  await openList(page, "pro");
+  await addProTask(page, title, { client });
+
+  await openList(page, "pro");
+  await expect(row(page, title)).toContainText(client);
+  const { scrollWidth, clientWidth } = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    clientWidth: document.documentElement.clientWidth,
+  }));
+  expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
+  // Une page élargie agrandit aussi la fenêtre de mise en page sur mobile.
+  expect(scrollWidth).toBeLessThanOrEqual(page.viewportSize()!.width);
+  expect(violations).toEqual([]);
+});
+
 // Dernier test du fichier : aucune donnée active ne reste de ces parcours (les archivés restent, c'est voulu).
 test("fin de fichier : aucune tâche, aucun client ni aucune catégorie actifs ne restent", async ({
   page,
