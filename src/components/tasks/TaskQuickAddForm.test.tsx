@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { getUserTimeZone } from "@/modules/core/time-zone";
 
+import en from "../../../messages/en.json";
 import messages from "../../../messages/fr.json";
 import type { QuickAddScope } from "../quick-add/quick-add-types";
 
@@ -943,6 +944,13 @@ describe("ajout rapide : syntaxe @ et #", () => {
     expect(screen.getByText("Aucun client « gemolgy »")).toBeTruthy();
   });
 
+  it("en anglais, le message ne mentionne ni Échap ni le titre", () => {
+    expect(en.tasks.quickAdd.syntax).toMatchObject({
+      unresolvedClient: "Choose a client, or keep “{token}” as text.",
+      unresolvedCategory: "Choose a category, or keep “{token}” as text.",
+    });
+  });
+
   it("« @gemolgy Test » puis Entrée → non créée, message ; Échap puis Entrée → créée avec le texte", async () => {
     renderForm();
     typeTitle("@gemolgy Test");
@@ -951,7 +959,7 @@ describe("ajout rapide : syntaxe @ et #", () => {
     enter();
 
     expect(message()).toBe(
-      "Choisis un client ou appuie sur Échap pour garder « @gemolgy » dans le titre.",
+      "Choisis un client, ou garde « @gemolgy » comme texte.",
     );
     expect(created()).toHaveLength(0);
     await option("Créer le client « Gemolgy »");
@@ -1014,7 +1022,7 @@ describe("ajout rapide : syntaxe @ et #", () => {
     fireEvent.click(keepButton("@gemolgy")!);
 
     expect(message()).toBe(
-      "Choisis une catégorie ou appuie sur Échap pour garder « #zzz » dans le titre.",
+      "Choisis une catégorie, ou garde « #zzz » comme texte.",
     );
     fireEvent.click(keepButton("#zzz")!);
     expect(message()).toBe("");

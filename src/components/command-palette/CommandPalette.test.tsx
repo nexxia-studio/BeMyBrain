@@ -181,7 +181,7 @@ describe("palette : syntaxe @client et #catégorie", () => {
     press("Enter");
 
     expect(screen.getByTestId("palette-syntax-message").textContent).toBe(
-      "Choisis un client ou appuie sur Échap pour garder « @gemolgy » dans le titre.",
+      "Choisis un client, ou garde « @gemolgy » comme texte.",
     );
     expect(runAction).not.toHaveBeenCalled();
     expect(createClient).not.toHaveBeenCalled();
